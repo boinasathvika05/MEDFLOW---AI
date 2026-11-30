@@ -25,6 +25,7 @@ import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
 import { LiveQueuesModule } from '../admin/LiveQueuesModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
+import { DoctorMedicalAccessModule } from '../records/DoctorMedicalAccessModule';
 
 interface DoctorPortalProps {
   activeTab: DoctorTab;
@@ -113,6 +114,14 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
 
   if (activeTab === 'ai-assistant') {
     return <MediFlowAssistant role="doctor" embedded />;
+  }
+
+  if (activeTab === 'medical-history') {
+    return <DoctorMedicalAccessModule doctor={doctor} mode="history" />;
+  }
+
+  if (activeTab === 'doc-access') {
+    return <DoctorMedicalAccessModule doctor={doctor} mode="access" />;
   }
 
   if (activeTab === 'profile') {

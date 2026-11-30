@@ -18,6 +18,7 @@ export const AuthFlow: React.FC = () => {
   const {
     state,
     loginAsAdmin,
+    loginAsPharmacist,
     loginAsDoctor,
     activateDoctorInvitation,
     requestPatientOtp,
@@ -27,7 +28,8 @@ export const AuthFlow: React.FC = () => {
 
   const [view, setView] = useState<AuthView>('landing');
 
-  // Admin Login State
+  // Admin & Pharmacy Staff Login State
+  const [staffLoginMode, setStaffLoginMode] = useState<'admin' | 'pharmacist'>('admin');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPass, setAdminPass] = useState('');
   const [adminError, setAdminError] = useState('');
@@ -102,11 +104,47 @@ export const AuthFlow: React.FC = () => {
                 </div>
                 <div>
                   <div className="text-xs font-medium text-[#0F7655]">MediFlow AI</div>
-                  <h1 className="text-xl font-bold text-[#10211B]">Hospital Administrator Login</h1>
+                  <h1 className="text-xl font-bold text-[#10211B]">
+                    {staffLoginMode === 'admin'
+                      ? 'Hospital Administrator Login'
+                      : 'Pharmacy Staff Portal Login'}
+                  </h1>
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#F1F6F3] rounded-lg mt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffLoginMode('admin');
+                    setAdminError('');
+                  }}
+                  className={`py-1.5 text-xs font-semibold rounded-md ${
+                    staffLoginMode === 'admin' ? 'bg-white text-[#0B5D43] shadow-xs' : 'text-[#546860]'
+                  }`}
+                >
+                  Hospital Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffLoginMode('pharmacist');
+                    setAdminError('');
+                  }}
+                  className={`py-1.5 text-xs font-semibold rounded-md ${
+                    staffLoginMode === 'pharmacist'
+                      ? 'bg-white text-[#0B5D43] shadow-xs'
+                      : 'text-[#546860]'
+                  }`}
+                >
+                  Pharmacy Staff
+                </button>
+              </div>
+
               <p className="text-xs text-[#546860] mt-2 leading-relaxed">
-                Restricted to authorized hospital administrators. Public self-registration is disabled; new admin accounts require hospital network invitation.
+                {staffLoginMode === 'admin'
+                  ? 'Restricted to authorized hospital administrators. Public self-registration is disabled; new admin accounts require hospital network invitation.'
+                  : 'Branch-isolated pharmacy portal for licensed hospital pharmacists. Pharmacy staff cannot access private patient medical records.'}
               </p>
             </div>
 
@@ -126,21 +164,28 @@ export const AuthFlow: React.FC = () => {
               onSubmit={(e) => {
                 e.preventDefault();
                 setAdminError('');
-                const res = loginAsAdmin(adminEmail, adminPass);
+                const res =
+                  staffLoginMode === 'admin'
+                    ? loginAsAdmin(adminEmail, adminPass)
+                    : loginAsPharmacist(adminEmail, adminPass);
                 if (!res.ok) setAdminError(res.message);
               }}
               className="space-y-4"
             >
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Administrator Email
+                  {staffLoginMode === 'admin' ? 'Administrator Email' : 'Pharmacist Email'}
                 </label>
                 <input
                   type="email"
                   required
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="admin@verdantvalley-demo.org"
+                  placeholder={
+                    staffLoginMode === 'admin'
+                      ? 'admin@verdantvalley-demo.org'
+                      : 'pharmacy.main@verdantvalley-demo.org'
+                  }
                   className="w-full px-3.5 py-2.5 text-sm border border-[#D4DFD9] rounded-lg focus:outline-none focus:border-[#0F7655]"
                 />
               </div>
@@ -170,32 +215,57 @@ export const AuthFlow: React.FC = () => {
                 type="submit"
                 className="w-full py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors"
               >
-                Sign In to Command Center
+                {staffLoginMode === 'admin'
+                  ? 'Sign In to Command Center'
+                  : 'Sign In to Pharmacy Portal'}
               </button>
             </form>
 
             {/* Demo Credentials Helper */}
-            <div className="pt-4 border-t border-[#ECF2EE] space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#3C5048]">Demo Admin Credentials</span>
-                <span className="text-[#647870]">Simulated Auth</span>
+            {staffLoginMode === 'admin' ? (
+              <div className="pt-4 border-t border-[#ECF2EE] space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#3C5048]">Demo Admin Credentials</span>
+                  <span className="text-[#647870]">Simulated Auth</span>
+                </div>
+                <div className="p-3 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-xs font-mono text-[#3C5048] space-y-1">
+                  <div>Email: admin@verdantvalley-demo.org</div>
+                  <div>Pass: AdminDemo2026</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminEmail('admin@verdantvalley-demo.org');
+                    setAdminPass('AdminDemo2026');
+                    loginAsAdmin('admin@verdantvalley-demo.org', 'AdminDemo2026');
+                  }}
+                  className="w-full py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
+                >
+                  Quick Demo Sign In (Hospital Admin)
+                </button>
               </div>
-              <div className="p-3 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-xs font-mono text-[#3C5048] space-y-1">
-                <div>Email: admin@verdantvalley-demo.org</div>
-                <div>Pass: AdminDemo2026</div>
+            ) : (
+              <div className="pt-4 border-t border-[#ECF2EE] space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#3C5048]">Demo Branch Pharmacists</span>
+                  <span className="text-[#647870]">Pass: PharmacyDemo2026</span>
+                </div>
+                {state.pharmacyStores.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => loginAsPharmacist(st.pharmacistEmail, 'PharmacyDemo2026')}
+                    className="w-full text-left px-3 py-2 text-xs bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="font-semibold text-[#0B4F39]">{st.pharmacistName}</div>
+                      <div className="text-[#3C5048]">{st.name}</div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#0F7655] shrink-0" />
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminEmail('admin@verdantvalley-demo.org');
-                  setAdminPass('AdminDemo2026');
-                  loginAsAdmin('admin@verdantvalley-demo.org', 'AdminDemo2026');
-                }}
-                className="w-full py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
-              >
-                Quick Demo Sign In (Hospital Admin)
-              </button>
-            </div>
+            )}
           </div>
         </div>
       </div>

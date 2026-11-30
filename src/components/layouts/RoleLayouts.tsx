@@ -22,6 +22,7 @@ import {
   Pill,
   Scissors,
   Settings,
+  Shield,
   ShieldCheck,
   Stethoscope,
   Ticket,
@@ -127,6 +128,13 @@ const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
     ],
   },
   {
+    label: 'Medical Records (Consent)',
+    items: [
+      { id: 'medical-history', label: 'Patient Medical History', icon: FileText },
+      { id: 'doc-access', label: 'Verify & Retrieved Docs', icon: Shield },
+    ],
+  },
+  {
     label: 'Communication & AI',
     items: [
       { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -162,9 +170,10 @@ const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
       { id: 'admissions', label: 'My Admissions', icon: BedDouble },
       { id: 'lab-reports', label: 'Lab Reports', icon: FlaskConical },
       { id: 'pharmacy', label: 'Pharmacy Orders', icon: Pill },
+      { id: 'documents', label: 'My Medical Records', icon: FileText },
+      { id: 'doc-requests', label: 'Document Access Requests', icon: Shield },
       { id: 'visit-history', label: 'Visit History', icon: History },
       { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'documents', label: 'My Documents', icon: FileText },
       { id: 'profile', label: 'Profile', icon: User },
       { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
     ],
@@ -446,6 +455,46 @@ export const PatientLayout: React.FC = () => {
       }
     >
       <PatientPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
+    </PortalShell>
+  );
+};
+
+type PharmacistTab = 'pharmacy' | 'notifications';
+
+const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
+  {
+    label: 'Hospital Pharmacy Portal',
+    items: [
+      { id: 'pharmacy', label: 'Pharmacy Dashboard', icon: Pill },
+      { id: 'notifications', label: 'Pharmacy Alerts', icon: Bell },
+    ],
+  },
+];
+
+export const PharmacistLayout: React.FC = () => {
+  const { session, activeHospital, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = useState<PharmacistTab>('pharmacy');
+
+  return (
+    <PortalShell
+      portalLabel="Pharmacy Staff Portal"
+      userName={session?.name ?? 'Pharmacist'}
+      userSubtitle={session?.email ?? activeHospital.name}
+      groups={PHARMACIST_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      headerRight={
+        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
+          {activeHospital.name} · Branch Pharmacy Portal
+        </span>
+      }
+    >
+      {activeTab === 'pharmacy' ? (
+        <PharmacyModule mode="admin" />
+      ) : (
+        <NotificationsModule compactHeader />
+      )}
     </PortalShell>
   );
 };

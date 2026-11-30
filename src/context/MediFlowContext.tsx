@@ -10,21 +10,31 @@ import {
   Doctor,
   DoctorAvailability,
   DoctorInvitation,
+  DocumentAccessPolicy,
+  DocumentAccessRequest,
+  DocumentAccessSession,
   Hospital,
   HospitalBranch,
   HospitalPackage,
   LabOrder,
   LabOrderStatus,
   MediFlowState,
+  MedicalDocumentCategory,
   NotificationCategory,
   NotificationItem,
   NotificationType,
   PackageEnquiry,
   Patient,
+  PatientDocument,
+  PharmacyBillRecord,
+  PharmacyFulfilmentMode,
+  PharmacyInventoryItem,
   PharmacyOrder,
   PharmacyOrderStatus,
+  PharmacyPaymentRecord,
   QueueEntry,
   QueuePolicy,
+  SmartPharmacyOrder,
   StaffMember,
   SurgeryPrepStatus,
   SurgeryRecord,
@@ -59,6 +69,34 @@ import {
   createQueueRealtimeAdapter,
   readPersistedQueueState,
 } from '../services/queueRealtimeAdapter';
+import {
+  ActorContext,
+  engineApproveDocumentAccess,
+  engineCancelAuthorizationBeforeRetrieval,
+  engineExpireDocumentSessions,
+  engineRejectDocumentAccess,
+  engineRequestDocumentAccess,
+  engineRetrieveAuthorizedDocuments,
+  engineRevokeDocumentAccess,
+  engineUploadPatientDocument,
+  engineVerifyAuthorizationCode,
+} from '../services/medicalRecordsEngine';
+import {
+  engineAddPharmacyInventoryMedicine,
+  engineAdjustPharmacyInventory,
+  engineApproveOrPartialApproveOrder,
+  engineCancelPharmacyOrder,
+  engineCompletePharmacyOrder,
+  engineDispatchDeliveryOrder,
+  engineMarkOrderReadyForPickup,
+  engineProcessPharmacyPayment,
+  engineRejectPharmacyOrder,
+  engineRequestPharmacyClarification,
+  engineStartPreparingOrder,
+  engineStartPrescriptionReview,
+  engineSubmitPharmacyOrder,
+  PharmacyActor,
+} from '../services/pharmacyEngine';
 
 export interface ToastMessage {
   id: string;
@@ -84,6 +122,7 @@ interface MediFlowContextValue {
 
   // Separate Role Authentication (Simulated Demo Auth)
   loginAsAdmin: (email: string, password: string) => ActionResult<AuthSession>;
+  loginAsPharmacist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsDoctor: (identifier: string, password: string) => ActionResult<AuthSession>;
   activateDoctorInvitation: (token: string, password: string) => ActionResult<AuthSession>;
   requestPatientOtp: (identifier: string) => ActionResult<{ otp: string; patientName?: string }>;
@@ -248,6 +287,136 @@ interface MediFlowContextValue {
   markAllNotificationsRead: () => void;
   triggerDemoNotification: (type: NotificationType, doctorId?: string) => ActionResult;
   resetDemoData: () => void;
+
+  // Module 1: Patient Medical Records & Patient-Controlled Document Access
+  uploadMedicalDocument: (input: {
+    patientId: string;
+    category: MedicalDocumentCategory;
+    title: string;
+    documentDate: string;
+    summary?: string;
+    fileName: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    previewDataUrl?: string;
+    hospitalId?: string;
+    branchId?: string;
+    uploaderRoleOverride?: 'receptionist';
+  }) => ActionResult<PatientDocument>;
+  requestDocumentAccess: (input: {
+    patientId: string;
+    requestedCategories: MedicalDocumentCategory[];
+    reason: string;
+    appointmentId?: string;
+    consultationId?: string;
+  }) => ActionResult<DocumentAccessRequest>;
+  approveDocumentAccess: (input: {
+    requestId: string;
+    approvedCategories: MedicalDocumentCategory[];
+  }) => Promise<
+    ActionResult<{
+      request: DocumentAccessRequest;
+      oneTimeAuthorizationCode: string;
+      expiresAt: string;
+      codeHint: string;
+    }>
+  >;
+  rejectDocumentAccess: (requestId: string, reason?: string) => ActionResult<DocumentAccessRequest>;
+  cancelDocumentAuthorization: (requestId: string) => ActionResult;
+  verifyDocumentAuthorizationCode: (input: {
+    patientId: string;
+    rawCode: string;
+    requestId?: string;
+  }) => Promise<
+    ActionResult<{
+      session: DocumentAccessSession;
+      documents: PatientDocument[];
+    }>
+  >;
+  retrieveAuthorizedDocuments: (input: {
+    sessionId: string;
+    action?: 'LIST' | 'VIEW_DOCUMENT' | 'DOWNLOAD_DOCUMENT';
+    documentId?: string;
+  }) => ActionResult<{
+    session: DocumentAccessSession;
+    documents: PatientDocument[];
+    document?: PatientDocument;
+  }>;
+  revokeDocumentAccess: (sessionId: string, reason?: string) => ActionResult<DocumentAccessSession>;
+  expireDocumentSessionsNow: () => void;
+  updateDocumentAccessPolicy: (updates: Partial<DocumentAccessPolicy>) => ActionResult;
+
+  // Module 2: Smart Pharmacy Management & Medicine Ordering
+  submitSmartPharmacyOrder: (input: {
+    patientId: string;
+    hospitalId: string;
+    branchId: string;
+    pharmacyId: string;
+    orderMethod: 'UPLOAD_PRESCRIPTION' | 'SEARCH_MEDICINES';
+    fulfilmentMode: PharmacyFulfilmentMode;
+    prescriptionFile?: {
+      fileName: string;
+      mimeType: string;
+      fileSizeBytes: number;
+      previewDataUrl?: string;
+    };
+    requestedItems?: Array<{ inventoryItemId: string; quantity: number }>;
+    patientInstructions?: string;
+    deliveryAddress?: string;
+    deliveryContactPhone?: string;
+    deliveryInstructions?: string;
+  }) => ActionResult<SmartPharmacyOrder>;
+  startPrescriptionReview: (orderId: string) => ActionResult<SmartPharmacyOrder>;
+  requestPharmacyClarification: (orderId: string, message: string) => ActionResult<SmartPharmacyOrder>;
+  approveOrPartialApprovePharmacyOrder: (input: {
+    orderId: string;
+    approvedItems: Array<{ inventoryItemId: string; approvedQty: number; availabilityNote?: string }>;
+    discountAmount?: number;
+    pharmacistNotes?: string;
+    confirmDeliveryAvailable?: boolean;
+  }) => ActionResult<{ order: SmartPharmacyOrder; bill: PharmacyBillRecord }>;
+  rejectPharmacyOrder: (orderId: string, reason: string) => ActionResult<SmartPharmacyOrder>;
+  cancelPharmacyOrder: (orderId: string, reason?: string) => ActionResult<SmartPharmacyOrder>;
+  processPharmacyPayment: (input: {
+    orderId: string;
+    method: PharmacyPaymentRecord['method'];
+    idempotencyKey?: string;
+  }) => ActionResult<{
+    order: SmartPharmacyOrder;
+    payment: PharmacyPaymentRecord;
+    bill: PharmacyBillRecord;
+  }>;
+  startPreparingPharmacyOrder: (orderId: string) => ActionResult<SmartPharmacyOrder>;
+  markPharmacyOrderReadyForPickup: (orderId: string, pickupInstructions?: string) => ActionResult<SmartPharmacyOrder>;
+  dispatchPharmacyDeliveryOrder: (input: {
+    orderId: string;
+    personnelName: string;
+    personnelPhone: string;
+  }) => ActionResult<SmartPharmacyOrder>;
+  completePharmacyOrder: (orderId: string) => ActionResult<SmartPharmacyOrder>;
+  adjustPharmacyInventory: (input: {
+    inventoryItemId: string;
+    quantityDelta: number;
+    reason: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    unitPrice?: number;
+  }) => ActionResult<PharmacyInventoryItem>;
+  addPharmacyInventoryMedicine: (input: {
+    pharmacyId: string;
+    name: string;
+    genericName: string;
+    brand: string;
+    category: string;
+    strength: string;
+    dosageForm: string;
+    batchNumber: string;
+    expiryDate: string;
+    availableQuantity: number;
+    reorderLevel: number;
+    unitPrice: number;
+    requiresPrescription: boolean;
+  }) => ActionResult<PharmacyInventoryItem>;
 }
 
 const MediFlowContext = createContext<MediFlowContextValue | null>(null);
@@ -340,6 +509,18 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [realtimeAdapter]);
 
+  // Periodic expiry sweep for document authorization codes (5m) and access sessions (60m)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = engineExpireDocumentSessions(stateRef.current);
+      if (next !== stateRef.current) {
+        stateRef.current = next;
+        setState(next);
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     try {
       if (session) {
@@ -404,6 +585,38 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setSession(nextSession);
     notifyToast('Signed in to Hospital Administrator Command Center');
+    return { ok: true, message: 'Signed in.', data: nextSession };
+  };
+
+  const loginAsPharmacist = (email: string, password: string): ActionResult<AuthSession> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const store = state.pharmacyStores.find(
+      (s) => s.pharmacistEmail.toLowerCase() === cleanEmail
+    );
+    if (!store || password.trim().length < 4) {
+      return {
+        ok: false,
+        message:
+          'Invalid pharmacy staff credentials. Use pharmacy.main@verdantvalley-demo.org / PharmacyDemo2026.',
+      };
+    }
+    const nextSession: AuthSession = {
+      role: 'pharmacist',
+      userId: `pharm-user-${store.branchId}`,
+      name: store.pharmacistName,
+      email: store.pharmacistEmail,
+      hospitalId: store.hospitalId,
+      branchId: store.branchId,
+      loggedInAt: new Date().toISOString(),
+      mode: 'simulated-demo',
+    };
+    setState((prev) => ({
+      ...prev,
+      activeHospitalId: store.hospitalId,
+      activeBranchId: store.branchId,
+    }));
+    setSession(nextSession);
+    notifyToast(`Signed in to ${store.name}`);
     return { ok: true, message: 'Signed in.', data: nextSession };
   };
 
@@ -1925,6 +2138,11 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'lab-report-ready': 'laboratory',
       'pharmacy-order-update': 'pharmacy',
       'package-enquiry': 'package',
+      'document-access-requested': 'medical-records',
+      'document-access-approved': 'medical-records',
+      'document-access-rejected': 'medical-records',
+      'document-access-revoked': 'medical-records',
+      'document-uploaded': 'medical-records',
     };
     const notif = createNotification({
       category: categoryMap[type],
@@ -1947,13 +2165,435 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const resetDemoData = () => {
     const fresh = createSeedData();
+    stateRef.current = fresh;
     setState(fresh);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      realtimeAdapter.publishSync({ hospitalId: fresh.activeHospitalId });
     } catch {
       // ignore
     }
     notifyToast('All demo hospital data reset to initial seed', 'info');
+  };
+
+  // --- HELPER: CURRENT SESSION ACTOR & ATOMIC COMMIT ---
+  const getCurrentActor = (roleOverride?: 'receptionist'): ActorContext => {
+    if (session) {
+      return {
+        userId: session.userId,
+        name: session.name,
+        role: roleOverride ?? session.role,
+        hospitalId: session.hospitalId ?? activeHospital.id,
+        branchId: session.branchId ?? activeBranch.id,
+      };
+    }
+    return {
+      userId: 'admin-01',
+      name: 'Hospital Staff',
+      role: roleOverride ?? 'admin',
+      hospitalId: activeHospital.id,
+      branchId: activeBranch.id,
+    };
+  };
+
+  const getPharmacyActor = (): PharmacyActor => {
+    if (session) {
+      return {
+        userId: session.userId,
+        name: session.name,
+        role: session.role,
+        hospitalId: session.hospitalId ?? activeHospital.id,
+        branchId: session.branchId ?? activeBranch.id,
+      };
+    }
+    return {
+      userId: 'admin-01',
+      name: 'Hospital Admin',
+      role: 'admin',
+      hospitalId: activeHospital.id,
+      branchId: activeBranch.id,
+    };
+  };
+
+  const commitState = (next: MediFlowState) => {
+    stateRef.current = next;
+    setState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      realtimeAdapter.publishSync({ hospitalId: next.activeHospitalId });
+    } catch {
+      // ignore
+    }
+  };
+
+  // --- MODULE 1: MEDICAL RECORDS & PATIENT-CONTROLLED DOCUMENT ACCESS ---
+  const uploadMedicalDocument: MediFlowContextValue['uploadMedicalDocument'] = (input) => {
+    const res = engineUploadPatientDocument(stateRef.current, {
+      actor: getCurrentActor(input.uploaderRoleOverride),
+      patientId: input.patientId,
+      hospitalId: input.hospitalId ?? activeHospital.id,
+      branchId: input.branchId ?? activeBranch.id,
+      category: input.category,
+      title: input.title,
+      documentDate: input.documentDate,
+      summary: input.summary,
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      fileSizeBytes: input.fileSizeBytes,
+      previewDataUrl: input.previewDataUrl,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const requestDocumentAccess: MediFlowContextValue['requestDocumentAccess'] = (input) => {
+    const res = engineRequestDocumentAccess(stateRef.current, {
+      actor: getCurrentActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const approveDocumentAccess: MediFlowContextValue['approveDocumentAccess'] = async (input) => {
+    const res = await engineApproveDocumentAccess(stateRef.current, {
+      actor: getCurrentActor(),
+      ...input,
+    });
+    if (!res.ok || !res.data) {
+      commitState(res.state);
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return {
+      ok: true,
+      message: res.message,
+      data: {
+        request: res.data.request,
+        oneTimeAuthorizationCode: res.data.oneTimeAuthorizationCode,
+        expiresAt: res.data.expiresAt,
+        codeHint: res.data.codeRecord.codeHint,
+      },
+    };
+  };
+
+  const rejectDocumentAccess: MediFlowContextValue['rejectDocumentAccess'] = (requestId, reason) => {
+    const res = engineRejectDocumentAccess(stateRef.current, {
+      actor: getCurrentActor(),
+      requestId,
+      rejectionReason: reason,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const cancelDocumentAuthorization: MediFlowContextValue['cancelDocumentAuthorization'] = (
+    requestId
+  ) => {
+    const res = engineCancelAuthorizationBeforeRetrieval(stateRef.current, {
+      actor: getCurrentActor(),
+      requestId,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message };
+  };
+
+  const verifyDocumentAuthorizationCode: MediFlowContextValue['verifyDocumentAuthorizationCode'] =
+    async (input) => {
+      const res = await engineVerifyAuthorizationCode(stateRef.current, {
+        actor: getCurrentActor(),
+        ...input,
+      });
+      commitState(res.state);
+      if (!res.ok || !res.data) {
+        notifyToast(res.message, 'error');
+        return { ok: false, message: res.message };
+      }
+      notifyToast(res.message, 'success');
+      return { ok: true, message: res.message, data: res.data };
+    };
+
+  const retrieveAuthorizedDocuments: MediFlowContextValue['retrieveAuthorizedDocuments'] = (
+    input
+  ) => {
+    const res = engineRetrieveAuthorizedDocuments(stateRef.current, {
+      actor: getCurrentActor(),
+      ...input,
+    });
+    if (res.state !== stateRef.current) {
+      commitState(res.state);
+    }
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const revokeDocumentAccess: MediFlowContextValue['revokeDocumentAccess'] = (
+    sessionId,
+    reason
+  ) => {
+    const res = engineRevokeDocumentAccess(stateRef.current, {
+      actor: getCurrentActor(),
+      sessionId,
+      reason,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const expireDocumentSessionsNow = () => {
+    const next = engineExpireDocumentSessions(stateRef.current);
+    if (next !== stateRef.current) {
+      commitState(next);
+    }
+  };
+
+  const updateDocumentAccessPolicy: MediFlowContextValue['updateDocumentAccessPolicy'] = (
+    updates
+  ) => {
+    if (session?.role !== 'admin') {
+      return { ok: false, message: 'Only hospital administrators may change document access policy.' };
+    }
+    const next: MediFlowState = {
+      ...stateRef.current,
+      documentAccessPolicy: {
+        ...stateRef.current.documentAccessPolicy,
+        ...updates,
+      },
+      lastUpdated: new Date().toISOString(),
+    };
+    commitState(next);
+    notifyToast('Updated document access policy', 'success');
+    return { ok: true, message: 'Updated.' };
+  };
+
+  // --- MODULE 2: SMART PHARMACY MANAGEMENT & MEDICINE ORDERING ---
+  const submitSmartPharmacyOrder: MediFlowContextValue['submitSmartPharmacyOrder'] = (input) => {
+    const res = engineSubmitPharmacyOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const startPrescriptionReview: MediFlowContextValue['startPrescriptionReview'] = (orderId) => {
+    const res = engineStartPrescriptionReview(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const requestPharmacyClarification: MediFlowContextValue['requestPharmacyClarification'] = (
+    orderId,
+    message
+  ) => {
+    const res = engineRequestPharmacyClarification(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+      message,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const approveOrPartialApprovePharmacyOrder: MediFlowContextValue['approveOrPartialApprovePharmacyOrder'] =
+    (input) => {
+      const res = engineApproveOrPartialApproveOrder(stateRef.current, {
+        actor: getPharmacyActor(),
+        ...input,
+      });
+      if (!res.ok) {
+        notifyToast(res.message, 'error');
+        return { ok: false, message: res.message };
+      }
+      commitState(res.state);
+      notifyToast(res.message, 'success');
+      return { ok: true, message: res.message, data: res.data };
+    };
+
+  const rejectPharmacyOrder: MediFlowContextValue['rejectPharmacyOrder'] = (orderId, reason) => {
+    const res = engineRejectPharmacyOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+      reason,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const cancelPharmacyOrder: MediFlowContextValue['cancelPharmacyOrder'] = (orderId, reason) => {
+    const res = engineCancelPharmacyOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+      reason,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const processPharmacyPayment: MediFlowContextValue['processPharmacyPayment'] = (input) => {
+    const res = engineProcessPharmacyPayment(stateRef.current, {
+      actor: getPharmacyActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const startPreparingPharmacyOrder: MediFlowContextValue['startPreparingPharmacyOrder'] = (
+    orderId
+  ) => {
+    const res = engineStartPreparingOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const markPharmacyOrderReadyForPickup: MediFlowContextValue['markPharmacyOrderReadyForPickup'] = (
+    orderId,
+    pickupInstructions
+  ) => {
+    const res = engineMarkOrderReadyForPickup(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+      pickupInstructions,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const dispatchPharmacyDeliveryOrder: MediFlowContextValue['dispatchPharmacyDeliveryOrder'] = (
+    input
+  ) => {
+    const res = engineDispatchDeliveryOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const completePharmacyOrder: MediFlowContextValue['completePharmacyOrder'] = (orderId) => {
+    const res = engineCompletePharmacyOrder(stateRef.current, {
+      actor: getPharmacyActor(),
+      orderId,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const adjustPharmacyInventory: MediFlowContextValue['adjustPharmacyInventory'] = (input) => {
+    const res = engineAdjustPharmacyInventory(stateRef.current, {
+      actor: getPharmacyActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const addPharmacyInventoryMedicine: MediFlowContextValue['addPharmacyInventoryMedicine'] = (
+    input
+  ) => {
+    const res = engineAddPharmacyInventoryMedicine(stateRef.current, {
+      actor: getPharmacyActor(),
+      ...input,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.state);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
   };
 
   return (
@@ -1968,6 +2608,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dismissToast,
         notifyToast,
         loginAsAdmin,
+        loginAsPharmacist,
         loginAsDoctor,
         activateDoctorInvitation,
         requestPatientOtp,
@@ -2035,6 +2676,29 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         markAllNotificationsRead,
         triggerDemoNotification,
         resetDemoData,
+        uploadMedicalDocument,
+        requestDocumentAccess,
+        approveDocumentAccess,
+        rejectDocumentAccess,
+        cancelDocumentAuthorization,
+        verifyDocumentAuthorizationCode,
+        retrieveAuthorizedDocuments,
+        revokeDocumentAccess,
+        expireDocumentSessionsNow,
+        updateDocumentAccessPolicy,
+        submitSmartPharmacyOrder,
+        startPrescriptionReview,
+        requestPharmacyClarification,
+        approveOrPartialApprovePharmacyOrder,
+        rejectPharmacyOrder,
+        cancelPharmacyOrder,
+        processPharmacyPayment,
+        startPreparingPharmacyOrder,
+        markPharmacyOrderReadyForPickup,
+        dispatchPharmacyDeliveryOrder,
+        completePharmacyOrder,
+        adjustPharmacyInventory,
+        addPharmacyInventoryMedicine,
       }}
     >
       {children}

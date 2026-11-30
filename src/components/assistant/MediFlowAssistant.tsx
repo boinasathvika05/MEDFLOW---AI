@@ -47,6 +47,12 @@ const ROLE_PROMPTS: Record<UserRole, string[]> = {
     'Summarize current bed occupancy, surgeries, and lab/pharmacy backlogs',
     'List active hospital packages and campus branches',
   ],
+  pharmacist: [
+    'Summarize pending prescription reviews and low-stock medicines',
+    'Which pharmacy orders are currently ready for pickup or delivery?',
+    'List hospital pharmacy branches and active dispensing hours',
+    'How do I check stock alerts for my hospital branch?',
+  ],
 };
 
 export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
@@ -70,7 +76,9 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           ? `MediFlow Admin Operations Assistant ready for ${activeHospital.name}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages. (Text-only · Prototype MCP tool schema active locally.)`
           : role === 'doctor'
             ? `MediFlow Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
-            : `Welcome to MediFlow Patient Assistant for ${activeHospital.name}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
+            : role === 'pharmacist'
+              ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital.name}. Ask about dispensing workflows, branch hours, or inventory procedures.`
+              : `Welcome to MediFlow Patient Assistant for ${activeHospital.name}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
     },
   ]);
 

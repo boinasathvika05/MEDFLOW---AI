@@ -2,7 +2,12 @@ import React from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 import { MediFlowProvider, useMediFlow } from './context/MediFlowContext';
 import { AuthFlow } from './components/auth/AuthFlow';
-import { AdminLayout, DoctorLayout, PatientLayout } from './components/layouts/RoleLayouts';
+import {
+  AdminLayout,
+  DoctorLayout,
+  PatientLayout,
+  PharmacistLayout,
+} from './components/layouts/RoleLayouts';
 
 const ToastStack: React.FC = () => {
   const { toasts, dismissToast } = useMediFlow();
@@ -61,6 +66,10 @@ const MediFlowRouter: React.FC = () => {
 
   if (session.role === 'doctor') {
     return <DoctorLayout />;
+  }
+
+  if (session.role === 'pharmacist') {
+    return <PharmacistLayout />;
   }
 
   return <PatientLayout />;
