@@ -58,7 +58,7 @@ export interface PatientQueuePosition {
 export function getDoctorQueueSnapshot(
   state: MediFlowState,
   doctorId: string,
-  opts?: { branchId?: string; sessionId?: string }
+  opts?: { branchId?: string; sessionId?: string; sessionDate?: string }
 ): DoctorQueueSnapshot | null {
   const scoped = getScopedDoctorQueueSnapshot(state, doctorId, opts);
   if (!scoped) return null;
@@ -169,6 +169,19 @@ export function formatTimeShort(iso: string): string {
     return '--:--';
   }
 }
+
+export function formatTimeSlot12h(timeSlot?: string): string {
+  if (!timeSlot) return 'Walk-in';
+  const match = /^(\d{1,2}):(\d{2})$/.exec(timeSlot.trim());
+  if (!match) return timeSlot;
+  const h = Number(match[1]);
+  const m = match[2];
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m} ${suffix}`;
+}
+
+export const formatSlotTime12h = formatTimeSlot12h;
 
 export function formatRelativeTime(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));

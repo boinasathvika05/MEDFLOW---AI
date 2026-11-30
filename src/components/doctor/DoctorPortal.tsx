@@ -1,28 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Calendar,
   CheckCircle2,
-  Clock,
   PauseCircle,
   Play,
   PlayCircle,
   Save,
   SkipForward,
   Stethoscope,
-  UserCheck,
   UserX,
-  Users,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { DoctorAvailability, DoctorTab } from '../../types/mediflow';
 import {
   formatTimeShort,
   getDoctorQueueSnapshot,
-  getPatientQueuePosition,
 } from '../../utils/queueCalculations';
 import { getTodayISO } from '../../data/seedData';
 import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
-import { LiveQueuesModule } from '../admin/LiveQueuesModule';
+import { LiveQueuesModule, LiveWaitingListDashboard } from '../admin/LiveQueuesModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { DoctorMedicalAccessModule } from '../records/DoctorMedicalAccessModule';
@@ -32,7 +27,7 @@ interface DoctorPortalProps {
   onNavigateTab: (tab: DoctorTab) => void;
 }
 
-export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigateTab }) => {
+export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
   const {
     state,
     session,
@@ -349,7 +344,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
               Active Waiting Room · {doctor.roomNumber}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              Waiting Patients ({snapshot.waitingEntries.length})
+              My Live Waiting List
             </h1>
           </div>
           <button
@@ -368,59 +363,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
           </button>
         </div>
 
-        <div className="bg-white border border-[#DCE5E0] rounded-xl divide-y divide-[#EDF2EF]">
-          {snapshot.waitingEntries.length === 0 ? (
-            <div className="p-8 text-center text-sm text-[#546860]">
-              No patients are currently waiting in your queue.
-            </div>
-          ) : (
-            snapshot.waitingEntries.map((entry, idx) => {
-              const pat = state.patients.find((p) => p.id === entry.patientId);
-              const pos = getPatientQueuePosition(state, entry.id);
-              return (
-                <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <span className="font-mono text-lg font-bold text-[#0F7655] w-14 tabular-nums">
-                      #{entry.tokenNumber}
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold text-[#10211B]">
-                        {pat?.name}{' '}
-                        {entry.priority === 'emergency' && (
-                          <span className="text-xs font-bold text-[#B91C1C] uppercase">
-                            · Urgent Override
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-xs text-[#546860]">
-                        Position #{idx + 1} · {entry.type} · {entry.reason} · Est. wait ~
-                        {pos?.estimatedWaitMinutes ?? 0}m
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => skipPatient(doctor.id, entry.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B45309] hover:bg-[#FFFBEB]"
-                    >
-                      <SkipForward className="w-3.5 h-3.5" />
-                      Skip
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => markPatientAbsent(doctor.id, entry.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
-                    >
-                      <UserX className="w-3.5 h-3.5" />
-                      No-Show
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <LiveWaitingListDashboard lockedDoctorId={doctor.id} />
       </div>
     );
   }
@@ -730,70 +673,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigateTab('appointments')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Today&apos;s Appointments</span>
-            <Calendar className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
-            {todayAppointments.length}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateTab('waiting')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Patients Waiting</span>
-            <Users className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1.5">
-            {snapshot.waitingEntries.length}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateTab('consultation')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Now Serving</span>
-            <UserCheck className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold font-mono text-[#10211B] tabular-nums mt-1.5">
-            {snapshot.currentEntry
-              ? snapshot.currentEntry.tokenNumber
-              : snapshot.calledEntry
-                ? `Called ${snapshot.calledEntry.tokenNumber}`
-                : 'Idle'}
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateTab('schedule')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Completed / Est. Queue</span>
-            <Clock className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
-            {snapshot.completedEntries.length} done · ~{snapshot.estimatedNewWaitMinutes}m
-          </p>
-        </button>
-      </div>
-
-      {/* Live Queue Embedded */}
+      {/* Prominent 5 Summary Cards + 10-Column Live Waiting List Table + Doctor Room Controls */}
       <LiveQueuesModule lockedDoctorId={doctor.id} />
     </div>
   );

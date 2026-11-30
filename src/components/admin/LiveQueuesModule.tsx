@@ -1,26 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BellRing,
   Building2,
+  CalendarCheck,
   CheckCircle2,
   Clock,
   PauseCircle,
   Play,
   PlayCircle,
+  RefreshCw,
   RotateCcw,
+  Search,
   SkipForward,
   Stethoscope,
+  Users,
   UserX,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { getTodayISO } from '../../data/seedData';
+import { ExtendedQueueStatus, QueueEntry } from '../../types/mediflow';
 import {
   formatTimeShort,
+  formatTimeSlot12h,
   getDoctorQueueSnapshot,
   getPatientQueuePosition,
 } from '../../utils/queueCalculations';
 import { DoctorAvatar, Modal, StatusLabel } from '../shared/UIPrimitives';
 
-function formatWaitingDuration(checkedInAt: string, nowMs: number): string {
+export function formatWaitingDuration(checkedInAt: string, nowMs: number): string {
   const diffMin = Math.max(0, Math.round((nowMs - new Date(checkedInAt).getTime()) / 60_000));
   if (diffMin < 1) return '<1 min';
   if (diffMin < 60) return `${diffMin} min`;
@@ -28,6 +36,861 @@ function formatWaitingDuration(checkedInAt: string, nowMs: number): string {
   const rem = diffMin % 60;
   return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
 }
+
+export interface LiveWaitingListDashboardProps {
+  /** Strictly locks the dashboard to a single doctor (Doctor Portal). */
+  lockedDoctorId?: string;
+  /** Optional initial doctor filter for Admin views. */
+  initialDoctorId?: string;
+  /** Optional external branch filter sync. */
+  externalBranchId?: string;
+  /** Optional external department filter sync. */
+  externalDepartmentId?: string;
+  /** Optional external doctor filter sync. */
+  externalDoctorId?: string;
+  /** Optional callback when admin clicks a doctor row to focus controls. */
+  onSelectDoctor?: (doctorId: string) => void;
+  /** Hide summary cards when already shown by parent. */
+  hideSummaryCards?: boolean;
+}
+
+interface WaitingRowItem {
+  entry: QueueEntry;
+  patientName: string;
+  patientMrn: string;
+  appointmentTimeLabel: string;
+  doctorId: string;
+  doctorName: string;
+  doctorRoom: string;
+  departmentId: string;
+  departmentName: string;
+  hospitalId: string;
+  branchId: string;
+  branchName: string;
+  branchCode: string;
+  waitingDurationLabel: string;
+  patientsAhead: number;
+  queuePosition: number;
+  estimatedWaitMinutes: number;
+  isNextInQueue: boolean;
+  canCall: boolean;
+  callBlockedReason?: string;
+  isPaused: boolean;
+}
+
+export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> = ({
+  lockedDoctorId,
+  initialDoctorId,
+  externalBranchId,
+  externalDepartmentId,
+  externalDoctorId,
+  onSelectDoctor,
+  hideSummaryCards = false,
+}) => {
+  const {
+    state,
+    session,
+    callNextPatient,
+    startConsultation,
+    skipPatient,
+    markPatientAbsent,
+  } = useMediFlow();
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [hospitalFilter, setHospitalFilter] = useState<string>('all');
+  const [branchFilter, setBranchFilter] = useState<string>(externalBranchId ?? 'all');
+  const [departmentFilter, setDepartmentFilter] = useState<string>(externalDepartmentId ?? 'all');
+  const [doctorFilter, setDoctorFilter] = useState<string>(
+    lockedDoctorId ?? externalDoctorId ?? initialDoctorId ?? 'all'
+  );
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (externalBranchId !== undefined) setBranchFilter(externalBranchId);
+  }, [externalBranchId]);
+
+  useEffect(() => {
+    if (externalDepartmentId !== undefined) setDepartmentFilter(externalDepartmentId);
+  }, [externalDepartmentId]);
+
+  useEffect(() => {
+    if (lockedDoctorId) {
+      setDoctorFilter(lockedDoctorId);
+    } else if (externalDoctorId !== undefined) {
+      setDoctorFilter(externalDoctorId);
+    }
+  }, [lockedDoctorId, externalDoctorId]);
+
+  const isAuthorized = Boolean(session && (session.role === 'admin' || session.role === 'doctor'));
+  const unauthorizedDoctorAccess = Boolean(
+    session?.role === 'doctor' && lockedDoctorId && lockedDoctorId !== session.userId
+  );
+
+  // Scoped hospitals & branches authorized for current admin/doctor
+  const authorizedHospitals = useMemo(() => {
+    if (!session) return [];
+    if (session.hospitalId) {
+      return state.hospitals.filter((h) => h.id === session.hospitalId);
+    }
+    return state.hospitals;
+  }, [state.hospitals, session]);
+
+  const effectiveHospitalId =
+    hospitalFilter !== 'all'
+      ? hospitalFilter
+      : session?.hospitalId ?? 'all';
+
+  const availableBranches = useMemo(() => {
+    return authorizedHospitals
+      .filter((h) => effectiveHospitalId === 'all' || h.id === effectiveHospitalId)
+      .flatMap((h) => h.branches.map((b) => ({ ...b, hospitalName: h.name })));
+  }, [authorizedHospitals, effectiveHospitalId]);
+
+  const authorizedDoctors = useMemo(() => {
+    if (lockedDoctorId) {
+      return state.doctors.filter((d) => d.id === lockedDoctorId);
+    }
+    return state.doctors.filter((d) => {
+      if (session?.hospitalId && d.hospitalId !== session.hospitalId) return false;
+      if (effectiveHospitalId !== 'all' && d.hospitalId !== effectiveHospitalId) return false;
+      if (branchFilter !== 'all' && d.branchId !== branchFilter) return false;
+      if (departmentFilter !== 'all' && d.departmentId !== departmentFilter) return false;
+      return true;
+    });
+  }, [
+    state.doctors,
+    lockedDoctorId,
+    session?.hospitalId,
+    effectiveHospitalId,
+    branchFilter,
+    departmentFilter,
+  ]);
+
+  const scopedDoctors = useMemo(() => {
+    if (lockedDoctorId) {
+      return authorizedDoctors;
+    }
+    if (doctorFilter !== 'all') {
+      return authorizedDoctors.filter((d) => d.id === doctorFilter);
+    }
+    return authorizedDoctors;
+  }, [authorizedDoctors, lockedDoctorId, doctorFilter]);
+
+  const scopedDoctorIdSet = useMemo(
+    () => new Set(scopedDoctors.map((d) => d.id)),
+    [scopedDoctors]
+  );
+
+  const today = getTodayISO();
+
+  // Compute the 5 summary cards strictly within the active authorized scope
+  const summaryStats = useMemo(() => {
+    const scopedAppointmentsToday = state.appointments.filter(
+      (a) =>
+        a.date === today &&
+        a.status !== 'cancelled' &&
+        scopedDoctorIdSet.has(a.doctorId) &&
+        (branchFilter === 'all' || lockedDoctorId ? true : a.branchId === branchFilter)
+    );
+
+    let waitingCount = 0;
+    let consultingCount = 0;
+    let completedCount = 0;
+    const waitSamples: number[] = [];
+
+    for (const doc of scopedDoctors) {
+      const snap = getDoctorQueueSnapshot(state, doc.id);
+      if (!snap) continue;
+      waitingCount += snap.waitingEntries.length + (snap.calledEntry ? 1 : 0);
+      if (snap.currentEntry) consultingCount += 1;
+      completedCount += snap.completedEntries.length;
+
+      for (const entry of snap.completedEntries) {
+        if (typeof entry.actualWaitMinutes === 'number') {
+          waitSamples.push(entry.actualWaitMinutes);
+        }
+      }
+      for (const entry of snap.waitingEntries) {
+        const pos = getPatientQueuePosition(state, entry.id);
+        if (pos) waitSamples.push(pos.estimatedWaitMinutes);
+      }
+    }
+
+    const avgWaitMinutes =
+      waitSamples.length > 0
+        ? Math.round(waitSamples.reduce((acc, n) => acc + n, 0) / waitSamples.length)
+        : 0;
+
+    return {
+      totalAppointmentsToday: scopedAppointmentsToday.length,
+      waitingPatients: waitingCount,
+      currentlyConsulting: consultingCount,
+      completedAppointments: completedCount,
+      averageWaitingTimeMinutes: avgWaitMinutes,
+    };
+  }, [state, today, scopedDoctorIdSet, scopedDoctors, branchFilter, lockedDoctorId]);
+
+  // Build ordered waiting list rows strictly sorted by actual queue order (NEVER alphabetical)
+  const waitingRows = useMemo<WaitingRowItem[]>(() => {
+    const rows: WaitingRowItem[] = [];
+
+    for (const doc of scopedDoctors) {
+      const snap = getDoctorQueueSnapshot(state, doc.id);
+      if (!snap) continue;
+
+      const canCallInThisQueue =
+        !snap.currentEntry && !snap.calledEntry && !snap.meta.isPaused;
+      const callBlockedReason = snap.meta.isPaused
+        ? 'Queue is paused — resume first'
+        : snap.currentEntry
+          ? `Complete ${snap.currentEntry.tokenNumber} first`
+          : snap.calledEntry
+            ? `Start or clear ${snap.calledEntry.tokenNumber} first`
+            : undefined;
+
+      const orderedActive: QueueEntry[] = [
+        ...(snap.calledEntry ? [snap.calledEntry] : []),
+        ...snap.waitingEntries,
+      ];
+
+      for (const entry of orderedActive) {
+        const pat = state.patients.find((p) => p.id === entry.patientId);
+        const pos = getPatientQueuePosition(state, entry.id);
+        const linkedAppt = entry.appointmentId
+          ? state.appointments.find((a) => a.id === entry.appointmentId)
+          : undefined;
+
+        const isNextInQueue =
+          entry.status === 'waiting' && snap.waitingEntries[0]?.id === entry.id;
+
+        rows.push({
+          entry,
+          patientName: pat?.name ?? 'Registered Patient',
+          patientMrn: pat?.mrn ?? '—',
+          appointmentTimeLabel: linkedAppt
+            ? formatTimeSlot12h(linkedAppt.timeSlot)
+            : `Walk-in · ${formatTimeShort(entry.checkedInAt)}`,
+          doctorId: doc.id,
+          doctorName: doc.name,
+          doctorRoom: doc.roomNumber,
+          departmentId: doc.departmentId,
+          departmentName: snap.department?.name ?? 'Outpatient Clinic',
+          hospitalId: doc.hospitalId,
+          branchId: doc.branchId,
+          branchName: snap.branch?.name ?? 'Main Campus',
+          branchCode: snap.branch?.code ?? 'OPD',
+          waitingDurationLabel: formatWaitingDuration(entry.checkedInAt, nowMs),
+          patientsAhead: pos?.patientsAhead ?? 0,
+          queuePosition: pos?.queuePosition ?? 1,
+          estimatedWaitMinutes: pos?.estimatedWaitMinutes ?? 0,
+          isNextInQueue,
+          canCall: canCallInThisQueue,
+          callBlockedReason,
+          isPaused: snap.meta.isPaused,
+        });
+      }
+    }
+
+    // Strict queue-order sort: CALLED first, then fewest patients ahead (preserves exact order within every doctor),
+    // then emergency priority, then tokenSequence, then check-in timestamp.
+    rows.sort((a, b) => {
+      const aCalled = a.entry.status === 'called' ? 0 : 1;
+      const bCalled = b.entry.status === 'called' ? 0 : 1;
+      if (aCalled !== bCalled) return aCalled - bCalled;
+      if (a.patientsAhead !== b.patientsAhead) return a.patientsAhead - b.patientsAhead;
+      const aEmerg = a.entry.priority === 'emergency' ? 0 : 1;
+      const bEmerg = b.entry.priority === 'emergency' ? 0 : 1;
+      if (aEmerg !== bEmerg) return aEmerg - bEmerg;
+      if (a.entry.tokenSequence !== b.entry.tokenSequence) {
+        return a.entry.tokenSequence - b.entry.tokenSequence;
+      }
+      return new Date(a.entry.checkedInAt).getTime() - new Date(b.entry.checkedInAt).getTime();
+    });
+
+    // Apply search (patient name or token) and status filter
+    const q = searchQuery.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (statusFilter !== 'all') {
+        const ext = row.entry.extendedStatus;
+        if (statusFilter === 'CALLED' && row.entry.status !== 'called') return false;
+        if (statusFilter === 'APPROACHING' && ext !== 'APPROACHING') return false;
+        if (statusFilter === 'WAITING' && ext !== 'WAITING' && ext !== 'CHECKED_IN') return false;
+        if (statusFilter === 'PAUSED' && ext !== 'PAUSED') return false;
+      }
+      if (!q) return true;
+      return (
+        row.patientName.toLowerCase().includes(q) ||
+        row.entry.tokenNumber.toLowerCase().includes(q) ||
+        row.patientMrn.toLowerCase().includes(q)
+      );
+    });
+  }, [scopedDoctors, state, nowMs, searchQuery, statusFilter]);
+
+  const handleManualRefresh = () => {
+    setIsRefreshing(true);
+    setNowMs(Date.now());
+    window.setTimeout(() => setIsRefreshing(false), 220);
+  };
+
+  const hasActiveFilters =
+    (!lockedDoctorId &&
+      (hospitalFilter !== 'all' ||
+        branchFilter !== 'all' ||
+        departmentFilter !== 'all' ||
+        doctorFilter !== 'all')) ||
+    statusFilter !== 'all' ||
+    searchQuery.trim().length > 0;
+
+  const resetAllFilters = () => {
+    if (!lockedDoctorId) {
+      setHospitalFilter('all');
+      setBranchFilter('all');
+      setDepartmentFilter('all');
+      setDoctorFilter('all');
+    }
+    setStatusFilter('all');
+    setSearchQuery('');
+  };
+
+  if (!isAuthorized || unauthorizedDoctorAccess) {
+    return (
+      <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-5 flex items-start gap-3">
+        <AlertCircle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
+        <div>
+          <h3 className="text-sm font-semibold text-[#991B1B]">
+            Unauthorized Queue View
+          </h3>
+          <p className="text-xs text-[#7F1D1D] mt-1">
+            Live waiting lists are restricted to authorized hospital administrators and assigned doctors.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* 5 Prominent Summary Cards */}
+      {!hideSummaryCards && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+          <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
+            <div className="flex items-center justify-between text-[#546860]">
+              <span className="text-xs font-medium">Total Appointments Today</span>
+              <CalendarCheck className="w-4 h-4 text-[#0F7655]" />
+            </div>
+            <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
+              {summaryStats.totalAppointmentsToday}
+            </p>
+            <p className="text-[11px] text-[#647870] mt-0.5">Scheduled active visits</p>
+          </div>
+
+          <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
+            <div className="flex items-center justify-between text-[#546860]">
+              <span className="text-xs font-medium">Waiting Patients</span>
+              <Users className="w-4 h-4 text-[#0F7655]" />
+            </div>
+            <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1.5">
+              {summaryStats.waitingPatients}
+            </p>
+            <p className="text-[11px] text-[#647870] mt-0.5">Checked-in in live queue</p>
+          </div>
+
+          <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
+            <div className="flex items-center justify-between text-[#546860]">
+              <span className="text-xs font-medium">Currently Consulting</span>
+              <Stethoscope className="w-4 h-4 text-[#0F7655]" />
+            </div>
+            <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
+              {summaryStats.currentlyConsulting}
+            </p>
+            <p className="text-[11px] text-[#647870] mt-0.5">Active in room now</p>
+          </div>
+
+          <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
+            <div className="flex items-center justify-between text-[#546860]">
+              <span className="text-xs font-medium">Completed Appointments</span>
+              <CheckCircle2 className="w-4 h-4 text-[#0F7655]" />
+            </div>
+            <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
+              {summaryStats.completedAppointments}
+            </p>
+            <p className="text-[11px] text-[#647870] mt-0.5">Finished today</p>
+          </div>
+
+          <div className="bg-white border border-[#DCE5E0] rounded-xl p-4 col-span-2 sm:col-span-1">
+            <div className="flex items-center justify-between text-[#546860]">
+              <span className="text-xs font-medium">Average Waiting Time</span>
+              <Clock className="w-4 h-4 text-[#0F7655]" />
+            </div>
+            <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
+              ~{summaryStats.averageWaitingTimeMinutes}{' '}
+              <span className="text-sm font-normal text-[#546860]">min</span>
+            </p>
+            <p className="text-[11px] text-[#647870] mt-0.5">Live queue average</p>
+          </div>
+        </div>
+      )}
+
+      {/* Prominent Live Waiting List Table */}
+      <section className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E8EFEA] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-[#10211B]">
+                Live Waiting List ({waitingRows.length})
+              </h2>
+              <span className="text-xs font-mono text-[#0F7655] tabular-nums">
+                · Queue Order
+              </span>
+            </div>
+            <p className="text-xs text-[#546860] mt-0.5">
+              {lockedDoctorId
+                ? 'Strictly scoped to your assigned queue · Waiting durations and estimates update automatically'
+                : 'Authorized hospital & branch queues · Each doctor maintains an independent queue sequence'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-[#546860]">
+            <span className="font-mono tabular-nums">
+              Updated {formatTimeShort(state.lastUpdated)}
+            </span>
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5E0] bg-white hover:bg-[#F6F9F7] text-[#10211B] font-medium"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#0F7655] ${isRefreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Search & Multi-Scope Filter Toolbar */}
+        <div className="px-5 py-3 bg-[#FAFDFB] border-b border-[#E8EFEA] flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search className="w-3.5 h-3.5 text-[#647870] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search patient name or token (e.g. A-024)..."
+              aria-label="Search waiting list by patient name or queue token"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] focus:outline-none focus:border-[#0F7655]"
+            />
+          </div>
+
+          {!lockedDoctorId && (
+            <>
+              {authorizedHospitals.length > 1 && (
+                <select
+                  aria-label="Filter waiting list by hospital"
+                  value={hospitalFilter}
+                  onChange={(e) => {
+                    setHospitalFilter(e.target.value);
+                    setBranchFilter('all');
+                    setDoctorFilter('all');
+                  }}
+                  className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+                >
+                  <option value="all">All Hospitals</option>
+                  {authorizedHospitals.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label="Filter waiting list by branch"
+                value={branchFilter}
+                onChange={(e) => {
+                  setBranchFilter(e.target.value);
+                  setDoctorFilter('all');
+                }}
+                className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+              >
+                <option value="all">All Branches ({availableBranches.length})</option>
+                {availableBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter waiting list by department"
+                value={departmentFilter}
+                onChange={(e) => {
+                  setDepartmentFilter(e.target.value);
+                  setDoctorFilter('all');
+                }}
+                className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+              >
+                <option value="all">All Departments ({state.departments.length})</option>
+                {state.departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter waiting list by doctor"
+                value={doctorFilter}
+                onChange={(e) => setDoctorFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+              >
+                <option value="all">All Doctors ({authorizedDoctors.length})</option>
+                {authorizedDoctors.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          <select
+            aria-label="Filter waiting list by queue status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+          >
+            <option value="all">All Active Statuses</option>
+            <option value="CALLED">Called</option>
+            <option value="APPROACHING">Approaching</option>
+            <option value="WAITING">Waiting</option>
+            <option value="PAUSED">Paused</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-xs font-semibold text-[#0F7655] hover:underline ml-auto"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+
+        {/* Loading Skeleton State */}
+        {isRefreshing ? (
+          <div className="p-5 space-y-3" aria-busy="true" aria-label="Refreshing live waiting list">
+            {[1, 2, 3, 4].map((idx) => (
+              <div
+                key={idx}
+                className="h-11 rounded-lg bg-[#EEF4F0] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : waitingRows.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <Users className="w-7 h-7 text-[#94A89F] mx-auto" />
+            <p className="text-sm font-semibold text-[#10211B]">
+              No waiting patients match the current view
+            </p>
+            <p className="text-xs text-[#546860] max-w-md mx-auto">
+              Checked-in appointments and registered walk-ins appear here automatically in exact doctor queue order.
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Desktop 10-Column Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860] bg-[#FAFDFB]">
+                    <th className="py-3 px-3.5 whitespace-nowrap">Queue Token</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Patient Name</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Appointment Time</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Doctor</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Department</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Waiting Duration</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Patients Ahead</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Est. Waiting Time</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">Current Status</th>
+                    <th className="py-3 px-3.5 text-right whitespace-nowrap">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECF2EE] text-sm">
+                  {waitingRows.map((row) => {
+                    const isCalled = row.entry.status === 'called';
+                    return (
+                      <tr
+                        key={row.entry.id}
+                        className={`transition-colors ${
+                          isCalled
+                            ? 'bg-[#ECF6F2]/70 border-l-2 border-l-[#0F7655]'
+                            : row.isNextInQueue
+                              ? 'bg-[#F7FBF9] border-l-2 border-l-[#0F7655]/70 hover:bg-[#F0F7F4]'
+                              : 'hover:bg-[#FAFDFB]'
+                        }`}
+                      >
+                        {/* 1. Queue Token */}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[#0F7655] tabular-nums">
+                              {row.entry.tokenNumber}
+                            </span>
+                            {row.isNextInQueue && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F7655]">
+                                · Next
+                              </span>
+                            )}
+                            {row.entry.priority === 'emergency' && (
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                                · Urgent
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* 2. Patient Name (no unrelated medical info) */}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <div className="font-semibold text-[#10211B]">{row.patientName}</div>
+                          <div className="text-[11px] font-mono text-[#647870]">
+                            {row.patientMrn}
+                          </div>
+                        </td>
+
+                        {/* 3. Appointment Time */}
+                        <td className="py-3 px-3.5 font-mono text-xs text-[#10211B] tabular-nums whitespace-nowrap">
+                          {row.appointmentTimeLabel}
+                        </td>
+
+                        {/* 4. Doctor */}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          {onSelectDoctor && !lockedDoctorId ? (
+                            <button
+                              type="button"
+                              onClick={() => onSelectDoctor(row.doctorId)}
+                              className="text-left group"
+                            >
+                              <div className="text-xs font-semibold text-[#10211B] group-hover:text-[#0F7655]">
+                                {row.doctorName}
+                              </div>
+                              <div className="text-[11px] text-[#647870]">{row.doctorRoom}</div>
+                            </button>
+                          ) : (
+                            <div>
+                              <div className="text-xs font-semibold text-[#10211B]">
+                                {row.doctorName}
+                              </div>
+                              <div className="text-[11px] text-[#647870]">{row.doctorRoom}</div>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 5. Department */}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <div className="text-xs font-medium text-[#10211B]">
+                            {row.departmentName}
+                          </div>
+                          <div className="text-[11px] text-[#647870]">{row.branchName}</div>
+                        </td>
+
+                        {/* 6. Waiting Duration */}
+                        <td className="py-3 px-3.5 font-mono text-xs font-semibold text-[#10211B] tabular-nums whitespace-nowrap">
+                          {row.waitingDurationLabel}
+                        </td>
+
+                        {/* 7. Patients Ahead */}
+                        <td className="py-3 px-3.5 font-mono text-xs font-bold text-[#10211B] tabular-nums whitespace-nowrap">
+                          {row.patientsAhead}
+                        </td>
+
+                        {/* 8. Estimated Waiting Time */}
+                        <td className="py-3 px-3.5 font-mono text-xs text-[#3C5048] tabular-nums whitespace-nowrap">
+                          {isCalled ? 'Ready now' : `~${row.estimatedWaitMinutes} min`}
+                        </td>
+
+                        {/* 9. Current Status */}
+                        <td className="py-3 px-3.5 whitespace-nowrap">
+                          <StatusLabel status={row.entry.extendedStatus as ExtendedQueueStatus} />
+                        </td>
+
+                        {/* 10. Actions */}
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {isCalled ? (
+                              <button
+                                type="button"
+                                onClick={() => startConsultation(row.doctorId, row.entry.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
+                              >
+                                <Play className="w-3 h-3" />
+                                Start
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!row.canCall}
+                                title={row.callBlockedReason ?? 'Call patient to consultation room'}
+                                onClick={() => callNextPatient(row.doctorId, row.entry.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
+                              >
+                                <BellRing className="w-3 h-3" />
+                                Call
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => skipPatient(row.doctorId, row.entry.id)}
+                              title="Skip patient"
+                              className="p-1.5 rounded-lg text-[#546860] hover:text-[#B45309] hover:bg-[#FEF3C7]/60"
+                            >
+                              <SkipForward className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
+                              title="Mark absent / no-show"
+                              className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Readable Card Layout */}
+            <div className="md:hidden divide-y divide-[#ECF2EE]">
+              {waitingRows.map((row) => {
+                const isCalled = row.entry.status === 'called';
+                return (
+                  <div
+                    key={row.entry.id}
+                    className={`p-4 space-y-2.5 ${
+                      isCalled
+                        ? 'bg-[#ECF6F2]/60 border-l-2 border-l-[#0F7655]'
+                        : row.isNextInQueue
+                          ? 'bg-[#F7FBF9] border-l-2 border-l-[#0F7655]/70'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-base font-bold text-[#0F7655] tabular-nums">
+                            {row.entry.tokenNumber}
+                          </span>
+                          {row.isNextInQueue && (
+                            <span className="text-[10px] font-bold uppercase text-[#0F7655]">
+                              · Next
+                            </span>
+                          )}
+                          <StatusLabel status={row.entry.extendedStatus} />
+                        </div>
+                        <p className="text-sm font-semibold text-[#10211B] mt-0.5">
+                          {row.patientName}{' '}
+                          <span className="text-xs font-mono font-normal text-[#647870]">
+                            ({row.patientMrn})
+                          </span>
+                        </p>
+                      </div>
+                      <span className="font-mono text-xs text-[#3C5048] tabular-nums">
+                        {row.appointmentTimeLabel}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-[#546860] flex flex-wrap gap-x-2 gap-y-0.5">
+                      <span className="font-medium text-[#10211B]">{row.doctorName}</span>
+                      <span>·</span>
+                      <span>{row.departmentName}</span>
+                      <span>·</span>
+                      <span>{row.branchName}</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                      <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
+                        <span className="block text-[10px] text-[#647870]">Waited</span>
+                        <span className="font-mono font-semibold text-[#10211B] tabular-nums">
+                          {row.waitingDurationLabel}
+                        </span>
+                      </div>
+                      <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
+                        <span className="block text-[10px] text-[#647870]">Ahead</span>
+                        <span className="font-mono font-semibold text-[#10211B] tabular-nums">
+                          {row.patientsAhead}
+                        </span>
+                      </div>
+                      <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
+                        <span className="block text-[10px] text-[#647870]">Est. Wait</span>
+                        <span className="font-mono font-semibold text-[#0F7655] tabular-nums">
+                          {isCalled ? 'Ready' : `~${row.estimatedWaitMinutes}m`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      {isCalled ? (
+                        <button
+                          type="button"
+                          onClick={() => startConsultation(row.doctorId, row.entry.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          Start Consultation
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!row.canCall}
+                          onClick={() => callNextPatient(row.doctorId, row.entry.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] disabled:opacity-40 rounded-lg"
+                        >
+                          <BellRing className="w-3.5 h-3.5" />
+                          Call Patient
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => skipPatient(row.doctorId, row.entry.id)}
+                        className="px-3 py-2 text-xs font-semibold text-[#B45309] border border-[#DCE5E0] rounded-lg"
+                      >
+                        Skip
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
+                        className="px-3 py-2 text-xs font-semibold text-[#B91C1C] border border-[#DCE5E0] rounded-lg"
+                      >
+                        Absent
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+};
 
 export const LiveQueuesModule: React.FC<{
   lockedDoctorId?: string;
@@ -135,53 +998,65 @@ export const LiveQueuesModule: React.FC<{
         </div>
       )}
 
+      {/* Prominent 5 Summary Cards + 10-Column Live Waiting List Table */}
+      <LiveWaitingListDashboard
+        lockedDoctorId={lockedDoctorId}
+        externalBranchId={!lockedDoctorId ? branchFilter : undefined}
+        onSelectDoctor={!lockedDoctorId ? (docId) => setSelectedDoctorId(docId) : undefined}
+      />
+
       {/* Doctor Queue Selector Strip (when in Admin mode) */}
       {!lockedDoctorId && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-          {authorizedDoctors.map((doc) => {
-            const snap = getDoctorQueueSnapshot(state, doc.id);
-            const dept = state.departments.find((d) => d.id === doc.departmentId);
-            const isSelected = doc.id === activeDoctorId;
-            return (
-              <button
-                key={doc.id}
-                type="button"
-                onClick={() => setSelectedDoctorId(doc.id)}
-                className={`text-left p-3 rounded-xl border transition-colors ${
-                  isSelected
-                    ? 'bg-[#0F7655] text-white border-[#0F7655]'
-                    : 'bg-white text-[#10211B] border-[#E2EAE6] hover:border-[#0F7655]'
-                }`}
-              >
-                <div className="text-xs font-semibold truncate">{doc.name}</div>
-                <div
-                  className={`text-[11px] truncate mt-0.5 ${
-                    isSelected ? 'text-[#CBEFE1]' : 'text-[#647870]'
+        <div className="space-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#546860]">
+            Select Doctor Queue for Room Controls
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+            {authorizedDoctors.map((doc) => {
+              const snap = getDoctorQueueSnapshot(state, doc.id);
+              const dept = state.departments.find((d) => d.id === doc.departmentId);
+              const isSelected = doc.id === activeDoctorId;
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => setSelectedDoctorId(doc.id)}
+                  className={`text-left p-3 rounded-xl border transition-colors ${
+                    isSelected
+                      ? 'bg-[#0F7655] text-white border-[#0F7655]'
+                      : 'bg-white text-[#10211B] border-[#E2EAE6] hover:border-[#0F7655]'
                   }`}
                 >
-                  {dept?.name} · {snap?.branch?.code ?? 'OPD'}
-                </div>
-                <div className="mt-2 flex items-center justify-between font-mono text-xs tabular-nums">
-                  <span>
-                    {snap?.currentEntry
-                      ? snap.currentEntry.tokenNumber
-                      : snap?.calledEntry
-                        ? `Call ${snap.calledEntry.tokenNumber}`
-                        : 'Idle'}
-                  </span>
-                  <span className={isSelected ? 'text-[#CBEFE1]' : 'text-[#546860]'}>
-                    {snap?.waitingEntries.length ?? 0} wait
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+                  <div className="text-xs font-semibold truncate">{doc.name}</div>
+                  <div
+                    className={`text-[11px] truncate mt-0.5 ${
+                      isSelected ? 'text-[#CBEFE1]' : 'text-[#647870]'
+                    }`}
+                  >
+                    {dept?.name} · {snap?.branch?.code ?? 'OPD'}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between font-mono text-xs tabular-nums">
+                    <span>
+                      {snap?.currentEntry
+                        ? snap.currentEntry.tokenNumber
+                        : snap?.calledEntry
+                          ? `Call ${snap.calledEntry.tokenNumber}`
+                          : 'Idle'}
+                    </span>
+                    <span className={isSelected ? 'text-[#CBEFE1]' : 'text-[#546860]'}>
+                      {snap?.waitingEntries.length ?? 0} wait
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
       {snapshot && (
         <div className="space-y-6">
-          {/* Active Doctor Header + All 8 Queue Controls */}
+          {/* Active Doctor Header + All Queue Controls */}
           <section className="bg-white border border-[#E2EAE6] rounded-xl p-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E8EFEA]">
               <div className="flex items-center gap-3.5">
@@ -391,8 +1266,7 @@ export const LiveQueuesModule: React.FC<{
                         </div>
                         <div className="text-xs text-[#3C5048] mt-0.5">
                           {snapshot.calledEntry.type === 'walk-in' ? 'Walk-in' : 'Appointment'} ·
-                          Waited {formatWaitingDuration(snapshot.calledEntry.checkedInAt, nowMs)} ·{' '}
-                          {snapshot.calledEntry.reason}
+                          Waited {formatWaitingDuration(snapshot.calledEntry.checkedInAt, nowMs)}
                         </div>
                       </div>
                       <div className="flex flex-col gap-1.5 shrink-0">
@@ -496,133 +1370,6 @@ export const LiveQueuesModule: React.FC<{
                 </div>
               )}
             </div>
-          </section>
-
-          {/* Waiting Queue Table */}
-          <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E8EFEA] flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold text-[#10211B]">
-                  Waiting Patients ({snapshot.waitingEntries.length})
-                </h3>
-                <p className="text-xs text-[#546860] mt-0.5">
-                  Positions, waiting durations, and dynamic wait estimates update automatically on every transition
-                </p>
-              </div>
-              <span className="text-xs font-mono text-[#546860] tabular-nums">
-                Est. wait for new arrival: ~{snapshot.estimatedNewWaitMinutes} min
-              </span>
-            </div>
-
-            {snapshot.waitingEntries.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#546860]">
-                No patients currently waiting for {snapshot.doctor.name}.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#E8EFEA] text-xs font-semibold text-[#546860] bg-[#FAFDFB]">
-                      <th className="py-3 px-4">Queue #</th>
-                      <th className="py-3 px-4">Patient</th>
-                      <th className="py-3 px-4">Type &amp; Reason</th>
-                      <th className="py-3 px-4">Check-in Time</th>
-                      <th className="py-3 px-4">Waiting</th>
-                      <th className="py-3 px-4">Queue Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#ECF2EE] text-sm">
-                    {snapshot.waitingEntries.map((entry) => {
-                      const pat = state.patients.find((p) => p.id === entry.patientId);
-                      const pos = getPatientQueuePosition(state, entry.id);
-
-                      return (
-                        <tr key={entry.id} className="hover:bg-[#FAFDFB]">
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-mono font-bold text-[#0F7655] tabular-nums">
-                              {entry.tokenNumber}
-                            </div>
-                            <div className="text-[11px] font-mono text-[#647870] tabular-nums">
-                              Pos #{pos?.queuePosition ?? 1} · {pos?.patientsAhead ?? 0} ahead
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-semibold text-[#10211B] flex items-center gap-2">
-                              <span>{pat?.name}</span>
-                              {entry.priority === 'emergency' && (
-                                <span className="text-[11px] font-bold text-[#B91C1C] uppercase">
-                                  · Urgent
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs font-mono text-[#647870]">{pat?.mrn}</div>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="text-xs font-semibold text-[#10211B] capitalize">
-                              {entry.type === 'walk-in' ? 'Walk-in' : 'Appointment'}
-                            </div>
-                            <div className="text-xs text-[#546860] truncate max-w-[200px]">
-                              {entry.reason}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-[#3C5048] tabular-nums whitespace-nowrap">
-                            {formatTimeShort(entry.checkedInAt)}
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <div className="font-mono text-xs font-semibold text-[#10211B] tabular-nums">
-                              {formatWaitingDuration(entry.checkedInAt, nowMs)}
-                            </div>
-                            <div className="text-[11px] font-mono text-[#647870] tabular-nums">
-                              Est. ~{pos?.estimatedWaitMinutes ?? 0}m left
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap">
-                            <StatusLabel status={entry.extendedStatus} />
-                          </td>
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={!canCallSomeone}
-                                onClick={() => callNextPatient(snapshot.doctor.id, entry.id)}
-                                title={
-                                  snapshot.currentEntry
-                                    ? 'Complete active consultation first'
-                                    : snapshot.calledEntry
-                                      ? 'Start or clear currently called patient first'
-                                      : 'Call this patient to room'
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
-                              >
-                                <BellRing className="w-3.5 h-3.5" />
-                                Call
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => skipPatient(snapshot.doctor.id, entry.id)}
-                                title="Skip patient"
-                                className="p-1.5 rounded-lg text-[#546860] hover:text-[#B45309] hover:bg-[#FEF3C7]/60"
-                              >
-                                <SkipForward className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => markPatientAbsent(snapshot.doctor.id, entry.id)}
-                                title="Mark no-show"
-                                className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
-                              >
-                                <UserX className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </section>
 
           {/* Skipped / No-Show & Completed Summary Split */}

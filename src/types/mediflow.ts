@@ -113,6 +113,7 @@ export type NotificationType =
   | 'queue-position-updated'
   | 'five-ahead'
   | 'three-ahead'
+  | 'two-ahead'
   | 'one-ahead'
   | 'your-turn'
   | 'doctor-delay'
@@ -531,6 +532,7 @@ export interface QueueEntry {
   id: string;
   visitId?: string;
   sessionId?: string;
+  sessionDate?: string;
   tokenNumber: string;
   tokenSequence: number;
   hospitalId: string;
@@ -551,6 +553,7 @@ export interface QueueEntry {
   actualWaitMinutes?: number;
   actualConsultationMinutes?: number;
   lastNotifiedPosition?: number;
+  lastNotifiedAhead?: number;
   lastNotifiedEstimate?: number;
 }
 
@@ -559,6 +562,7 @@ export interface DoctorQueueMeta {
   hospitalId?: string;
   branchId: string;
   sessionId?: string;
+  sessionDate?: string;
   sessionLabel?: string;
   isPaused: boolean;
   pauseReason?: string;
@@ -1083,7 +1087,14 @@ export interface NotificationItem {
   recipientRole: 'patient' | 'doctor' | 'admin' | 'pharmacist' | 'all';
   patientId?: string;
   doctorId?: string;
+  doctorName?: string;
+  hospitalId?: string;
+  hospitalName?: string;
+  branchId?: string;
+  branchName?: string;
   visitId?: string;
+  appointmentId?: string;
+  queueEntryId?: string;
   tokenNumber?: string;
   dedupeKey?: string;
   createdAt: string;

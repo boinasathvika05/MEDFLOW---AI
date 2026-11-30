@@ -54,10 +54,12 @@ import {
 } from '../utils/queueCalculations';
 import {
   engineCallNextPatient,
+  engineCancelAppointmentQueueEntry,
   engineCheckInAppointment,
   engineCompleteConsultation,
   engineMarkNoShow,
   enginePauseQueue,
+  engineReassignAppointmentDoctorQueue,
   engineRegisterWalkIn,
   engineReportDelay,
   engineResumeQueue,
@@ -191,7 +193,12 @@ interface MediFlowContextValue {
     timeSlot: string;
     reason: string;
   }) => ActionResult<{ appointment: Appointment; visit: VisitRecord }>;
-  rescheduleAppointment: (appointmentId: string, newDate: string, newTimeSlot: string) => ActionResult;
+  rescheduleAppointment: (
+    appointmentId: string,
+    newDate: string,
+    newTimeSlot: string,
+    newDoctorId?: string
+  ) => ActionResult;
   cancelAppointment: (appointmentId: string) => ActionResult;
   checkInAppointment: (appointmentId: string, staffName?: string) => ActionResult<QueueEntry>;
 
@@ -284,7 +291,7 @@ interface MediFlowContextValue {
 
   // Notifications & Reset
   markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
+  markAllNotificationsRead: (scope?: { patientId?: string; doctorId?: string }) => void;
   triggerDemoNotification: (type: NotificationType, doctorId?: string) => ActionResult;
   resetDemoData: () => void;
 
@@ -1306,92 +1313,41 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const rescheduleAppointment = (
     appointmentId: string,
     newDate: string,
-    newTimeSlot: string
+    newTimeSlot: string,
+    newDoctorId?: string
   ): ActionResult => {
-    const appt = state.appointments.find((a) => a.id === appointmentId);
-    if (!appt) return { ok: false, message: 'Appointment not found.' };
-    const conflict = state.appointments.some(
-      (a) =>
-        a.id !== appointmentId &&
-        a.doctorId === appt.doctorId &&
-        a.date === newDate &&
-        a.timeSlot === newTimeSlot &&
-        a.status !== 'cancelled'
+    const current = stateRef.current;
+    const res = commitQueueEngineResult(
+      engineReassignAppointmentDoctorQueue(current, session, {
+        appointmentId,
+        newDate,
+        newTimeSlot,
+        newDoctorId,
+      }),
+      { doctorId: newDoctorId ?? current.appointments.find((a) => a.id === appointmentId)?.doctorId, errorTone: 'error' }
     );
-    if (conflict) {
-      notifyToast('That slot is already taken.', 'error');
-      return { ok: false, message: 'Slot already booked.' };
+    if (res.ok && res.data?.affectedDoctorIds && res.data.affectedDoctorIds.length > 1) {
+      for (const affectedDocId of res.data.affectedDoctorIds) {
+        const meta = res.nextState.queueMeta[affectedDocId];
+        realtimeAdapter.publishSync({
+          doctorId: affectedDocId,
+          hospitalId: meta?.hospitalId ?? res.nextState.activeHospitalId,
+          sessionId: meta?.sessionId,
+          revision: meta?.revision,
+        });
+      }
     }
-    const nowISO = new Date().toISOString();
-    const doc = state.doctors.find((d) => d.id === appt.doctorId);
-    const pat = state.patients.find((p) => p.id === appt.patientId);
-    const notif = createNotification({
-      category: 'appointment',
-      type: 'appointment-confirmation',
-      title: `Appointment Rescheduled — ${appt.bookingCode}`,
-      message: `Simulated Alert: ${pat?.name}’s visit with ${doc?.name} moved to ${newDate} at ${newTimeSlot}.`,
-      recipientRole: 'patient',
-      patientId: appt.patientId,
-      doctorId: appt.doctorId,
-      visitId: appt.visitId,
-      channel: 'SMS (Simulated)',
-    });
-
-    setState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((a) =>
-        a.id === appointmentId ? { ...a, date: newDate, timeSlot: newTimeSlot, status: 'confirmed' } : a
-      ),
-      notifications: [notif, ...prev.notifications],
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Rescheduled ${appt.bookingCode} to ${newDate} · ${newTimeSlot}`);
-    return { ok: true, message: 'Rescheduled.' };
+    return { ok: res.ok, message: res.message };
   };
 
   const cancelAppointment = (appointmentId: string): ActionResult => {
-    const appt = state.appointments.find((a) => a.id === appointmentId);
-    if (!appt) return { ok: false, message: 'Appointment not found.' };
-    const nowISO = new Date().toISOString();
-    const doc = state.doctors.find((d) => d.id === appt.doctorId);
-    const pat = state.patients.find((p) => p.id === appt.patientId);
-
-    const notif = createNotification({
-      category: 'appointment',
-      type: 'appointment-cancellation',
-      title: `Appointment Cancelled — ${appt.bookingCode}`,
-      message: `Simulated Alert: ${pat?.name}’s appointment with ${doc?.name} on ${appt.date} at ${appt.timeSlot} has been cancelled.`,
-      recipientRole: 'patient',
-      patientId: appt.patientId,
-      doctorId: appt.doctorId,
-      visitId: appt.visitId,
-      channel: 'SMS (Simulated)',
-    });
-
-    setState((prev) => ({
-      ...prev,
-      appointments: prev.appointments.map((a) =>
-        a.id === appointmentId ? { ...a, status: 'cancelled' } : a
-      ),
-      visits: appt.visitId
-        ? prev.visits.map((v) =>
-            v.id === appt.visitId
-              ? { ...v, visitStatus: 'CANCELLED', consultationStatus: 'CANCELLED' }
-              : v
-          )
-        : prev.visits,
-      queueEntries: appt.queueEntryId
-        ? prev.queueEntries.map((q) =>
-            q.id === appt.queueEntryId && q.status === 'waiting'
-              ? { ...q, status: 'absent', extendedStatus: 'CANCELLED' }
-              : q
-          )
-        : prev.queueEntries,
-      notifications: [notif, ...prev.notifications],
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Cancelled ${appt.bookingCode}`, 'warning');
-    return { ok: true, message: 'Cancelled.' };
+    const current = stateRef.current;
+    const appt = current.appointments.find((a) => a.id === appointmentId);
+    const res = commitQueueEngineResult(
+      engineCancelAppointmentQueueEntry(current, session, appointmentId),
+      { doctorId: appt?.doctorId, successTone: 'warning', errorTone: 'error' }
+    );
+    return { ok: res.ok, message: res.message };
   };
 
   // --- ATOMIC QUEUE ENGINE EXECUTOR + CROSS-TAB REALTIME BROADCAST ---
@@ -2108,17 +2064,30 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   };
 
-  const markAllNotificationsRead = () => {
+  const markAllNotificationsRead = (scope?: { patientId?: string; doctorId?: string }) => {
     setState((prev) => ({
       ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+      notifications: prev.notifications.map((n) => {
+        if (scope?.patientId) {
+          const isOwnPatientNotif =
+            n.patientId === scope.patientId &&
+            (n.recipientRole === 'patient' || n.recipientRole === 'all');
+          return isOwnPatientNotif ? { ...n, read: true } : n;
+        }
+        if (scope?.doctorId) {
+          return n.doctorId === scope.doctorId ? { ...n, read: true } : n;
+        }
+        return { ...n, read: true };
+      }),
     }));
-    notifyToast('All notifications marked read', 'info');
+    notifyToast('Notifications marked read', 'info');
   };
 
   const triggerDemoNotification = (type: NotificationType, doctorId?: string): ActionResult => {
     const doc = state.doctors.find((d) => d.id === (doctorId ?? state.selectedDoctorId)) ?? state.doctors[0];
     const pat = state.patients.find((p) => p.id === state.selectedPatientId) ?? state.patients[0];
+    const hosp = state.hospitals.find((h) => h.id === doc?.hospitalId) ?? activeHospital;
+    const br = hosp?.branches.find((b) => b.id === doc?.branchId) ?? activeBranch;
     const categoryMap: Record<NotificationType, NotificationCategory> = {
       'appointment-confirmation': 'appointment',
       'appointment-cancellation': 'appointment',
@@ -2126,6 +2095,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'queue-position-updated': 'queue',
       'five-ahead': 'queue',
       'three-ahead': 'queue',
+      'two-ahead': 'queue',
       'one-ahead': 'queue',
       'your-turn': 'queue',
       'wait-estimate-updated': 'queue',
@@ -2152,6 +2122,11 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       recipientRole: 'patient',
       patientId: pat?.id,
       doctorId: doc?.id,
+      doctorName: doc?.name,
+      hospitalId: hosp?.id,
+      hospitalName: hosp?.name,
+      branchId: br?.id,
+      branchName: br?.name,
       channel: 'App Push (Simulated)',
     });
     setState((prev) => ({

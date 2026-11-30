@@ -188,6 +188,7 @@ function PortalShell<T extends string>({
   activeTab,
   onSelectTab,
   onLogout,
+  badgeCounts,
   headerRight,
   children,
 }: {
@@ -198,6 +199,7 @@ function PortalShell<T extends string>({
   activeTab: T;
   onSelectTab: (tab: T) => void;
   onLogout: () => void;
+  badgeCounts?: Partial<Record<T, number>>;
   headerRight?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -252,7 +254,16 @@ function PortalShell<T extends string>({
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#546860]'}`} />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate flex-1">{item.label}</span>
+                    {(badgeCounts?.[item.id] ?? 0) > 0 && (
+                      <span
+                        className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
+                          active ? 'text-[#CBEFE1]' : 'text-[#0F7655]'
+                        }`}
+                      >
+                        {badgeCounts![item.id]}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -326,8 +337,10 @@ function PortalShell<T extends string>({
 }
 
 export const AdminLayout: React.FC = () => {
-  const { session, activeHospital, activeBranch, logout } = useMediFlow();
+  const { state, session, activeHospital, activeBranch, logout } = useMediFlow();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  const unreadAdminCount = state.notifications.filter((n) => !n.read).length;
 
   const renderPage = () => {
     switch (activeTab) {
@@ -385,6 +398,7 @@ export const AdminLayout: React.FC = () => {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onLogout={logout}
+      badgeCounts={{ notifications: unreadAdminCount }}
       headerRight={
         <div className="flex items-center gap-3 text-xs text-[#546860]">
           <span className="hidden sm:inline font-medium text-[#10211B]">
@@ -407,8 +421,13 @@ export const AdminLayout: React.FC = () => {
 };
 
 export const DoctorLayout: React.FC = () => {
-  const { session, activeHospital, logout } = useMediFlow();
+  const { state, session, activeHospital, logout } = useMediFlow();
   const [activeTab, setActiveTab] = useState<DoctorTab>('overview');
+
+  const doctorId = session?.role === 'doctor' ? session.userId : state.selectedDoctorId;
+  const unreadDoctorCount = state.notifications.filter(
+    (n) => !n.read && n.doctorId === doctorId
+  ).length;
 
   return (
     <PortalShell
@@ -419,6 +438,7 @@ export const DoctorLayout: React.FC = () => {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onLogout={logout}
+      badgeCounts={{ notifications: unreadDoctorCount }}
       headerRight={
         <span className="text-xs font-medium text-[#546860] hidden sm:inline">
           {activeHospital.name} · Doctor Workspace
@@ -431,8 +451,16 @@ export const DoctorLayout: React.FC = () => {
 };
 
 export const PatientLayout: React.FC = () => {
-  const { session, activeHospital, logout } = useMediFlow();
+  const { state, session, activeHospital, logout } = useMediFlow();
   const [activeTab, setActiveTab] = useState<PatientTab>('home');
+
+  const patientId = session?.role === 'patient' ? session.userId : state.selectedPatientId;
+  const unreadPatientCount = state.notifications.filter(
+    (n) =>
+      !n.read &&
+      n.patientId === patientId &&
+      (n.recipientRole === 'patient' || n.recipientRole === 'all')
+  ).length;
 
   return (
     <PortalShell
@@ -443,15 +471,32 @@ export const PatientLayout: React.FC = () => {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onLogout={logout}
+      badgeCounts={{ notifications: unreadPatientCount }}
       headerRight={
-        <button
-          type="button"
-          onClick={() => setActiveTab('queue')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] text-xs font-semibold hover:bg-[#DDF0E8]"
-        >
-          <Clock className="w-3.5 h-3.5" />
-          My Live Queue
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('notifications')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5E0] bg-white text-[#10211B] text-xs font-semibold hover:border-[#0F7655]"
+            aria-label={`View notifications (${unreadPatientCount} unread)`}
+          >
+            <Bell className="w-3.5 h-3.5 text-[#0F7655]" />
+            <span className="hidden sm:inline">Alerts</span>
+            {unreadPatientCount > 0 && (
+              <span className="font-mono text-[#0F7655] font-bold tabular-nums">
+                ({unreadPatientCount})
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('queue')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] text-xs font-semibold hover:bg-[#DDF0E8]"
+          >
+            <Clock className="w-3.5 h-3.5" />
+            My Live Queue
+          </button>
+        </div>
       }
     >
       <PatientPortal activeTab={activeTab} onNavigateTab={setActiveTab} />

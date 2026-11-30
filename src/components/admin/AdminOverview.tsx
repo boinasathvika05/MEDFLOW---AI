@@ -5,13 +5,10 @@ import {
   ArrowRight,
   BedDouble,
   CalendarCheck,
-  Clock,
   FlaskConical,
   Pill,
-  Stethoscope,
   Ticket,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import {
   Bar,
@@ -30,6 +27,7 @@ import {
   getDoctorQueueSnapshot,
 } from '../../utils/queueCalculations';
 import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
+import { LiveWaitingListDashboard } from './LiveQueuesModule';
 
 interface AdminOverviewProps {
   onNavigate: (tab: AdminTab) => void;
@@ -189,79 +187,15 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      {/* Primary KPI Grid (Row 1 — OPD & Queue Flow) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <button
-          type="button"
-          onClick={() => onNavigate('doctors')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 transition-colors"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Doctors Active / Total</span>
-            <Stethoscope className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
-            {scopedMetrics.activeDoctors}
-            <span className="text-sm font-normal text-[#546860]"> / {scopedMetrics.totalDoctors}</span>
-          </p>
-          <p className="text-xs text-[#0F7655] mt-1">
-            {scopedMetrics.availableDoctors} currently available
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('appointments')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 transition-colors"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Today&apos;s Appointments</span>
-            <CalendarCheck className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
-            {scopedMetrics.todaysAppointments}
-          </p>
-          <p className="text-xs text-[#546860] mt-1">
-            Walk-ins: <strong className="text-[#10211B]">{scopedMetrics.walkInRegistrations}</strong> · Cancel rate {scopedMetrics.cancellationRate}%
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('queues')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 transition-colors"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Patients Waiting / Consult</span>
-            <Users className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1.5">
-            {scopedMetrics.patientsWaiting}
-            <span className="text-sm font-normal text-[#546860]"> waiting · {scopedMetrics.inConsultationNow} in room</span>
-          </p>
-          <p className="text-xs text-[#546860] mt-1">
-            {scopedMetrics.completedConsultations} completed today
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('queues')}
-          className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 transition-colors"
-        >
-          <div className="flex items-center justify-between text-[#546860]">
-            <span className="text-xs font-medium">Avg. Est. Wait / Visit Flow</span>
-            <Clock className="w-4 h-4 text-[#0F7655]" />
-          </div>
-          <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
-            ~{scopedMetrics.averageWaitTimeMinutes} <span className="text-sm font-normal text-[#546860]">min</span>
-          </p>
-          <p className="text-xs text-[#546860] mt-1">
-            Checked In: <strong className="text-[#0F7655]">{scopedMetrics.checkedInVisits}</strong> · Completed:{' '}
-            <strong className="text-[#10211B]">{scopedMetrics.completedVisits}</strong>
-          </p>
-        </button>
-      </div>
+      {/* Prominent Live Waiting List Dashboard (5 Summary Cards + 10-Column Live Queue Table) */}
+      <LiveWaitingListDashboard
+        externalBranchId={branchFilter}
+        externalDepartmentId={deptFilter}
+        externalDoctorId={doctorFilter}
+        onSelectDoctor={(docId) => {
+          setDoctorFilter(docId);
+        }}
+      />
 
       {/* Secondary KPI Strip (Row 2 — Inpatient, Surgery, Lab, Pharmacy) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

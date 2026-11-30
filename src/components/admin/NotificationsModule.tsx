@@ -11,6 +11,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   'queue-position-updated': 'Queue Position Updated',
   'five-ahead': 'Five Patients Ahead',
   'three-ahead': 'Three Patients Ahead',
+  'two-ahead': 'Two Patients Ahead',
   'one-ahead': 'One Patient Ahead',
   'your-turn': 'Patient Called / Your Turn',
   'doctor-delay': 'Doctor Delay',
@@ -64,12 +65,14 @@ export const NotificationsModule: React.FC<{
   const items = useMemo(() => {
     return state.notifications.filter((n) => {
       if (filterPatientId) {
-        if (n.patientId && n.patientId !== filterPatientId) return false;
-        if (!n.patientId && n.recipientRole !== 'all' && n.recipientRole !== 'patient') return false;
+        // Strict patient isolation: a patient ONLY sees their own patient-targeted notifications
+        const isOwnPatientAlert =
+          n.patientId === filterPatientId &&
+          (n.recipientRole === 'patient' || n.recipientRole === 'all');
+        if (!isOwnPatientAlert) return false;
       }
       if (filterDoctorId) {
-        if (n.doctorId && n.doctorId !== filterDoctorId) return false;
-        if (!n.doctorId && n.recipientRole !== 'all' && n.recipientRole !== 'doctor') return false;
+        if (n.doctorId !== filterDoctorId) return false;
       }
       if (category !== 'all' && n.category !== category) return false;
       return true;
@@ -92,7 +95,12 @@ export const NotificationsModule: React.FC<{
 
         <button
           type="button"
-          onClick={markAllNotificationsRead}
+          onClick={() =>
+            markAllNotificationsRead({
+              patientId: filterPatientId,
+              doctorId: filterDoctorId,
+            })
+          }
           disabled={unreadCount === 0}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-45 rounded-lg whitespace-nowrap shrink-0"
         >
@@ -181,6 +189,38 @@ export const NotificationsModule: React.FC<{
                     <span className="font-mono text-[#0F7655]">{n.channel}</span>
                   </div>
                   <p className="text-sm text-[#3C5048] mt-1 leading-relaxed">{n.message}</p>
+                  {(n.doctorName || n.hospitalName || n.tokenNumber || n.appointmentId || n.visitId) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#647870]">
+                      {n.doctorName && (
+                        <span className="font-medium text-[#3C5048]">{n.doctorName}</span>
+                      )}
+                      {n.hospitalName && (
+                        <>
+                          {n.doctorName && <span aria-hidden="true">·</span>}
+                          <span>
+                            {n.hospitalName}
+                            {n.branchName ? ` — ${n.branchName}` : ''}
+                          </span>
+                        </>
+                      )}
+                      {n.tokenNumber && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono font-semibold text-[#0F7655]">
+                            Token {n.tokenNumber}
+                          </span>
+                        </>
+                      )}
+                      {(n.appointmentId || n.visitId) && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">
+                            Ref {n.appointmentId ?? n.visitId}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -188,7 +228,11 @@ export const NotificationsModule: React.FC<{
                 <div className="text-xs font-mono text-[#647870] tabular-nums">
                   {formatTimeShort(n.createdAt)} · {formatRelativeTime(n.createdAt)}
                 </div>
-                <div className="text-xs font-medium mt-0.5 text-[#546860]">
+                <div
+                  className={`text-xs font-medium mt-0.5 ${
+                    n.read ? 'text-[#647870]' : 'text-[#0F7655] font-semibold'
+                  }`}
+                >
                   {n.read ? 'Read' : 'Unread'}
                 </div>
               </div>

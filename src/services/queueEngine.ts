@@ -18,9 +18,54 @@ export const DEFAULT_QUEUE_SESSION_ID = 'sess-morning';
 export const DEFAULT_QUEUE_SESSION_LABEL = 'Morning OPD Session';
 
 export const QUEUE_APPROACHING_MESSAGE =
-  'Your turn is approaching. Please stay near the consultation area.';
+  'You are next. Please stay near the consultation area.';
+export const QUEUE_TWO_AHEAD_MESSAGE =
+  'You are getting closer. Only 2 patients ahead of you.';
 export const QUEUE_CALLED_MESSAGE =
   'Your doctor is ready. Please proceed to the consultation room.';
+
+export function getQueueSessionDate(nowMs: number = Date.now()): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function formatDoctorDisplayName(name: string): string {
+  const trimmed = name.trim();
+  if (/^dr\.?\s/i.test(trimmed)) return trimmed;
+  return `Dr. ${trimmed}`;
+}
+
+function canNotifyPatient(state: MediFlowState, patientId?: string): boolean {
+  if (!patientId) return true;
+  const patient = state.patients.find((p) => p.id === patientId);
+  return patient ? patient.consentNotifications !== false : true;
+}
+
+function buildNotificationContext(
+  state: MediFlowState,
+  doctor: Doctor,
+  branchId?: string
+): {
+  hospitalId: string;
+  hospitalName: string;
+  branchId: string;
+  branchName: string;
+  doctorName: string;
+} {
+  const effectiveBranchId = branchId || doctor.branchId;
+  const hospital = state.hospitals.find((h) => h.id === doctor.hospitalId);
+  const branch = hospital?.branches.find((b) => b.id === effectiveBranchId);
+  return {
+    hospitalId: doctor.hospitalId,
+    hospitalName: hospital?.name ?? 'MediFlow Hospital',
+    branchId: effectiveBranchId,
+    branchName: branch?.name ?? 'Main Campus',
+    doctorName: formatDoctorDisplayName(doctor.name),
+  };
+}
 
 /**
  * Authoritative state transition table for all 11 queue statuses.
@@ -74,9 +119,10 @@ export function getQueueScopeKey(
   hospitalId: string,
   branchId: string,
   doctorId: string,
-  sessionId: string = DEFAULT_QUEUE_SESSION_ID
+  sessionId: string = DEFAULT_QUEUE_SESSION_ID,
+  sessionDate: string = getQueueSessionDate()
 ): string {
-  return `${hospitalId}::${branchId}::${doctorId}::${sessionId}`;
+  return `${hospitalId}::${branchId}::${doctorId}::${sessionId}::${sessionDate}`;
 }
 
 export function getDepartmentQueuePrefix(departmentId: string, dept?: Department): string {
@@ -107,14 +153,17 @@ export type NormalizedDoctorQueueMeta = DoctorQueueMeta & {
   hospitalId: string;
   sessionId: string;
   sessionLabel: string;
+  sessionDate: string;
   revision: number;
 };
 
 export function getDoctorQueueMeta(
   state: MediFlowState,
-  doctor: Doctor
+  doctor: Doctor,
+  nowMs: number = Date.now()
 ): NormalizedDoctorQueueMeta {
   const existing = state.queueMeta[doctor.id];
+  const defaultDate = getQueueSessionDate(nowMs);
   if (existing) {
     return {
       ...existing,
@@ -122,6 +171,7 @@ export function getDoctorQueueMeta(
       branchId: existing.branchId || doctor.branchId,
       sessionId: existing.sessionId || DEFAULT_QUEUE_SESSION_ID,
       sessionLabel: existing.sessionLabel || DEFAULT_QUEUE_SESSION_LABEL,
+      sessionDate: existing.sessionDate || defaultDate,
       revision: typeof existing.revision === 'number' ? existing.revision : 1,
     };
   }
@@ -131,6 +181,7 @@ export function getDoctorQueueMeta(
     branchId: doctor.branchId,
     sessionId: DEFAULT_QUEUE_SESSION_ID,
     sessionLabel: DEFAULT_QUEUE_SESSION_LABEL,
+    sessionDate: defaultDate,
     isPaused: false,
     delayMinutes: 0,
     lastUpdated: state.lastUpdated,
@@ -240,16 +291,17 @@ export interface ScopedDoctorQueueSnapshot {
 export function getScopedDoctorQueueSnapshot(
   state: MediFlowState,
   doctorId: string,
-  opts?: { branchId?: string; sessionId?: string; nowMs?: number }
+  opts?: { branchId?: string; sessionId?: string; sessionDate?: string; nowMs?: number }
 ): ScopedDoctorQueueSnapshot | null {
   const doctor = state.doctors.find((d) => d.id === doctorId);
   if (!doctor) return null;
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const nowMs = opts?.nowMs ?? Date.now();
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const targetHospitalId = doctor.hospitalId;
   const targetBranchId = opts?.branchId ?? meta.branchId ?? doctor.branchId;
   const targetSessionId = opts?.sessionId ?? meta.sessionId ?? DEFAULT_QUEUE_SESSION_ID;
-  const nowMs = opts?.nowMs ?? Date.now();
+  const targetSessionDate = opts?.sessionDate ?? meta.sessionDate ?? getQueueSessionDate(nowMs);
 
   const hospital = state.hospitals.find((h) => h.id === targetHospitalId);
   const branch = hospital?.branches.find((b) => b.id === targetBranchId);
@@ -260,7 +312,8 @@ export function getScopedDoctorQueueSnapshot(
       e.hospitalId === targetHospitalId &&
       e.branchId === targetBranchId &&
       e.doctorId === doctor.id &&
-      (e.sessionId || DEFAULT_QUEUE_SESSION_ID) === targetSessionId
+      (e.sessionId || DEFAULT_QUEUE_SESSION_ID) === targetSessionId &&
+      (e.sessionDate || targetSessionDate) === targetSessionDate
   );
 
   const currentEntry =
@@ -337,7 +390,8 @@ export function getScopedDoctorQueueSnapshot(
       targetHospitalId,
       targetBranchId,
       doctor.id,
-      targetSessionId
+      targetSessionId,
+      targetSessionDate
     ),
     sessionId: targetSessionId,
     sessionLabel: meta.sessionLabel,
@@ -382,6 +436,7 @@ export function calculateQueuePositionFromEngine(
   const snapshot = getScopedDoctorQueueSnapshot(state, entry.doctorId, {
     branchId: entry.branchId,
     sessionId: entry.sessionId || DEFAULT_QUEUE_SESSION_ID,
+    sessionDate: entry.sessionDate,
     nowMs,
   });
   if (!snapshot) return null;
@@ -579,27 +634,38 @@ export function getAuthorizedPatientQueueView(
   let calloutType: AuthorizedPatientQueueView['calloutType'] = 'none';
   let calloutMessage: string | undefined;
 
+  const docDisplay = formatDoctorDisplayName(calc.doctor.name);
+
   if (activeEntry.extendedStatus === 'CALLED' || activeEntry.status === 'called') {
     calloutType = 'called';
-    calloutMessage = QUEUE_CALLED_MESSAGE;
+    calloutMessage = `${docDisplay} is ready to see you. Please proceed to ${calc.doctor.roomNumber}.`;
   } else if (
     activeEntry.extendedStatus === 'IN_CONSULTATION' ||
     activeEntry.status === 'in-consultation'
   ) {
     calloutType = 'in-consultation';
-    calloutMessage = `Your consultation with ${calc.doctor.name} is currently in progress in ${calc.doctor.roomNumber}.`;
+    calloutMessage = `Your consultation with ${docDisplay} is currently in progress in ${calc.doctor.roomNumber}.`;
   } else if (activeEntry.status === 'completed' || activeEntry.extendedStatus === 'COMPLETED') {
     calloutType = 'completed';
-    calloutMessage = `Your consultation with ${calc.doctor.name} is complete.`;
+    calloutMessage = `Your consultation with ${docDisplay} is complete.`;
   } else if (calc.meta.isPaused) {
     calloutType = 'paused';
     calloutMessage = `Queue temporarily paused (${calc.meta.pauseReason ?? 'Clinician hold'}). Your place is preserved.`;
+  } else if (
+    activeEntry.status === 'waiting' &&
+    calc.patientsAhead === 1
+  ) {
+    calloutType = 'approaching';
+    calloutMessage = 'You are next. Please stay near the consultation area.';
   } else if (
     activeEntry.extendedStatus === 'APPROACHING' ||
     (activeEntry.status === 'waiting' && calc.patientsAhead <= 2)
   ) {
     calloutType = 'approaching';
-    calloutMessage = QUEUE_APPROACHING_MESSAGE;
+    calloutMessage =
+      calc.patientsAhead === 2
+        ? 'You are getting closer. Only 2 patients ahead of you.'
+        : 'You are next. Please stay near the consultation area.';
   }
 
   return {
@@ -688,31 +754,77 @@ function reconcileDoctorQueueAndNotify(
   opts: {
     branchId?: string;
     sessionId?: string;
+    sessionDate?: string;
     nowMs: number;
     nowISO: string;
     revision: number;
     notifyDelayChange?: { delayMinutes: number; reason: string };
     skipPositionNotifyForEntryId?: string;
+    skipEstimateNotify?: boolean;
   }
 ): MediFlowState {
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, opts.nowMs);
   const targetBranchId = opts.branchId ?? meta.branchId ?? doctor.branchId;
   const targetSessionId = opts.sessionId ?? meta.sessionId ?? DEFAULT_QUEUE_SESSION_ID;
+  const targetSessionDate = opts.sessionDate ?? meta.sessionDate ?? getQueueSessionDate(opts.nowMs);
 
   const snapshot = getScopedDoctorQueueSnapshot(state, doctor.id, {
     branchId: targetBranchId,
     sessionId: targetSessionId,
+    sessionDate: targetSessionDate,
     nowMs: opts.nowMs,
   });
   if (!snapshot) return state;
 
+  const ctx = buildNotificationContext(state, doctor, targetBranchId);
   let notifications = [...state.notifications];
   const updatedById = new Map<string, QueueEntry>();
   const visitStatusById = new Map<string, ExtendedQueueStatus>();
 
+  const milestoneSpecs: Array<{
+    ahead: number;
+    type: NotificationType;
+    title: (token: string) => string;
+    message: (token: string, est: number) => string;
+    channel: NotificationItem['channel'];
+  }> = [
+    {
+      ahead: 5,
+      type: 'five-ahead',
+      title: (token) => `5 Patients Ahead — Queue ${token}`,
+      message: (_token, est) =>
+        `There are 5 patients ahead of you. (${ctx.doctorName} · ${doctor.roomNumber} · Est. wait ~${est} min)`,
+      channel: 'App Push (Simulated)',
+    },
+    {
+      ahead: 3,
+      type: 'three-ahead',
+      title: (token) => `3 Patients Ahead — Queue ${token}`,
+      message: (_token, est) =>
+        `There are 3 patients ahead of you. (${ctx.doctorName} · ${doctor.roomNumber} · Est. wait ~${est} min)`,
+      channel: 'SMS (Simulated)',
+    },
+    {
+      ahead: 2,
+      type: 'two-ahead',
+      title: (token) => `2 Patients Ahead — Queue ${token}`,
+      message: (_token, est) =>
+        `You are getting closer. Only 2 patients ahead of you. (${ctx.doctorName} · ${doctor.roomNumber} · Est. wait ~${est} min)`,
+      channel: 'SMS (Simulated)',
+    },
+    {
+      ahead: 1,
+      type: 'one-ahead',
+      title: (token) => `You Are Next — Queue ${token}`,
+      message: (_token, est) =>
+        `You are next. Please stay near the consultation area. (${ctx.doctorName} · ${doctor.roomNumber} · Est. wait ~${est} min)`,
+      channel: 'SMS (Simulated)',
+    },
+  ];
+
   for (const entry of snapshot.waitingEntries) {
-    // Guard: never send approaching alerts for non-waiting / active consult / terminal records
-    if (entry.status !== 'waiting') continue;
+    // Guard: strictly active waiting entries only (never called, in-consultation, skipped, absent, cancelled, completed)
+    if (entry.status !== 'waiting' || entry.extendedStatus === 'CANCELLED') continue;
 
     const calc = calculateQueuePositionFromEngine(state, entry.id, opts.nowMs);
     if (!calc) continue;
@@ -723,142 +835,111 @@ function reconcileDoctorQueueAndNotify(
         ? 'APPROACHING'
         : 'WAITING';
 
-    const prevPos = entry.lastNotifiedPosition;
+    const prevAhead =
+      entry.lastNotifiedPosition !== undefined
+        ? Math.max(0, entry.lastNotifiedPosition - 1)
+        : undefined;
     const prevEst = entry.lastNotifiedEstimate;
-    let emittedThresholdAlert = false;
+    const allowedToNotify = canNotifyPatient(state, entry.patientId);
 
-    if (!snapshot.meta.isPaused) {
-      if (calc.patientsAhead === 5) {
-        notifications = appendDeduplicatedNotification(
-          notifications,
-          {
-            category: 'queue',
-            type: 'five-ahead',
-            title: `5 Patients Ahead — Queue ${entry.tokenNumber}`,
-            message: `You have 5 patients ahead for ${doctor.name} (${doctor.roomNumber}). Estimated wait: ~${calc.estimatedWaitMinutes} min (approximate).`,
-            recipientRole: 'patient',
-            patientId: entry.patientId,
-            doctorId: doctor.id,
-            visitId: entry.visitId,
-            tokenNumber: entry.tokenNumber,
-            dedupeKey: `${entry.id}-five-ahead`,
-            channel: 'App Push (Simulated)',
-          },
-          opts.nowISO
-        );
-        emittedThresholdAlert = true;
-      } else if (calc.patientsAhead === 3) {
-        notifications = appendDeduplicatedNotification(
-          notifications,
-          {
-            category: 'queue',
-            type: 'three-ahead',
-            title: `3 Patients Ahead — Queue ${entry.tokenNumber}`,
-            message: `You have 3 patients ahead for ${doctor.name} (${doctor.roomNumber}). Estimated wait: ~${calc.estimatedWaitMinutes} min (approximate).`,
-            recipientRole: 'patient',
-            patientId: entry.patientId,
-            doctorId: doctor.id,
-            visitId: entry.visitId,
-            tokenNumber: entry.tokenNumber,
-            dedupeKey: `${entry.id}-three-ahead`,
-            channel: 'SMS (Simulated)',
-          },
-          opts.nowISO
-        );
-        emittedThresholdAlert = true;
-      } else if (calc.patientsAhead === 1) {
-        notifications = appendDeduplicatedNotification(
-          notifications,
-          {
-            category: 'queue',
-            type: 'one-ahead',
-            title: `Turn Approaching — Queue ${entry.tokenNumber}`,
-            message: `${QUEUE_APPROACHING_MESSAGE} (${doctor.name}, ${doctor.roomNumber}. Est. wait ~${calc.estimatedWaitMinutes} min.)`,
-            recipientRole: 'patient',
-            patientId: entry.patientId,
-            doctorId: doctor.id,
-            visitId: entry.visitId,
-            tokenNumber: entry.tokenNumber,
-            dedupeKey: `${entry.id}-one-ahead`,
-            channel: 'SMS (Simulated)',
-          },
-          opts.nowISO
-        );
-        emittedThresholdAlert = true;
-      }
-
+    if (!snapshot.meta.isPaused && allowedToNotify) {
+      // Trigger milestone ONLY when exact patientsAhead matches a milestone AND patient crossed down to it
+      // (prevents duplicate alerts on refresh and prevents stale skipped milestones)
+      const matchedMilestone = milestoneSpecs.find((m) => m.ahead === calc.patientsAhead);
       if (
-        !emittedThresholdAlert &&
-        opts.skipPositionNotifyForEntryId !== entry.id &&
-        prevPos !== undefined &&
-        prevPos !== calc.queuePosition
+        matchedMilestone &&
+        (prevAhead === undefined || prevAhead > matchedMilestone.ahead)
       ) {
         notifications = appendDeduplicatedNotification(
           notifications,
           {
             category: 'queue',
-            type: 'queue-position-updated',
-            title: `Queue Position Updated — #${calc.queuePosition}`,
-            message: `Queue ${entry.tokenNumber} moved to position #${calc.queuePosition} (${calc.patientsAhead} ahead) for ${doctor.name}. Estimated wait: ~${calc.estimatedWaitMinutes} min.`,
+            type: matchedMilestone.type,
+            title: matchedMilestone.title(entry.tokenNumber),
+            message: matchedMilestone.message(entry.tokenNumber, calc.estimatedWaitMinutes),
             recipientRole: 'patient',
             patientId: entry.patientId,
             doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: entry.appointmentId,
+            queueEntryId: entry.id,
             visitId: entry.visitId,
             tokenNumber: entry.tokenNumber,
-            dedupeKey: `${entry.id}-pos-${calc.queuePosition}-rev-${opts.revision}`,
-            channel: 'App Push (Simulated)',
+            dedupeKey: `${entry.id}-milestone-${matchedMilestone.ahead}`,
+            channel: matchedMilestone.channel,
           },
           opts.nowISO
         );
       }
     }
 
-    if (opts.notifyDelayChange) {
-      notifications = appendDeduplicatedNotification(
-        notifications,
-        {
-          category: 'delay',
-          type: 'doctor-delay',
-          title:
-            opts.notifyDelayChange.delayMinutes > 0
-              ? `Doctor Delay +${opts.notifyDelayChange.delayMinutes} min — ${doctor.name}`
-              : `Schedule On Track — ${doctor.name}`,
-          message:
-            opts.notifyDelayChange.delayMinutes > 0
-              ? `${doctor.name} reported a ${opts.notifyDelayChange.delayMinutes}-minute delay (${opts.notifyDelayChange.reason}). Revised estimated wait for Queue ${entry.tokenNumber}: ~${calc.estimatedWaitMinutes} min.`
-              : `${doctor.name}'s queue delay has been cleared. Revised estimated wait for Queue ${entry.tokenNumber}: ~${calc.estimatedWaitMinutes} min.`,
-          recipientRole: 'patient',
-          patientId: entry.patientId,
-          doctorId: doctor.id,
-          visitId: entry.visitId,
-          tokenNumber: entry.tokenNumber,
-          dedupeKey: `${entry.id}-delay-${opts.notifyDelayChange.delayMinutes}-rev-${opts.revision}`,
-          channel: 'WhatsApp (Simulated)',
-        },
-        opts.nowISO
-      );
-    } else if (
-      prevEst !== undefined &&
-      Math.abs(prevEst - calc.estimatedWaitMinutes) >= 5 &&
-      opts.skipPositionNotifyForEntryId !== entry.id
-    ) {
-      notifications = appendDeduplicatedNotification(
-        notifications,
-        {
-          category: 'queue',
-          type: 'wait-estimate-updated',
-          title: `Wait Estimate Updated — Queue ${entry.tokenNumber}`,
-          message: `Revised estimated waiting time for ${doctor.name} is now ~${calc.estimatedWaitMinutes} min (approximate).`,
-          recipientRole: 'patient',
-          patientId: entry.patientId,
-          doctorId: doctor.id,
-          visitId: entry.visitId,
-          tokenNumber: entry.tokenNumber,
-          dedupeKey: `${entry.id}-est-${calc.estimatedWaitMinutes}-rev-${opts.revision}`,
-          channel: 'App Push (Simulated)',
-        },
-        opts.nowISO
-      );
+    if (allowedToNotify) {
+      if (opts.notifyDelayChange) {
+        notifications = appendDeduplicatedNotification(
+          notifications,
+          {
+            category: 'delay',
+            type: 'doctor-delay',
+            title:
+              opts.notifyDelayChange.delayMinutes > 0
+                ? `Doctor Delay +${opts.notifyDelayChange.delayMinutes} min — ${ctx.doctorName}`
+                : `Schedule On Track — ${ctx.doctorName}`,
+            message:
+              opts.notifyDelayChange.delayMinutes > 0
+                ? `${ctx.doctorName} reported a ${opts.notifyDelayChange.delayMinutes}-minute delay (${opts.notifyDelayChange.reason}). Revised estimated wait for Queue ${entry.tokenNumber}: ~${calc.estimatedWaitMinutes} min.`
+                : `${ctx.doctorName}'s queue delay has been cleared. Revised estimated wait for Queue ${entry.tokenNumber}: ~${calc.estimatedWaitMinutes} min.`,
+            recipientRole: 'patient',
+            patientId: entry.patientId,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: entry.appointmentId,
+            queueEntryId: entry.id,
+            visitId: entry.visitId,
+            tokenNumber: entry.tokenNumber,
+            dedupeKey: `${entry.id}-delay-${opts.notifyDelayChange.delayMinutes}-rev-${opts.revision}`,
+            channel: 'WhatsApp (Simulated)',
+          },
+          opts.nowISO
+        );
+      } else if (
+        !opts.skipEstimateNotify &&
+        prevEst !== undefined &&
+        Math.abs(prevEst - calc.estimatedWaitMinutes) >= 10 &&
+        opts.skipPositionNotifyForEntryId !== entry.id
+      ) {
+        notifications = appendDeduplicatedNotification(
+          notifications,
+          {
+            category: 'queue',
+            type: 'wait-estimate-updated',
+            title: `Wait Estimate Updated — Queue ${entry.tokenNumber}`,
+            message: `Revised estimated waiting time for ${ctx.doctorName} is now ~${calc.estimatedWaitMinutes} min (approximate).`,
+            recipientRole: 'patient',
+            patientId: entry.patientId,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: entry.appointmentId,
+            queueEntryId: entry.id,
+            visitId: entry.visitId,
+            tokenNumber: entry.tokenNumber,
+            dedupeKey: `${entry.id}-est-${calc.estimatedWaitMinutes}-rev-${opts.revision}`,
+            channel: 'App Push (Simulated)',
+          },
+          opts.nowISO
+        );
+      }
     }
 
     updatedById.set(entry.id, {
@@ -932,10 +1013,12 @@ export function engineCheckInAppointment(
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const sessionId = meta.sessionId || DEFAULT_QUEUE_SESSION_ID;
+  const sessionDate = meta.sessionDate || getQueueSessionDate(nowMs);
+  const ctx = buildNotificationContext(state, doctor, appt.branchId);
 
-  // Duplicate prevention: same appointmentId, visitId, or active entry for same patient+doctor+branch+session
+  // Duplicate prevention: same appointmentId, visitId (across all queues), or active entry for same patient+doctor+branch+session+date
   const duplicateEntry = state.queueEntries.find(
     (q) =>
       (q.appointmentId === appt.id ||
@@ -943,7 +1026,8 @@ export function engineCheckInAppointment(
         (q.patientId === appt.patientId &&
           q.doctorId === doctor.id &&
           q.branchId === appt.branchId &&
-          (q.sessionId || DEFAULT_QUEUE_SESSION_ID) === sessionId)) &&
+          (q.sessionId || DEFAULT_QUEUE_SESSION_ID) === sessionId &&
+          (q.sessionDate || sessionDate) === sessionDate)) &&
       (q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation')
   );
 
@@ -975,6 +1059,7 @@ export function engineCheckInAppointment(
     doctorId: doctor.id,
     departmentId: appt.departmentId,
     sessionId,
+    sessionDate,
     patientId: appt.patientId,
     type: 'appointment',
     priority: 'normal',
@@ -1028,6 +1113,7 @@ export function engineCheckInAppointment(
       ...state.queueMeta,
       [doctor.id]: {
         ...meta,
+        sessionDate,
         nextTokenSequence: seq + 1,
         lastUpdated: nowISO,
         revision: nextRevision,
@@ -1041,28 +1127,38 @@ export function engineCheckInAppointment(
   // Check-in & queue number assignment notification
   const withCheckInNotif: MediFlowState = {
     ...intermediateState,
-    notifications: appendDeduplicatedNotification(
-      intermediateState.notifications,
-      {
-        category: 'checkin',
-        type: 'patient-checkin',
-        title: `Checked In — Queue ${tokenNumber}`,
-        message: `${patient.name} checked in for ${doctor.name} (${doctor.roomNumber}). Queue position #${calc?.queuePosition ?? 1} · Est. wait ~${calc?.estimatedWaitMinutes ?? 0} min (approximate).`,
-        recipientRole: 'patient',
-        patientId: patient.id,
-        doctorId: doctor.id,
-        visitId,
-        tokenNumber,
-        dedupeKey: `${queueEntryId}-checkin`,
-        channel: 'SMS (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: canNotifyPatient(intermediateState, patient.id)
+      ? appendDeduplicatedNotification(
+          intermediateState.notifications,
+          {
+            category: 'checkin',
+            type: 'patient-checkin',
+            title: `Checked In — Queue ${tokenNumber}`,
+            message: `${patient.name} checked in for ${ctx.doctorName} (${doctor.roomNumber}). Queue position #${calc?.queuePosition ?? 1} · Est. wait ~${calc?.estimatedWaitMinutes ?? 0} min (approximate).`,
+            recipientRole: 'patient',
+            patientId: patient.id,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: appt.id,
+            queueEntryId,
+            visitId,
+            tokenNumber,
+            dedupeKey: `${queueEntryId}-checkin`,
+            channel: 'SMS (Simulated)',
+          },
+          nowISO
+        )
+      : intermediateState.notifications,
   };
 
   const finalState = reconcileDoctorQueueAndNotify(withCheckInNotif, doctor, {
     branchId: appt.branchId,
     sessionId,
+    sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1114,23 +1210,26 @@ export function engineRegisterWalkIn(
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const sessionId = input.sessionId ?? meta.sessionId ?? DEFAULT_QUEUE_SESSION_ID;
+  const sessionDate = meta.sessionDate || getQueueSessionDate(nowMs);
+  const ctx = buildNotificationContext(state, doctor, input.branchId);
 
-  // Prevent duplicate active queue entries for the same patient + doctor + branch + session
+  // Prevent duplicate active queue entries for the same patient + doctor + branch + session + date
   const existingActive = state.queueEntries.find(
     (q) =>
       q.patientId === input.patientId &&
       q.doctorId === doctor.id &&
       q.branchId === input.branchId &&
       (q.sessionId || DEFAULT_QUEUE_SESSION_ID) === sessionId &&
+      (q.sessionDate || sessionDate) === sessionDate &&
       (q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation')
   );
 
   if (existingActive) {
     return {
       ok: false,
-      message: `Duplicate walk-in blocked: ${patient.name} is already active in ${doctor.name}'s queue (${existingActive.tokenNumber}).`,
+      message: `Duplicate walk-in blocked: ${patient.name} is already active in ${ctx.doctorName}'s queue (${existingActive.tokenNumber}).`,
       nextState: state,
     };
   }
@@ -1151,6 +1250,7 @@ export function engineRegisterWalkIn(
     doctorId: doctor.id,
     departmentId: input.departmentId,
     sessionId,
+    sessionDate,
     patientId: patient.id,
     type: 'walk-in',
     priority: input.priority,
@@ -1186,6 +1286,7 @@ export function engineRegisterWalkIn(
       ...state.queueMeta,
       [doctor.id]: {
         ...meta,
+        sessionDate,
         nextTokenSequence: seq + 1,
         lastUpdated: nowISO,
         revision: nextRevision,
@@ -1198,28 +1299,37 @@ export function engineRegisterWalkIn(
 
   const withCheckInNotif: MediFlowState = {
     ...intermediateState,
-    notifications: appendDeduplicatedNotification(
-      intermediateState.notifications,
-      {
-        category: 'checkin',
-        type: 'patient-checkin',
-        title: `Walk-in Checked In — Queue ${tokenNumber}`,
-        message: `${patient.name} joined ${doctor.name}'s live queue (${doctor.roomNumber}). Position #${calc?.queuePosition ?? 1} · Est. wait ~${calc?.estimatedWaitMinutes ?? 0} min (approximate).`,
-        recipientRole: 'patient',
-        patientId: patient.id,
-        doctorId: doctor.id,
-        visitId,
-        tokenNumber,
-        dedupeKey: `${queueEntryId}-walkin-checkin`,
-        channel: 'SMS (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: canNotifyPatient(intermediateState, patient.id)
+      ? appendDeduplicatedNotification(
+          intermediateState.notifications,
+          {
+            category: 'checkin',
+            type: 'patient-checkin',
+            title: `Walk-in Checked In — Queue ${tokenNumber}`,
+            message: `${patient.name} joined ${ctx.doctorName}'s live queue (${doctor.roomNumber}). Position #${calc?.queuePosition ?? 1} · Est. wait ~${calc?.estimatedWaitMinutes ?? 0} min (approximate).`,
+            recipientRole: 'patient',
+            patientId: patient.id,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            queueEntryId,
+            visitId,
+            tokenNumber,
+            dedupeKey: `${queueEntryId}-walkin-checkin`,
+            channel: 'SMS (Simulated)',
+          },
+          nowISO
+        )
+      : intermediateState.notifications,
   };
 
   const finalState = reconcileDoctorQueueAndNotify(withCheckInNotif, doctor, {
     branchId: input.branchId,
     sessionId,
+    sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1329,6 +1439,7 @@ export function engineCallNextPatient(
   };
 
   const patient = state.patients.find((p) => p.id === target.patientId);
+  const ctx = buildNotificationContext(state, doctor, snapshot.meta.branchId);
 
   const intermediateState: MediFlowState = {
     ...state,
@@ -1346,29 +1457,39 @@ export function engineCallNextPatient(
         revision: nextRevision,
       },
     },
-    notifications: appendDeduplicatedNotification(
-      state.notifications,
-      {
-        category: 'queue',
-        type: 'your-turn',
-        title: `Doctor Ready — Queue ${target.tokenNumber}`,
-        message: `${QUEUE_CALLED_MESSAGE} (${doctor.name} · ${doctor.roomNumber})`,
-        recipientRole: 'patient',
-        patientId: target.patientId,
-        doctorId: doctor.id,
-        visitId: target.visitId,
-        tokenNumber: target.tokenNumber,
-        dedupeKey: `${target.id}-called-rev-${nextRevision}`,
-        channel: 'SMS (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: canNotifyPatient(state, target.patientId)
+      ? appendDeduplicatedNotification(
+          state.notifications,
+          {
+            category: 'queue',
+            type: 'your-turn',
+            title: `Your Turn — Queue ${target.tokenNumber}`,
+            message: `${ctx.doctorName} is ready to see you. Please proceed to ${doctor.roomNumber}.`,
+            recipientRole: 'patient',
+            patientId: target.patientId,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: target.appointmentId,
+            queueEntryId: target.id,
+            visitId: target.visitId,
+            tokenNumber: target.tokenNumber,
+            dedupeKey: `${target.id}-called-rev-${nextRevision}`,
+            channel: 'SMS (Simulated)',
+          },
+          nowISO
+        )
+      : state.notifications,
     lastUpdated: nowISO,
   };
 
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: snapshot.meta.branchId,
     sessionId: snapshot.sessionId,
+    sessionDate: snapshot.meta.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1619,23 +1740,28 @@ export function engineCompleteConsultation(
         revision: nextRevision,
       },
     },
-    notifications: appendDeduplicatedNotification(
-      state.notifications,
-      {
-        category: 'consultation',
-        type: 'consultation-completed',
-        title: `Consultation Completed — Queue ${active.tokenNumber}`,
-        message: `Your consultation with ${doctor.name} is complete. Thank you for visiting.`,
-        recipientRole: 'patient',
-        patientId: active.patientId,
-        doctorId: doctor.id,
-        visitId: active.visitId,
-        tokenNumber: active.tokenNumber,
-        dedupeKey: `${active.id}-completed`,
-        channel: 'App Push (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: canNotifyPatient(state, active.patientId)
+      ? appendDeduplicatedNotification(
+          state.notifications,
+          {
+            category: 'consultation',
+            type: 'consultation-completed',
+            title: `Consultation Completed — Queue ${active.tokenNumber}`,
+            message: `Your consultation with ${formatDoctorDisplayName(doctor.name)} is complete. Thank you for visiting.`,
+            recipientRole: 'patient',
+            patientId: active.patientId,
+            doctorId: doctor.id,
+            ...buildNotificationContext(state, doctor, snapshot.meta.branchId),
+            appointmentId: active.appointmentId,
+            queueEntryId: active.id,
+            visitId: active.visitId,
+            tokenNumber: active.tokenNumber,
+            dedupeKey: `${active.id}-completed`,
+            channel: 'App Push (Simulated)',
+          },
+          nowISO
+        )
+      : state.notifications,
     lastUpdated: nowISO,
   };
 
@@ -1643,6 +1769,7 @@ export function engineCompleteConsultation(
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: snapshot.meta.branchId,
     sessionId: snapshot.sessionId,
+    sessionDate: snapshot.meta.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1691,7 +1818,7 @@ export function engineSkipPatient(
     };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const nextRevision = meta.revision + 1;
 
   const intermediateState: MediFlowState = {
@@ -1716,6 +1843,7 @@ export function engineSkipPatient(
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: target.branchId,
     sessionId: target.sessionId || DEFAULT_QUEUE_SESSION_ID,
+    sessionDate: target.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1763,7 +1891,7 @@ export function engineMarkNoShow(
     };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const nextRevision = meta.revision + 1;
 
   const intermediateState: MediFlowState = {
@@ -1795,6 +1923,7 @@ export function engineMarkNoShow(
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: target.branchId,
     sessionId: target.sessionId || DEFAULT_QUEUE_SESSION_ID,
+    sessionDate: target.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -1827,13 +1956,66 @@ export function enginePauseQueue(
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   if (meta.isPaused) {
     return { ok: true, message: `${doctor.name}'s queue is already paused.`, nextState: state };
   }
 
   const nextRevision = meta.revision + 1;
   const cleanReason = reason.trim() || 'Short clinical break';
+  const ctx = buildNotificationContext(state, doctor, meta.branchId);
+  const preSnapshot = getScopedDoctorQueueSnapshot(state, doctor.id, {
+    branchId: meta.branchId,
+    sessionId: meta.sessionId,
+    sessionDate: meta.sessionDate,
+    nowMs,
+  });
+
+  // Operational notice for Admin ONLY (never broadcast to unrelated patients)
+  let nextNotifications = appendDeduplicatedNotification(
+    state.notifications,
+    {
+      category: 'queue',
+      type: 'queue-paused',
+      title: `Queue Paused — ${ctx.doctorName}`,
+      message: `${ctx.doctorName}'s queue is temporarily paused (${cleanReason}). Waiting positions are preserved.`,
+      recipientRole: 'admin',
+      doctorId: doctor.id,
+      ...ctx,
+      dedupeKey: `${doctor.id}-paused-admin-rev-${nextRevision}`,
+      channel: 'App Push (Simulated)',
+    },
+    nowISO
+  );
+
+  // Individual notifications STRICTLY to active waiting/called patients in THIS doctor's queue
+  const affectedEntries = [
+    ...(preSnapshot?.calledEntry ? [preSnapshot.calledEntry] : []),
+    ...(preSnapshot?.waitingEntries ?? []),
+  ];
+  for (const entry of affectedEntries) {
+    if (!canNotifyPatient(state, entry.patientId)) continue;
+    nextNotifications = appendDeduplicatedNotification(
+      nextNotifications,
+      {
+        category: 'queue',
+        type: 'queue-paused',
+        title: `Queue Paused — Queue ${entry.tokenNumber}`,
+        message: `${ctx.doctorName}'s queue is temporarily paused (${cleanReason}). Your place in line (${entry.tokenNumber}) is preserved.`,
+        recipientRole: 'patient',
+        patientId: entry.patientId,
+        doctorId: doctor.id,
+        ...ctx,
+        appointmentId: entry.appointmentId,
+        queueEntryId: entry.id,
+        visitId: entry.visitId,
+        tokenNumber: entry.tokenNumber,
+        dedupeKey: `${entry.id}-paused-rev-${nextRevision}`,
+        channel: 'App Push (Simulated)',
+      },
+      nowISO
+    );
+  }
 
   const intermediateState: MediFlowState = {
     ...state,
@@ -1851,40 +2033,29 @@ export function enginePauseQueue(
         revision: nextRevision,
       },
     },
-    notifications: appendDeduplicatedNotification(
-      state.notifications,
-      {
-        category: 'queue',
-        type: 'queue-paused',
-        title: `Queue Paused — ${doctor.name}`,
-        message: `${doctor.name}'s queue is temporarily paused (${cleanReason}). Waiting positions are preserved.`,
-        recipientRole: 'all',
-        doctorId: doctor.id,
-        dedupeKey: `${doctor.id}-paused-rev-${nextRevision}`,
-        channel: 'App Push (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: nextNotifications,
     lastUpdated: nowISO,
   };
 
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: meta.branchId,
     sessionId: meta.sessionId,
+    sessionDate: meta.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
+    skipEstimateNotify: true,
   });
 
   return {
     ok: true,
-    message: `Paused ${doctor.name}'s queue (${cleanReason}).`,
+    message: `Paused ${ctx.doctorName}'s queue (${cleanReason}).`,
     nextState: finalState,
   };
 }
 
 /**
- * 9. Resume a paused queue.
+ * 9. Resume a paused queue (notifies ONLY patients in this doctor's scoped queue).
  */
 export function engineResumeQueue(
   state: MediFlowState,
@@ -1902,20 +2073,64 @@ export function engineResumeQueue(
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   if (!meta.isPaused) {
     return { ok: true, message: `${doctor.name}'s queue is already active.`, nextState: state };
   }
 
-  const hasActiveConsult = state.queueEntries.some(
-    (e) =>
-      e.doctorId === doctor.id &&
-      e.branchId === meta.branchId &&
-      (e.sessionId || DEFAULT_QUEUE_SESSION_ID) === meta.sessionId &&
-      e.status === 'in-consultation'
+  const preSnapshot = getScopedDoctorQueueSnapshot(state, doctor.id, {
+    branchId: meta.branchId,
+    sessionId: meta.sessionId,
+    sessionDate: meta.sessionDate,
+    nowMs,
+  });
+  const hasActiveConsult = Boolean(preSnapshot?.currentEntry);
+  const nextRevision = meta.revision + 1;
+  const ctx = buildNotificationContext(state, doctor, meta.branchId);
+
+  let nextNotifications = appendDeduplicatedNotification(
+    state.notifications,
+    {
+      category: 'queue',
+      type: 'queue-resumed',
+      title: `Queue Resumed — ${ctx.doctorName}`,
+      message: `${ctx.doctorName} has resumed outpatient consultations in ${doctor.roomNumber}.`,
+      recipientRole: 'admin',
+      doctorId: doctor.id,
+      ...ctx,
+      dedupeKey: `${doctor.id}-resumed-admin-rev-${nextRevision}`,
+      channel: 'App Push (Simulated)',
+    },
+    nowISO
   );
 
-  const nextRevision = meta.revision + 1;
+  const affectedEntries = [
+    ...(preSnapshot?.calledEntry ? [preSnapshot.calledEntry] : []),
+    ...(preSnapshot?.waitingEntries ?? []),
+  ];
+  for (const entry of affectedEntries) {
+    if (!canNotifyPatient(state, entry.patientId)) continue;
+    nextNotifications = appendDeduplicatedNotification(
+      nextNotifications,
+      {
+        category: 'queue',
+        type: 'queue-resumed',
+        title: `Queue Resumed — Queue ${entry.tokenNumber}`,
+        message: `${ctx.doctorName} has resumed outpatient consultations in ${doctor.roomNumber}. Your queue (${entry.tokenNumber}) is moving again.`,
+        recipientRole: 'patient',
+        patientId: entry.patientId,
+        doctorId: doctor.id,
+        ...ctx,
+        appointmentId: entry.appointmentId,
+        queueEntryId: entry.id,
+        visitId: entry.visitId,
+        tokenNumber: entry.tokenNumber,
+        dedupeKey: `${entry.id}-resumed-rev-${nextRevision}`,
+        channel: 'App Push (Simulated)',
+      },
+      nowISO
+    );
+  }
 
   const intermediateState: MediFlowState = {
     ...state,
@@ -1935,40 +2150,29 @@ export function engineResumeQueue(
         revision: nextRevision,
       },
     },
-    notifications: appendDeduplicatedNotification(
-      state.notifications,
-      {
-        category: 'queue',
-        type: 'queue-resumed',
-        title: `Queue Resumed — ${doctor.name}`,
-        message: `${doctor.name} has resumed outpatient consultations in ${doctor.roomNumber}.`,
-        recipientRole: 'all',
-        doctorId: doctor.id,
-        dedupeKey: `${doctor.id}-resumed-rev-${nextRevision}`,
-        channel: 'App Push (Simulated)',
-      },
-      nowISO
-    ),
+    notifications: nextNotifications,
     lastUpdated: nowISO,
   };
 
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: meta.branchId,
     sessionId: meta.sessionId,
+    sessionDate: meta.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
+    skipEstimateNotify: true,
   });
 
   return {
     ok: true,
-    message: `Resumed ${doctor.name}'s live queue.`,
+    message: `Resumed ${ctx.doctorName}'s live queue.`,
     nextState: finalState,
   };
 }
 
 /**
- * 10. Doctor reports or clears a delay -> updates dynamic wait estimates & notifies waiting patients.
+ * 10. Doctor reports or clears a delay -> updates dynamic wait estimates & notifies ONLY waiting patients in this doctor's queue.
  */
 export function engineReportDelay(
   state: MediFlowState,
@@ -1988,7 +2192,7 @@ export function engineReportDelay(
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
 
-  const meta = getDoctorQueueMeta(state, doctor);
+  const meta = getDoctorQueueMeta(state, doctor, nowMs);
   const safeDelay = Math.max(0, Math.min(180, Math.round(delayMinutes)));
   const cleanReason = reason.trim() || 'Extended clinical consultation';
   const nextRevision = meta.revision + 1;
@@ -2011,6 +2215,7 @@ export function engineReportDelay(
   const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
     branchId: meta.branchId,
     sessionId: meta.sessionId,
+    sessionDate: meta.sessionDate,
     nowMs,
     nowISO,
     revision: nextRevision,
@@ -2024,5 +2229,455 @@ export function engineReportDelay(
         ? `Reported +${safeDelay} min delay for ${doctor.name}. Waiting patients notified with revised estimates.`
         : `Cleared queue delay for ${doctor.name}. Wait estimates updated.`,
     nextState: finalState,
+  };
+}
+
+/**
+ * 11. Cancel an appointment and cleanly remove any active queue entry while reconciling ONLY that doctor's queue.
+ */
+export function engineCancelAppointmentQueueEntry(
+  state: MediFlowState,
+  session: AuthSession | null,
+  appointmentId: string,
+  nowMs: number = Date.now()
+): QueueEngineResult<{ affectedDoctorId?: string }> {
+  const nowISO = new Date(nowMs).toISOString();
+  const appt = state.appointments.find((a) => a.id === appointmentId);
+  if (!appt) {
+    return { ok: false, message: 'Appointment not found.', nextState: state };
+  }
+  if (appt.status === 'cancelled') {
+    return { ok: false, message: 'Appointment is already cancelled.', nextState: state };
+  }
+  if (appt.status === 'completed' || appt.status === 'in-consultation') {
+    return {
+      ok: false,
+      message: `Cannot cancel an appointment that is ${appt.status}.`,
+      nextState: state,
+    };
+  }
+
+  const doctor = state.doctors.find((d) => d.id === appt.doctorId);
+  const isOwnerPatient = session?.role === 'patient' && session.userId === appt.patientId;
+  if (!isOwnerPatient && doctor) {
+    const auth = canManageDoctorQueue(session, doctor);
+    if (!auth.allowed) {
+      return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
+    }
+  } else if (!session) {
+    return { ok: false, message: 'Authentication required.', nextState: state };
+  }
+
+  const linkedQueue = state.queueEntries.find(
+    (q) =>
+      (q.appointmentId === appt.id || (appt.queueEntryId && q.id === appt.queueEntryId)) &&
+      (q.status === 'waiting' || q.status === 'called')
+  );
+
+  if (linkedQueue && !validateQueueTransition(linkedQueue.extendedStatus, 'CANCELLED')) {
+    return {
+      ok: false,
+      message: `Cannot cancel queue entry in ${linkedQueue.extendedStatus} state.`,
+      nextState: state,
+    };
+  }
+
+  const meta = doctor ? getDoctorQueueMeta(state, doctor, nowMs) : null;
+  const nextRevision = meta ? meta.revision + 1 : 1;
+  const ctx = doctor ? buildNotificationContext(state, doctor, appt.branchId) : null;
+
+  const notifications = canNotifyPatient(state, appt.patientId)
+    ? appendDeduplicatedNotification(
+        state.notifications,
+        {
+          category: 'appointment',
+          type: 'appointment-cancellation',
+          title: 'Appointment Cancelled',
+          message: `Appointment ${appt.bookingCode} with ${ctx?.doctorName ?? 'your doctor'} on ${appt.date} at ${appt.timeSlot} was cancelled.`,
+          recipientRole: 'patient',
+          patientId: appt.patientId,
+          doctorId: appt.doctorId,
+          doctorName: ctx?.doctorName,
+          hospitalId: ctx?.hospitalId ?? appt.hospitalId,
+          hospitalName: ctx?.hospitalName,
+          branchId: ctx?.branchId ?? appt.branchId,
+          branchName: ctx?.branchName,
+          appointmentId: appt.id,
+          queueEntryId: linkedQueue?.id,
+          visitId: appt.visitId,
+          tokenNumber: linkedQueue?.tokenNumber,
+          dedupeKey: `${appt.id}-cancelled`,
+          channel: 'SMS (Simulated)',
+        },
+        nowISO
+      )
+    : state.notifications;
+
+  const intermediateState: MediFlowState = {
+    ...state,
+    appointments: state.appointments.map((a) =>
+      a.id === appt.id ? { ...a, status: 'cancelled' } : a
+    ),
+    visits: state.visits.map((v) =>
+      v.appointmentId === appt.id || (appt.visitId && v.id === appt.visitId)
+        ? { ...v, visitStatus: 'CANCELLED', consultationStatus: 'CANCELLED' }
+        : v
+    ),
+    queueEntries: linkedQueue
+      ? state.queueEntries.map((q) =>
+          q.id === linkedQueue.id
+            ? { ...q, status: 'absent', extendedStatus: 'CANCELLED' }
+            : q
+        )
+      : state.queueEntries,
+    queueMeta:
+      doctor && meta && linkedQueue
+        ? {
+            ...state.queueMeta,
+            [doctor.id]: {
+              ...meta,
+              lastUpdated: nowISO,
+              revision: nextRevision,
+            },
+          }
+        : state.queueMeta,
+    notifications,
+    lastUpdated: nowISO,
+  };
+
+  if (doctor && linkedQueue) {
+    const finalState = reconcileDoctorQueueAndNotify(intermediateState, doctor, {
+      branchId: linkedQueue.branchId,
+      sessionId: linkedQueue.sessionId || DEFAULT_QUEUE_SESSION_ID,
+      sessionDate: linkedQueue.sessionDate,
+      nowMs,
+      nowISO,
+      revision: nextRevision,
+    });
+    return {
+      ok: true,
+      message: `Appointment ${appt.bookingCode} cancelled and Queue ${linkedQueue.tokenNumber} removed.`,
+      nextState: finalState,
+      data: { affectedDoctorId: doctor.id },
+    };
+  }
+
+  return {
+    ok: true,
+    message: `Appointment ${appt.bookingCode} cancelled.`,
+    nextState: intermediateState,
+    data: { affectedDoctorId: appt.doctorId },
+  };
+}
+
+/**
+ * 12. Reschedule an appointment (and optionally transfer it to another doctor's independent queue).
+ *     Validates transition, removes from old doctor's queue & reconciles it, and if already checked-in
+ *     for today assigns a fresh independent token in the new doctor's queue without duplicates.
+ */
+export function engineReassignAppointmentDoctorQueue(
+  state: MediFlowState,
+  session: AuthSession | null,
+  input: {
+    appointmentId: string;
+    newDate: string;
+    newTimeSlot: string;
+    newDoctorId?: string;
+  },
+  nowMs: number = Date.now()
+): QueueEngineResult<{ affectedDoctorIds: string[]; newTokenNumber?: string }> {
+  const nowISO = new Date(nowMs).toISOString();
+  const today = getQueueSessionDate(nowMs);
+  const appt = state.appointments.find((a) => a.id === input.appointmentId);
+  if (!appt) {
+    return { ok: false, message: 'Appointment not found.', nextState: state };
+  }
+  if (appt.status === 'cancelled' || appt.status === 'completed' || appt.status === 'in-consultation') {
+    return {
+      ok: false,
+      message: `Cannot reschedule a ${appt.status} appointment.`,
+      nextState: state,
+    };
+  }
+
+  const oldDoctor = state.doctors.find((d) => d.id === appt.doctorId);
+  const targetDoctorId = input.newDoctorId || appt.doctorId;
+  const targetDoctor = state.doctors.find((d) => d.id === targetDoctorId);
+  if (!oldDoctor || !targetDoctor) {
+    return { ok: false, message: 'Doctor record not found.', nextState: state };
+  }
+  if (!targetDoctor.active) {
+    return { ok: false, message: `${targetDoctor.name} is currently inactive.`, nextState: state };
+  }
+
+  const isOwnerPatient = session?.role === 'patient' && session.userId === appt.patientId;
+  if (!isOwnerPatient) {
+    const authOld = canManageDoctorQueue(session, oldDoctor);
+    const authNew = canManageDoctorQueue(session, targetDoctor);
+    if (!authOld.allowed || !authNew.allowed) {
+      return {
+        ok: false,
+        message: authOld.reason ?? authNew.reason ?? 'Unauthorized.',
+        nextState: state,
+      };
+    }
+  }
+
+  const slotConflict = state.appointments.some(
+    (a) =>
+      a.id !== appt.id &&
+      a.doctorId === targetDoctor.id &&
+      a.date === input.newDate &&
+      a.timeSlot === input.newTimeSlot &&
+      a.status !== 'cancelled'
+  );
+  if (slotConflict) {
+    return {
+      ok: false,
+      message: `Time slot ${input.newTimeSlot} on ${input.newDate} is already booked for ${targetDoctor.name}.`,
+      nextState: state,
+    };
+  }
+
+  const activeOldEntry = state.queueEntries.find(
+    (q) =>
+      (q.appointmentId === appt.id || (appt.queueEntryId && q.id === appt.queueEntryId)) &&
+      (q.status === 'waiting' || q.status === 'called')
+  );
+
+  const doctorChanged = targetDoctor.id !== oldDoctor.id;
+  const movingOffToday = input.newDate !== today;
+  const affectedDoctorIds: string[] = [];
+  let workingState = state;
+  let newQueueEntryId: string | undefined = appt.queueEntryId;
+  let newTokenNumber: string | undefined;
+
+  // Step A: If there is an active queue entry and either doctor changed or date moved off today, remove from old doctor's queue
+  if (activeOldEntry && (doctorChanged || movingOffToday)) {
+    if (!validateQueueTransition(activeOldEntry.extendedStatus, 'CANCELLED')) {
+      return {
+        ok: false,
+        message: `Cannot transfer queue entry in ${activeOldEntry.extendedStatus} state.`,
+        nextState: state,
+      };
+    }
+
+    const oldMeta = getDoctorQueueMeta(workingState, oldDoctor, nowMs);
+    const oldNextRev = oldMeta.revision + 1;
+    workingState = {
+      ...workingState,
+      queueEntries: workingState.queueEntries.map((q) =>
+        q.id === activeOldEntry.id
+          ? { ...q, status: 'absent', extendedStatus: 'CANCELLED' }
+          : q
+      ),
+      queueMeta: {
+        ...workingState.queueMeta,
+        [oldDoctor.id]: {
+          ...oldMeta,
+          lastUpdated: nowISO,
+          revision: oldNextRev,
+        },
+      },
+      lastUpdated: nowISO,
+    };
+
+    workingState = reconcileDoctorQueueAndNotify(workingState, oldDoctor, {
+      branchId: activeOldEntry.branchId,
+      sessionId: activeOldEntry.sessionId || DEFAULT_QUEUE_SESSION_ID,
+      sessionDate: activeOldEntry.sessionDate,
+      nowMs,
+      nowISO,
+      revision: oldNextRev,
+    });
+    affectedDoctorIds.push(oldDoctor.id);
+    newQueueEntryId = undefined;
+  }
+
+  // Step B: If appointment was actively checked-in AND doctor changed AND new date is today, issue fresh entry in targetDoctor's independent queue
+  const targetMeta = getDoctorQueueMeta(workingState, targetDoctor, nowMs);
+  const targetSessionId = targetMeta.sessionId || DEFAULT_QUEUE_SESSION_ID;
+  const targetSessionDate = input.newDate;
+  const targetDept = workingState.departments.find((dp) => dp.id === targetDoctor.departmentId);
+  const targetCtx = buildNotificationContext(workingState, targetDoctor, targetDoctor.branchId);
+
+  if (activeOldEntry && doctorChanged && !movingOffToday) {
+    // Guard against duplicate active entry for same visit or same patient+targetDoctor+branch+session+date
+    const dupInTarget = workingState.queueEntries.find(
+      (q) =>
+        (q.visitId && appt.visitId && q.visitId === appt.visitId) ||
+        (q.patientId === appt.patientId &&
+          q.doctorId === targetDoctor.id &&
+          q.branchId === targetDoctor.branchId &&
+          (q.sessionId || DEFAULT_QUEUE_SESSION_ID) === targetSessionId &&
+          (q.sessionDate || targetSessionDate) === targetSessionDate)
+          ? q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation'
+          : false
+    );
+    if (dupInTarget) {
+      return {
+        ok: false,
+        message: `Transfer blocked: patient already holds active queue ${dupInTarget.tokenNumber} with ${targetCtx.doctorName}.`,
+        nextState: state,
+      };
+    }
+
+    const seq = targetMeta.nextTokenSequence;
+    newTokenNumber = formatQueueNumber(seq, targetDoctor.departmentId, targetDept);
+    newQueueEntryId = makeEngineId('q');
+    const targetNextRev = targetMeta.revision + 1;
+
+    const transferredEntry: QueueEntry = {
+      id: newQueueEntryId,
+      visitId: appt.visitId,
+      tokenNumber: newTokenNumber,
+      tokenSequence: seq,
+      hospitalId: targetDoctor.hospitalId,
+      branchId: targetDoctor.branchId,
+      doctorId: targetDoctor.id,
+      departmentId: targetDoctor.departmentId,
+      sessionId: targetSessionId,
+      sessionDate: targetSessionDate,
+      patientId: appt.patientId,
+      type: 'appointment',
+      priority: activeOldEntry.priority,
+      appointmentId: appt.id,
+      status: 'waiting',
+      extendedStatus: targetMeta.isPaused ? 'PAUSED' : 'CHECKED_IN',
+      reason: appt.reason,
+      checkedInAt: nowISO,
+    };
+
+    workingState = {
+      ...workingState,
+      appointments: workingState.appointments.map((a) =>
+        a.id === appt.id
+          ? {
+              ...a,
+              hospitalId: targetDoctor.hospitalId,
+              branchId: targetDoctor.branchId,
+              departmentId: targetDoctor.departmentId,
+              doctorId: targetDoctor.id,
+              date: input.newDate,
+              timeSlot: input.newTimeSlot,
+              status: 'checked-in',
+              queueEntryId: newQueueEntryId,
+            }
+          : a
+      ),
+      visits: workingState.visits.map((v) =>
+        v.appointmentId === appt.id || (appt.visitId && v.id === appt.visitId)
+          ? {
+              ...v,
+              hospitalId: targetDoctor.hospitalId,
+              branchId: targetDoctor.branchId,
+              departmentId: targetDoctor.departmentId,
+              doctorId: targetDoctor.id,
+              queueEntryId: newQueueEntryId,
+              visitStatus: 'CHECKED_IN',
+              consultationStatus: targetMeta.isPaused ? 'PAUSED' : 'CHECKED_IN',
+            }
+          : v
+      ),
+      queueEntries: [...workingState.queueEntries, transferredEntry],
+      queueMeta: {
+        ...workingState.queueMeta,
+        [targetDoctor.id]: {
+          ...targetMeta,
+          sessionDate: targetSessionDate,
+          nextTokenSequence: seq + 1,
+          lastUpdated: nowISO,
+          revision: targetNextRev,
+        },
+      },
+      lastUpdated: nowISO,
+    };
+
+    workingState = reconcileDoctorQueueAndNotify(workingState, targetDoctor, {
+      branchId: targetDoctor.branchId,
+      sessionId: targetSessionId,
+      sessionDate: targetSessionDate,
+      nowMs,
+      nowISO,
+      revision: targetNextRev,
+      skipPositionNotifyForEntryId: newQueueEntryId,
+    });
+    affectedDoctorIds.push(targetDoctor.id);
+  } else {
+    // Update appointment & visit without inserting premature queue entry
+    const nextApptStatus =
+      activeOldEntry && movingOffToday ? 'confirmed' : appt.status;
+    workingState = {
+      ...workingState,
+      appointments: workingState.appointments.map((a) =>
+        a.id === appt.id
+          ? {
+              ...a,
+              hospitalId: targetDoctor.hospitalId,
+              branchId: targetDoctor.branchId,
+              departmentId: targetDoctor.departmentId,
+              doctorId: targetDoctor.id,
+              date: input.newDate,
+              timeSlot: input.newTimeSlot,
+              status: nextApptStatus,
+              queueEntryId: newQueueEntryId,
+            }
+          : a
+      ),
+      visits: workingState.visits.map((v) =>
+        v.appointmentId === appt.id || (appt.visitId && v.id === appt.visitId)
+          ? {
+              ...v,
+              hospitalId: targetDoctor.hospitalId,
+              branchId: targetDoctor.branchId,
+              departmentId: targetDoctor.departmentId,
+              doctorId: targetDoctor.id,
+              queueEntryId: newQueueEntryId,
+              visitStatus: movingOffToday ? 'SCHEDULED' : v.visitStatus,
+              consultationStatus: movingOffToday ? 'BOOKED' : v.consultationStatus,
+            }
+          : v
+      ),
+      lastUpdated: nowISO,
+    };
+  }
+
+  if (canNotifyPatient(workingState, appt.patientId)) {
+    workingState = {
+      ...workingState,
+      notifications: appendDeduplicatedNotification(
+        workingState.notifications,
+        {
+          category: 'appointment',
+          type: 'appointment-confirmation',
+          title: newTokenNumber
+            ? `Rescheduled — New Queue ${newTokenNumber}`
+            : 'Appointment Rescheduled',
+          message: newTokenNumber
+            ? `Appointment ${appt.bookingCode} transferred to ${targetCtx.doctorName} (${targetDoctor.roomNumber}) on ${input.newDate} at ${input.newTimeSlot}. New queue token: ${newTokenNumber}.`
+            : `Appointment ${appt.bookingCode} moved to ${input.newDate} at ${input.newTimeSlot} with ${targetCtx.doctorName}.`,
+          recipientRole: 'patient',
+          patientId: appt.patientId,
+          doctorId: targetDoctor.id,
+          ...targetCtx,
+          appointmentId: appt.id,
+          queueEntryId: newQueueEntryId,
+          visitId: appt.visitId,
+          tokenNumber: newTokenNumber,
+          dedupeKey: `${appt.id}-resched-${targetDoctor.id}-${input.newDate}-${input.newTimeSlot}`,
+          channel: 'SMS (Simulated)',
+        },
+        nowISO
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    message: newTokenNumber
+      ? `Rescheduled to ${targetCtx.doctorName} — issued new Queue ${newTokenNumber}.`
+      : `Appointment rescheduled to ${input.newDate} at ${input.newTimeSlot}.`,
+    nextState: workingState,
+    data: { affectedDoctorIds, newTokenNumber },
   };
 }

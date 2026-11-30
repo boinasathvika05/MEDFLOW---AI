@@ -4,7 +4,6 @@ import {
   Bell,
   Building2,
   CalendarClock,
-  Check,
   CheckCircle2,
   Clock,
   MapPin,
@@ -15,7 +14,7 @@ import {
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMediFlow } from '../../context/MediFlowContext';
-import { ExtendedQueueStatus, PatientTab } from '../../types/mediflow';
+import { PatientTab } from '../../types/mediflow';
 import {
   getAuthorizedPatientQueueView,
   QUEUE_APPROACHING_MESSAGE,
@@ -27,39 +26,6 @@ import { StatusLabel } from '../shared/UIPrimitives';
 interface PatientLiveQueueTrackerProps {
   onNavigateTab: (tab: PatientTab) => void;
   onNavigateToLocation: (locationId: string) => void;
-}
-
-const PROGRESS_STAGES: Array<{
-  key: 'CHECKED_IN' | 'WAITING' | 'APPROACHING' | 'CALLED' | 'IN_CONSULTATION' | 'COMPLETED';
-  label: string;
-  shortLabel: string;
-}> = [
-  { key: 'CHECKED_IN', label: 'Checked In', shortLabel: 'Checked In' },
-  { key: 'WAITING', label: 'Waiting', shortLabel: 'Waiting' },
-  { key: 'APPROACHING', label: 'Approaching', shortLabel: 'Approaching' },
-  { key: 'CALLED', label: 'Called', shortLabel: 'Called' },
-  { key: 'IN_CONSULTATION', label: 'In Consultation', shortLabel: 'Consult' },
-  { key: 'COMPLETED', label: 'Completed', shortLabel: 'Done' },
-];
-
-function getActiveStageIndex(extendedStatus: ExtendedQueueStatus): number {
-  switch (extendedStatus) {
-    case 'CHECKED_IN':
-      return 0;
-    case 'WAITING':
-    case 'PAUSED':
-      return 1;
-    case 'APPROACHING':
-      return 2;
-    case 'CALLED':
-      return 3;
-    case 'IN_CONSULTATION':
-      return 4;
-    case 'COMPLETED':
-      return 5;
-    default:
-      return 0;
-  }
 }
 
 export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = ({
@@ -85,19 +51,20 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
 
   const view = authResult.view;
 
-  // Strictly scoped queue notifications for this patient only
+  // Strictly scoped queue notifications for this patient only (never admin-only or other patients' alerts)
   const patientQueueNotifications = useMemo(() => {
     if (!view) return [];
     return state.notifications
       .filter(
         (n) =>
           n.patientId === view.patientId &&
+          (n.recipientRole === 'patient' || n.recipientRole === 'all') &&
           (n.category === 'queue' ||
             n.category === 'checkin' ||
             n.category === 'delay' ||
             n.category === 'consultation')
       )
-      .slice(0, 6);
+      .slice(0, 8);
   }, [state.notifications, view]);
 
   const deptLocation = useMemo(() => {
@@ -123,8 +90,6 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
       </div>
     );
   }
-
-  const stageIndex = view ? getActiveStageIndex(view.extendedStatus) : 0;
 
   return (
     <div className="space-y-6">
@@ -183,7 +148,9 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#CBEFE1]">
                     Called Now · {view.roomNumber}
                   </p>
-                  <p className="text-base font-bold mt-0.5">{QUEUE_CALLED_MESSAGE}</p>
+                  <p className="text-base font-bold mt-0.5">
+                    {view.calloutMessage ?? QUEUE_CALLED_MESSAGE}
+                  </p>
                   <p className="text-xs text-[#D9F2E7] mt-1">
                     {view.doctorName} · {view.departmentName} ({view.branchName})
                   </p>
@@ -216,7 +183,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   Approaching Your Turn
                 </p>
                 <p className="text-sm font-semibold text-[#78350F] mt-0.5">
-                  {QUEUE_APPROACHING_MESSAGE}
+                  {view.calloutMessage ?? QUEUE_APPROACHING_MESSAGE}
                 </p>
               </div>
             </motion.div>
@@ -372,81 +339,6 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                 </div>
               </div>
 
-              {/* 6-Stage Visual Queue Progress Tracker */}
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#10211B]">Queue Journey Progress</span>
-                  <span className="font-mono text-[#0F7655] font-semibold tabular-nums">
-                    Stage {stageIndex + 1} of {PROGRESS_STAGES.length} · {view.progressPercent}%
-                  </span>
-                </div>
-
-                {/* Progress Bar Track */}
-                <div className="h-2 bg-[#E5ECE8] rounded-full overflow-hidden">
-                  <motion.div
-                    initial={false}
-                    animate={{ width: `${view.progressPercent}%` }}
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { duration: 0.45, ease: [0.22, 1, 0.36, 1] }
-                    }
-                    className={`h-full rounded-full ${
-                      view.isPaused ? 'bg-[#D97706]' : 'bg-[#0F7655]'
-                    }`}
-                  />
-                </div>
-
-                {/* 6 Explicit Visual Stages */}
-                <ol
-                  aria-label="Live queue progress stages"
-                  className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 pt-1"
-                >
-                  {PROGRESS_STAGES.map((stage, idx) => {
-                    const isCompleted = idx < stageIndex || view.extendedStatus === 'COMPLETED';
-                    const isCurrent = idx === stageIndex && view.extendedStatus !== 'COMPLETED';
-                    return (
-                      <li
-                        key={stage.key}
-                        className={`p-2.5 rounded-lg border text-center transition-colors ${
-                          isCurrent
-                            ? view.isPaused
-                              ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#92400E]'
-                              : 'bg-[#ECF6F2] border-[#0F7655] text-[#0B5D43]'
-                            : isCompleted
-                              ? 'bg-[#F6F9F7] border-[#CFE5DA] text-[#0F7655]'
-                              : 'bg-white border-[#E5ECE8] text-[#7D9189]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-center mb-1.5">
-                          {isCompleted ? (
-                            <span className="w-5 h-5 rounded-full bg-[#0F7655] text-white flex items-center justify-center">
-                              <Check className="w-3 h-3" />
-                            </span>
-                          ) : isCurrent ? (
-                            <span
-                              className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-bold text-white ${
-                                view.isPaused ? 'bg-[#D97706]' : 'bg-[#0F7655]'
-                              }`}
-                            >
-                              {idx + 1}
-                            </span>
-                          ) : (
-                            <span className="w-5 h-5 rounded-full border border-[#CBD8D1] text-[#7D9189] flex items-center justify-center font-mono text-[10px] font-semibold">
-                              {idx + 1}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-semibold leading-tight">
-                          <span className="hidden sm:inline">{stage.label}</span>
-                          <span className="sm:hidden">{stage.shortLabel}</span>
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-
               {/* Dynamic Estimate Explanation + Privacy Footer */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-[#E5ECE8]">
                 <div className="space-y-1">
@@ -500,9 +392,36 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                       notif.read ? 'bg-white' : 'bg-[#F3FAF7]'
                     }`}
                   >
-                    <div>
-                      <p className="text-xs font-semibold text-[#10211B]">{notif.title}</p>
-                      <p className="text-xs text-[#546860] mt-0.5">{notif.message}</p>
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-[#10211B] flex flex-wrap items-center gap-x-2">
+                        <span>{notif.title}</span>
+                        {!notif.read && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F7655]">
+                            · Unread
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-[#3C5048]">{notif.message}</p>
+                      <p className="text-[11px] text-[#647870] flex flex-wrap items-center gap-x-1.5">
+                        {notif.doctorName && <span>{notif.doctorName}</span>}
+                        {notif.hospitalName && (
+                          <>
+                            <span>·</span>
+                            <span>
+                              {notif.hospitalName}
+                              {notif.branchName ? ` (${notif.branchName})` : ''}
+                            </span>
+                          </>
+                        )}
+                        {notif.tokenNumber && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono text-[#0F7655]">
+                              Token {notif.tokenNumber}
+                            </span>
+                          </>
+                        )}
+                      </p>
                     </div>
                     <span className="text-[11px] font-mono text-[#647870] tabular-nums shrink-0">
                       {formatTimeShort(notif.createdAt)} · {formatRelativeTime(notif.createdAt)}
