@@ -1,0 +1,6 @@
+{
+  "name": "MediFlow AI",
+  "description": "Multi-hospital queue management, appointment booking, doctor dashboard, and AI patient assistant platform designed to reduce outpatient waiting times.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

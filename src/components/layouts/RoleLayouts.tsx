@@ -1,0 +1,451 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  BedDouble,
+  Bell,
+  Bot,
+  Building2,
+  Calendar,
+  CalendarCheck,
+  ClipboardList,
+  Clock,
+  Compass,
+  FileText,
+  FlaskConical,
+  History,
+  Home,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Pill,
+  Scissors,
+  Settings,
+  ShieldCheck,
+  Stethoscope,
+  Ticket,
+  User,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { useMediFlow } from '../../context/MediFlowContext';
+import { AdminTab, DoctorTab, PatientTab } from '../../types/mediflow';
+
+// Admin Views
+import { AdminOverview } from '../admin/AdminOverview';
+import { HospitalsBranchesModule, StaffManagementModule } from '../admin/HospitalsStaffModule';
+import { DepartmentsModule } from '../admin/DepartmentsModule';
+import { DoctorsModule } from '../admin/DoctorsModule';
+import { PatientsModule } from '../admin/PatientsModule';
+import { AppointmentsModule } from '../admin/AppointmentsModule';
+import { WalkInsModule } from '../admin/WalkInsModule';
+import { LiveQueuesModule } from '../admin/LiveQueuesModule';
+import {
+  AdmissionDischargeModule,
+  BedManagementModule,
+  SurgeryManagementModule,
+} from '../admin/ClinicalOpsModules';
+import { LaboratoryModule, PharmacyModule } from '../admin/LabPharmacyModules';
+import { HospitalNavigationModule } from '../navigation/HospitalNavigationModule';
+import { PackagesModule } from '../packages/PackagesModule';
+import { NotificationsModule } from '../admin/NotificationsModule';
+import { AnalyticsModule } from '../admin/AnalyticsModule';
+import { SettingsModule } from '../admin/SettingsModule';
+import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
+
+// Doctor & Patient Portals
+import { DoctorPortal } from '../doctor/DoctorPortal';
+import { PatientPortal } from '../patient/PatientPortal';
+
+interface NavGroup<T extends string> {
+  label: string;
+  items: Array<{ id: T; label: string; icon: React.ComponentType<{ className?: string }> }>;
+}
+
+const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
+  {
+    label: 'Command',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'hospitals', label: 'Hospitals & Branches', icon: Building2 },
+      { id: 'departments', label: 'Departments', icon: ClipboardList },
+      { id: 'doctors', label: 'Doctors', icon: Stethoscope },
+      { id: 'staff', label: 'Staff Management', icon: UserCheck },
+      { id: 'patients', label: 'Patients', icon: Users },
+    ],
+  },
+  {
+    label: 'Outpatient & Queue Flow',
+    items: [
+      { id: 'appointments', label: 'Appointments', icon: CalendarCheck },
+      { id: 'walkins', label: 'Walk-in Registration', icon: Ticket },
+      { id: 'queues', label: 'Live Queue Management', icon: Activity },
+    ],
+  },
+  {
+    label: 'Inpatient & Diagnostics',
+    items: [
+      { id: 'beds', label: 'Bed & Room Mgmt', icon: BedDouble },
+      { id: 'surgery', label: 'Surgery Management', icon: Scissors },
+      { id: 'admissions', label: 'Admission & Discharge', icon: ClipboardList },
+      { id: 'laboratory', label: 'Laboratory Mgmt', icon: FlaskConical },
+      { id: 'pharmacy', label: 'Pharmacy Mgmt', icon: Pill },
+    ],
+  },
+  {
+    label: 'Navigation, Services & AI',
+    items: [
+      { id: 'navigation', label: 'Hospital Navigation', icon: Compass },
+      { id: 'packages', label: 'Packages & Services', icon: Package },
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
+      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
+  {
+    label: 'Clinician Workspace',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+      { id: 'profile', label: 'My Profile', icon: User },
+      { id: 'schedule', label: 'My Schedule', icon: Calendar },
+      { id: 'appointments', label: "Today's Appointments", icon: CalendarCheck },
+    ],
+  },
+  {
+    label: 'Live Consultation Queue',
+    items: [
+      { id: 'queue', label: 'Live Queue', icon: Activity },
+      { id: 'waiting', label: 'Waiting Patients', icon: Users },
+      { id: 'consultation', label: 'Consultation Status', icon: Stethoscope },
+      { id: 'visit-info', label: 'Patient Visit Info', icon: ClipboardList },
+    ],
+  },
+  {
+    label: 'Communication & AI',
+    items: [
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
+  {
+    label: 'Care & Booking',
+    items: [
+      { id: 'home', label: 'Home', icon: Home },
+      { id: 'hospital', label: 'Find Hospital', icon: Building2 },
+      { id: 'doctors', label: 'Find Doctor', icon: Stethoscope },
+      { id: 'departments', label: 'Departments', icon: ClipboardList },
+      { id: 'booking', label: 'Appointment Booking', icon: CalendarCheck },
+      { id: 'appointments', label: 'My Appointments', icon: Calendar },
+    ],
+  },
+  {
+    label: 'Live Visit & Wayfinding',
+    items: [
+      { id: 'queue', label: 'My Live Queue', icon: Clock },
+      { id: 'navigation', label: 'Hospital Navigation', icon: Compass },
+      { id: 'packages', label: 'Packages & Services', icon: Package },
+    ],
+  },
+  {
+    label: 'Records & Support',
+    items: [
+      { id: 'admissions', label: 'My Admissions', icon: BedDouble },
+      { id: 'lab-reports', label: 'Lab Reports', icon: FlaskConical },
+      { id: 'pharmacy', label: 'Pharmacy Orders', icon: Pill },
+      { id: 'visit-history', label: 'Visit History', icon: History },
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'documents', label: 'My Documents', icon: FileText },
+      { id: 'profile', label: 'Profile', icon: User },
+      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
+    ],
+  },
+];
+
+function PortalShell<T extends string>({
+  portalLabel,
+  userName,
+  userSubtitle,
+  groups,
+  activeTab,
+  onSelectTab,
+  onLogout,
+  headerRight,
+  children,
+}: {
+  portalLabel: string;
+  userName: string;
+  userSubtitle: string;
+  groups: NavGroup<T>[];
+  activeTab: T;
+  onSelectTab: (tab: T) => void;
+  onLogout: () => void;
+  headerRight?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-white border-r border-[#DCE5E0]">
+      {/* Brand Lockup — NO role switcher anywhere */}
+      <div className="px-5 py-4 border-b border-[#E5ECE8] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-[#0F7655] flex items-center justify-center text-white font-bold text-sm shrink-0">
+            MF
+          </div>
+          <div>
+            <p className="text-sm font-bold text-[#10211B] leading-tight">MediFlow AI</p>
+            <p className="text-[11px] font-semibold text-[#0F7655] leading-tight">{portalLabel}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-[#546860] hover:bg-[#F1F6F3]"
+          aria-label="Close navigation"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Role-Scoped Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        {groups.map((group) => (
+          <div key={group.label}>
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#7A8F86] mb-1.5">
+              {group.label}
+            </p>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectTab(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left ${
+                      active
+                        ? 'bg-[#0F7655] text-white font-semibold'
+                        : 'text-[#3C5048] hover:bg-[#F1F6F3] hover:text-[#10211B]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#546860]'}`} />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Signed-in Session Footer + Logout ONLY (No Role Switcher) */}
+      <div className="p-3.5 border-t border-[#E5ECE8] bg-[#FAFDFB] space-y-2.5">
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="w-4 h-4 text-[#0F7655] shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#10211B] truncate">{userName}</p>
+            <p className="text-[11px] text-[#546860] truncate">{userSubtitle}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#DCE5E0] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] hover:text-[#B91C1C] text-xs font-semibold text-[#3C5048] transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          Sign Out
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#F6F9F7] flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="w-72 max-w-[85vw] h-full shadow-2xl">{sidebarContent}</div>
+          <div
+            className="flex-1 bg-[#0C1914]/40"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Main Content Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5ECE8] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 rounded-lg text-[#10211B] hover:bg-[#F1F6F3]"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="text-xs font-semibold text-[#0F7655] truncate">{portalLabel}</span>
+          </div>
+          <div className="flex items-center gap-3">{headerRight}</div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export const AdminLayout: React.FC = () => {
+  const { session, activeHospital, activeBranch, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  const renderPage = () => {
+    switch (activeTab) {
+      case 'overview':
+        return <AdminOverview onNavigate={setActiveTab} />;
+      case 'hospitals':
+        return <HospitalsBranchesModule />;
+      case 'departments':
+        return <DepartmentsModule />;
+      case 'doctors':
+        return <DoctorsModule />;
+      case 'staff':
+        return <StaffManagementModule />;
+      case 'patients':
+        return <PatientsModule />;
+      case 'appointments':
+        return <AppointmentsModule />;
+      case 'walkins':
+        return <WalkInsModule />;
+      case 'queues':
+        return <LiveQueuesModule />;
+      case 'beds':
+        return <BedManagementModule />;
+      case 'surgery':
+        return <SurgeryManagementModule />;
+      case 'admissions':
+        return <AdmissionDischargeModule />;
+      case 'laboratory':
+        return <LaboratoryModule mode="admin" />;
+      case 'pharmacy':
+        return <PharmacyModule mode="admin" />;
+      case 'navigation':
+        return <HospitalNavigationModule isPatientMode={false} />;
+      case 'packages':
+        return <PackagesModule mode="admin" />;
+      case 'notifications':
+        return <NotificationsModule />;
+      case 'analytics':
+        return <AnalyticsModule />;
+      case 'ai-assistant':
+        return <MediFlowAssistant role="admin" embedded />;
+      case 'settings':
+        return <SettingsModule />;
+      default:
+        return <AdminOverview onNavigate={setActiveTab} />;
+    }
+  };
+
+  return (
+    <PortalShell
+      portalLabel="Hospital Admin Command"
+      userName={session?.name ?? 'Hospital Administrator'}
+      userSubtitle={`${activeHospital.name} · ${activeBranch.code}`}
+      groups={ADMIN_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      headerRight={
+        <div className="flex items-center gap-3 text-xs text-[#546860]">
+          <span className="hidden sm:inline font-medium text-[#10211B]">
+            {activeHospital.name} · {activeBranch.name}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('queues')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] font-semibold hover:bg-[#DDF0E8]"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            Live Queues
+          </button>
+        </div>
+      }
+    >
+      {renderPage()}
+    </PortalShell>
+  );
+};
+
+export const DoctorLayout: React.FC = () => {
+  const { session, activeHospital, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = useState<DoctorTab>('overview');
+
+  return (
+    <PortalShell
+      portalLabel="Clinician Portal"
+      userName={session?.name ?? 'Doctor'}
+      userSubtitle={session?.email ?? activeHospital.name}
+      groups={DOCTOR_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      headerRight={
+        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
+          {activeHospital.name} · Doctor Workspace
+        </span>
+      }
+    >
+      <DoctorPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
+    </PortalShell>
+  );
+};
+
+export const PatientLayout: React.FC = () => {
+  const { session, activeHospital, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = useState<PatientTab>('home');
+
+  return (
+    <PortalShell
+      portalLabel="Patient Portal"
+      userName={session?.name ?? 'Patient'}
+      userSubtitle={session?.email ?? activeHospital.name}
+      groups={PATIENT_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      headerRight={
+        <button
+          type="button"
+          onClick={() => setActiveTab('queue')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] text-xs font-semibold hover:bg-[#DDF0E8]"
+        >
+          <Clock className="w-3.5 h-3.5" />
+          My Live Queue
+        </button>
+      }
+    >
+      <PatientPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
+    </PortalShell>
+  );
+};
