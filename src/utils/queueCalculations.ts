@@ -3,88 +3,94 @@ import {
   Department,
   Doctor,
   DoctorQueueMeta,
+  Hospital,
+  HospitalBranch,
   MediFlowState,
   QueueEntry,
 } from '../types/mediflow';
 import { getTodayISO } from '../data/seedData';
+import {
+  calculateQueuePositionFromEngine,
+  getScopedDoctorQueueSnapshot,
+} from '../services/queueEngine';
 
 export interface DoctorQueueSnapshot {
+  hospital: Hospital | undefined;
+  branch: HospitalBranch | undefined;
+  department: Department | undefined;
   doctor: Doctor;
   meta: DoctorQueueMeta;
+  scopeKey: string;
+  sessionId: string;
+  sessionLabel: string;
   currentEntry: QueueEntry | null;
+  calledEntry: QueueEntry | null;
   waitingEntries: QueueEntry[];
   skippedEntries: QueueEntry[];
   completedEntries: QueueEntry[];
   absentEntries: QueueEntry[];
   nextEntry: QueueEntry | null;
   activeCount: number;
+  effectiveConsultationMinutes: number;
+  currentRemainingMinutes: number;
+  pauseBufferMinutes: number;
   estimatedNewWaitMinutes: number;
   isCongested: boolean;
 }
 
 export interface PatientQueuePosition {
   entry: QueueEntry;
+  hospital: Hospital | undefined;
+  branch: HospitalBranch | undefined;
   doctor: Doctor;
   department: Department | undefined;
   meta: DoctorQueueMeta;
   nowServingToken: string | null;
   patientsAhead: number;
+  queuePosition: number;
   waitingBeforeCount: number;
   estimatedWaitMinutes: number;
+  effectiveConsultationMinutes: number;
+  isEstimated: true;
   progressPercent: number;
 }
 
 export function getDoctorQueueSnapshot(
   state: MediFlowState,
-  doctorId: string
+  doctorId: string,
+  opts?: { branchId?: string; sessionId?: string }
 ): DoctorQueueSnapshot | null {
-  const doctor = state.doctors.find((d) => d.id === doctorId);
-  if (!doctor) return null;
+  const scoped = getScopedDoctorQueueSnapshot(state, doctorId, opts);
+  if (!scoped) return null;
 
-  const meta: DoctorQueueMeta = state.queueMeta[doctorId] ?? {
-    doctorId,
-    branchId: doctor.branchId,
-    isPaused: false,
-    delayMinutes: 0,
-    lastUpdated: state.lastUpdated,
-    nextTokenSequence: 1,
-  };
-
-  const entries = state.queueEntries
-    .filter((q) => q.doctorId === doctorId)
-    .sort((a, b) => {
-      // Emergency priority entries jump ahead among waiting entries
-      if (a.status === 'waiting' && b.status === 'waiting' && a.priority !== b.priority) {
-        return a.priority === 'emergency' ? -1 : 1;
-      }
-      return a.tokenSequence - b.tokenSequence;
-    });
-
-  const currentEntry = entries.find((e) => e.status === 'in-consultation') ?? null;
-  const waitingEntries = entries.filter((e) => e.status === 'waiting');
-  const skippedEntries = entries.filter((e) => e.status === 'skipped');
-  const completedEntries = entries.filter((e) => e.status === 'completed');
-  const absentEntries = entries.filter((e) => e.status === 'absent');
-  const nextEntry = waitingEntries[0] ?? null;
-
-  const activeCount = (currentEntry ? 1 : 0) + waitingEntries.length;
-  const estimatedNewWaitMinutes =
-    activeCount * doctor.consultationDuration + meta.delayMinutes;
-  const threshold = state.queuePolicy?.congestionThresholdWaiting ?? 4;
-  const isCongested = waitingEntries.length >= threshold || meta.delayMinutes >= 15;
+  const nextEntry = scoped.waitingEntries[0] ?? null;
+  const activeCount =
+    (scoped.currentEntry ? 1 : 0) +
+    (scoped.calledEntry ? 1 : 0) +
+    scoped.waitingEntries.length;
 
   return {
-    doctor,
-    meta,
-    currentEntry,
-    waitingEntries,
-    skippedEntries,
-    completedEntries,
-    absentEntries,
+    hospital: scoped.hospital,
+    branch: scoped.branch,
+    department: scoped.department,
+    doctor: scoped.doctor,
+    meta: scoped.meta,
+    scopeKey: scoped.scopeKey,
+    sessionId: scoped.sessionId,
+    sessionLabel: scoped.sessionLabel,
+    currentEntry: scoped.currentEntry,
+    calledEntry: scoped.calledEntry,
+    waitingEntries: scoped.waitingEntries,
+    skippedEntries: scoped.skippedEntries,
+    completedEntries: scoped.completedEntries,
+    absentEntries: scoped.absentEntries,
     nextEntry,
     activeCount,
-    estimatedNewWaitMinutes,
-    isCongested,
+    effectiveConsultationMinutes: scoped.effectiveConsultationMinutes,
+    currentRemainingMinutes: scoped.currentRemainingMinutes,
+    pauseBufferMinutes: scoped.pauseBufferMinutes,
+    estimatedNewWaitMinutes: scoped.estimatedNewWaitMinutes,
+    isCongested: scoped.isCongested || scoped.meta.delayMinutes >= 15,
   };
 }
 
@@ -92,66 +98,30 @@ export function getPatientQueuePosition(
   state: MediFlowState,
   entryId: string
 ): PatientQueuePosition | null {
-  const entry = state.queueEntries.find((q) => q.id === entryId);
-  if (!entry) return null;
+  const calc = calculateQueuePositionFromEngine(state, entryId);
+  if (!calc) return null;
 
-  const snapshot = getDoctorQueueSnapshot(state, entry.doctorId);
-  if (!snapshot) return null;
-
-  const department = state.departments.find((d) => d.id === entry.departmentId);
-  const nowServingToken = snapshot.currentEntry?.tokenNumber ?? null;
-
-  if (entry.status === 'in-consultation' || entry.status === 'completed') {
-    return {
-      entry,
-      doctor: snapshot.doctor,
-      department,
-      meta: snapshot.meta,
-      nowServingToken,
-      patientsAhead: 0,
-      waitingBeforeCount: 0,
-      estimatedWaitMinutes: 0,
-      progressPercent: 100,
-    };
-  }
-
-  if (entry.status !== 'waiting') {
-    return {
-      entry,
-      doctor: snapshot.doctor,
-      department,
-      meta: snapshot.meta,
-      nowServingToken,
-      patientsAhead: 0,
-      waitingBeforeCount: 0,
-      estimatedWaitMinutes: 0,
-      progressPercent: 0,
-    };
-  }
-
-  const waitingIdx = snapshot.waitingEntries.findIndex((w) => w.id === entry.id);
-  const waitingBeforeCount = waitingIdx >= 0 ? waitingIdx : 0;
-  const patientsAhead = waitingBeforeCount + (snapshot.currentEntry ? 1 : 0);
-  const estimatedWaitMinutes =
-    patientsAhead * snapshot.doctor.consultationDuration + snapshot.meta.delayMinutes;
-
-  const totalScale = Math.max(patientsAhead + snapshot.completedEntries.length + 1, 6);
-  const completedShare = totalScale - patientsAhead;
-  const progressPercent = Math.min(
-    95,
-    Math.max(12, Math.round((completedShare / totalScale) * 100))
+  const waitingBeforeCount = Math.max(
+    0,
+    calc.patientsAhead -
+      (calc.nowServingToken && calc.entry.status === 'waiting' ? 1 : 0)
   );
 
   return {
-    entry,
-    doctor: snapshot.doctor,
-    department,
-    meta: snapshot.meta,
-    nowServingToken,
-    patientsAhead,
+    entry: calc.entry,
+    hospital: calc.hospital,
+    branch: calc.branch,
+    doctor: calc.doctor,
+    department: calc.department,
+    meta: calc.meta,
+    nowServingToken: calc.nowServingToken,
+    patientsAhead: calc.patientsAhead,
+    queuePosition: calc.queuePosition,
     waitingBeforeCount,
-    estimatedWaitMinutes,
-    progressPercent,
+    estimatedWaitMinutes: calc.estimatedWaitMinutes,
+    effectiveConsultationMinutes: calc.effectiveConsultationMinutes,
+    isEstimated: true,
+    progressPercent: calc.progressPercent,
   };
 }
 

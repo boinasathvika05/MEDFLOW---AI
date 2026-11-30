@@ -39,6 +39,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
     setDoctorAvailability,
     updateDoctor,
     callNextPatient,
+    startConsultation,
     completeConsultation,
     pauseQueue,
     resumeQueue,
@@ -99,7 +100,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
     return (
       <div className="space-y-4">
         <div className="p-3.5 rounded-xl bg-[#F0F7F4] border border-[#CFE5DA] text-xs text-[#0B5D43]">
-          <strong>Automatic Queue Progression:</strong> Clicking <strong>Complete Consultation</strong> marks this consultation as <strong>COMPLETED</strong>, automatically advances the next eligible waiting patient, recalculates wait estimates, and triggers queue notifications.
+          <strong>Explicit Consultation Control:</strong> Call the next patient (<strong>CALLED</strong>), then click <strong>Start Consultation</strong> once they enter {doctor.roomNumber}. Completing a consultation updates all remaining queue positions, wait estimates, and notifications without auto-starting the next patient.
         </div>
         <LiveQueuesModule lockedDoctorId={doctor.id} />
       </div>
@@ -344,7 +345,12 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
           </div>
           <button
             type="button"
-            disabled={Boolean(snapshot.currentEntry) || snapshot.waitingEntries.length === 0 || snapshot.meta.isPaused}
+            disabled={
+              Boolean(snapshot.currentEntry) ||
+              Boolean(snapshot.calledEntry) ||
+              snapshot.waitingEntries.length === 0 ||
+              snapshot.meta.isPaused
+            }
             onClick={() => callNextPatient(doctor.id)}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 text-white text-sm font-semibold"
           >
@@ -414,12 +420,14 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
     const cur = snapshot.currentEntry;
     const curPatient = cur ? state.patients.find((p) => p.id === cur.patientId) : null;
     const curVisit = cur?.visitId ? state.visits.find((v) => v.id === cur.visitId) : null;
+    const called = snapshot.calledEntry;
+    const calledPatient = called ? state.patients.find((p) => p.id === called.patientId) : null;
 
     return (
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Active Consultation Room · {doctor.roomNumber}
+            Active Consultation Room · {doctor.roomNumber} · {snapshot.sessionLabel}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
             Consultation Status
@@ -432,7 +440,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-4">
                 <div>
                   <p className="text-xs font-mono font-bold text-[#0F7655]">
-                    ACTIVE TOKEN #{cur.tokenNumber} · {curVisit?.visitCode ?? 'OPD Visit'}
+                    ACTIVE QUEUE {cur.tokenNumber} · {curVisit?.visitCode ?? 'OPD Visit'}
                   </p>
                   <h2 className="text-2xl font-bold text-[#10211B] mt-1">{curPatient.name}</h2>
                   <p className="text-sm text-[#546860] mt-0.5">
@@ -453,9 +461,9 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
                   <p className="text-[#10211B] font-medium mt-1">{cur.reason}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F6F9F7] border border-[#E5ECE8]">
-                  <p className="text-xs font-semibold text-[#546860]">Automatic Queue Progression</p>
+                  <p className="text-xs font-semibold text-[#546860]">Queue Synchronization</p>
                   <p className="text-xs text-[#0B5D43] mt-1">
-                    Completing this consultation updates status to <strong>COMPLETED</strong>, automatically calls the next eligible waiting patient, recalculates wait times, and notifies approaching patients.
+                    Completing marks this consultation <strong>COMPLETED</strong>, updates remaining waiting positions, recalculates dynamic wait estimates, and prepares you to explicitly call the next patient.
                   </p>
                 </div>
               </div>
@@ -466,9 +474,51 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Complete Consultation &amp; Advance Queue
+                Complete Consultation
               </button>
             </>
+          ) : called && calledPatient ? (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-4">
+                <div>
+                  <p className="text-xs font-mono font-bold text-[#0F7655]">
+                    CALLED TO ROOM · QUEUE {called.tokenNumber}
+                  </p>
+                  <h2 className="text-2xl font-bold text-[#10211B] mt-1">{calledPatient.name}</h2>
+                  <p className="text-sm text-[#546860] mt-0.5">
+                    {calledPatient.mrn} · {called.type === 'walk-in' ? 'Walk-in' : 'Appointment'} · {called.reason}
+                  </p>
+                </div>
+                <StatusLabel status="CALLED" className="text-sm" />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => startConsultation(doctor.id, called.id)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
+                >
+                  <Play className="w-4 h-4" />
+                  Start Consultation
+                </button>
+                <button
+                  type="button"
+                  onClick={() => skipPatient(doctor.id, called.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B45309] hover:bg-[#FFFBEB]"
+                >
+                  <SkipForward className="w-4 h-4" />
+                  Skip Patient
+                </button>
+                <button
+                  type="button"
+                  onClick={() => markPatientAbsent(doctor.id, called.id)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
+                >
+                  <UserX className="w-4 h-4" />
+                  Mark No-Show
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="text-center py-8 space-y-3">
               <Stethoscope className="w-9 h-9 text-[#0F7655] mx-auto" />
@@ -627,7 +677,16 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Complete Token #{snapshot.currentEntry.tokenNumber}
+              Complete {snapshot.currentEntry.tokenNumber}
+            </button>
+          ) : snapshot.calledEntry ? (
+            <button
+              type="button"
+              onClick={() => startConsultation(doctor.id, snapshot.calledEntry!.id)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
+            >
+              <Stethoscope className="w-4 h-4" />
+              Start Consultation ({snapshot.calledEntry.tokenNumber})
             </button>
           ) : (
             <button
@@ -702,7 +761,11 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab, onNavigat
             <UserCheck className="w-4 h-4 text-[#0F7655]" />
           </div>
           <p className="text-2xl font-bold font-mono text-[#10211B] tabular-nums mt-1.5">
-            {snapshot.currentEntry ? `#${snapshot.currentEntry.tokenNumber}` : 'Idle'}
+            {snapshot.currentEntry
+              ? snapshot.currentEntry.tokenNumber
+              : snapshot.calledEntry
+                ? `Called ${snapshot.calledEntry.tokenNumber}`
+                : 'Idle'}
           </p>
         </button>
 

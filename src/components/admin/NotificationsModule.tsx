@@ -8,6 +8,7 @@ import { StatusLabel } from '../shared/UIPrimitives';
 const TYPE_LABELS: Record<NotificationType, string> = {
   'appointment-confirmation': 'Appointment Confirmation',
   'patient-checkin': 'Reception Check-in Activated',
+  'queue-position-updated': 'Queue Position Updated',
   'five-ahead': 'Five Patients Ahead',
   'three-ahead': 'Three Patients Ahead',
   'one-ahead': 'One Patient Ahead',
@@ -23,10 +24,15 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   'lab-report-ready': 'Lab Report Ready',
   'pharmacy-order-update': 'Pharmacy Order Update',
   'package-enquiry': 'Package Enquiry / Booking',
+  'document-access-requested': 'Document Access Requested',
+  'document-access-approved': 'Document Access Approved',
+  'document-access-rejected': 'Document Access Rejected',
+  'document-access-revoked': 'Document Access Revoked',
+  'document-uploaded': 'Medical Document Uploaded',
 };
 
 const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
-  { id: 'all', label: 'All (10 Categories)' },
+  { id: 'all', label: 'All (11 Categories)' },
   { id: 'appointment', label: 'Appointments' },
   { id: 'checkin', label: 'Check-in' },
   { id: 'queue', label: 'Queue' },
@@ -37,6 +43,7 @@ const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
   { id: 'laboratory', label: 'Laboratory' },
   { id: 'pharmacy', label: 'Pharmacy' },
   { id: 'package', label: 'Packages' },
+  { id: 'medical-records', label: 'Medical Records' },
 ];
 
 export const NotificationsModule: React.FC<{

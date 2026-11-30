@@ -8,7 +8,6 @@ import {
   FileText,
   History,
   MapPin,
-  ShieldCheck,
   Stethoscope,
   Trash2,
   UserPlus,
@@ -17,7 +16,6 @@ import {
 import { useMediFlow } from '../../context/MediFlowContext';
 import { PatientTab } from '../../types/mediflow';
 import {
-  formatTimeShort,
   generateTimeSlotsForDoctor,
   getDoctorQueueSnapshot,
   getPatientQueuePosition,
@@ -29,6 +27,7 @@ import { PackagesModule } from '../packages/PackagesModule';
 import { LaboratoryModule, PharmacyModule } from '../admin/LabPharmacyModules';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
+import { PatientLiveQueueTracker } from './PatientLiveQueueTracker';
 
 interface PatientPortalProps {
   activeTab: PatientTab;
@@ -98,7 +97,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       state.queueEntries.find(
         (q) =>
           q.patientId === patient?.id &&
-          (q.status === 'waiting' || q.status === 'in-consultation')
+          (q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation')
       ) ?? null,
     [state.queueEntries, patient?.id]
   );
@@ -662,155 +661,11 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
   }
 
   if (activeTab === 'queue') {
-    // STRICT PRIVACY: Never show other patients' names, phones, or details!
-    const loc = myQueuePosition?.department
-      ? state.campusLocations.find((l) => l.departmentId === myQueuePosition.department?.id)
-      : null;
-    const linkedAppt = myActiveQueueEntry?.appointmentId
-      ? state.appointments.find((a) => a.id === myActiveQueueEntry.appointmentId)
-      : null;
-
     return (
-      <div className="space-y-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Live Queue Tracker (Privacy Protected)
-          </p>
-          <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            My Live Queue Status
-          </h1>
-          <p className="text-sm text-[#546860] mt-1">
-            Wait estimates are approximate and dynamically update as consultations finish or delays occur. Other patients&apos; personal details are never displayed.
-          </p>
-        </div>
-
-        {myActiveQueueEntry && myQueuePosition ? (
-          <div className="bg-white border border-[#DCE5E0] rounded-xl p-6 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-5">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-                  {myQueuePosition.department?.name} · {myQueuePosition.doctor.roomNumber}
-                </p>
-                <h2 className="text-2xl font-bold text-[#10211B] mt-1">
-                  {myQueuePosition.doctor.name}
-                </h2>
-                <p className="text-xs text-[#546860] mt-1">
-                  Appointment Time:{' '}
-                  <strong className="font-mono text-[#10211B]">
-                    {linkedAppt
-                      ? `${linkedAppt.date} · ${linkedAppt.timeSlot}`
-                      : `Walk-in · Checked in ${formatTimeShort(myActiveQueueEntry.checkedInAt)}`}
-                  </strong>
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <StatusLabel status={myActiveQueueEntry.extendedStatus} className="text-sm" />
-                  {myQueuePosition.meta.isPaused && (
-                    <span className="text-xs font-semibold text-[#B45309]">
-                      · Queue Paused ({myQueuePosition.meta.pauseReason ?? 'Temporary pause'})
-                    </span>
-                  )}
-                  <span
-                    className={`text-xs font-semibold ${
-                      myQueuePosition.meta.delayMinutes > 0 ? 'text-[#B45309]' : 'text-[#0F7655]'
-                    }`}
-                  >
-                    ·{' '}
-                    {myQueuePosition.meta.delayMinutes > 0
-                      ? `Delayed +${myQueuePosition.meta.delayMinutes} min (${myQueuePosition.meta.delayReason ?? 'Schedule variance'})`
-                      : 'Running on schedule'}
-                  </span>
-                </div>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-[#546860]">Your Token</p>
-                <p className="text-4xl font-mono font-bold text-[#0F7655] tabular-nums">
-                  #{myActiveQueueEntry.tokenNumber}
-                </p>
-                <p className="text-[11px] font-mono text-[#647870] mt-1 tabular-nums">
-                  Last updated {formatTimeShort(myQueuePosition.meta.lastUpdated)}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4 text-center bg-[#F6F9F7] border border-[#E5ECE8] rounded-xl p-4">
-              <div>
-                <p className="text-xs text-[#546860]">Now Serving</p>
-                <p className="text-2xl font-mono font-bold text-[#10211B] tabular-nums mt-1">
-                  {myQueuePosition.nowServingToken ? `#${myQueuePosition.nowServingToken}` : 'Preparing'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[#546860]">Patients Ahead</p>
-                <p className="text-2xl font-mono font-bold text-[#0F7655] tabular-nums mt-1">
-                  {myQueuePosition.patientsAhead}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-[#546860]">Est. Wait (Approx.)</p>
-                <p className="text-2xl font-mono font-bold text-[#10211B] tabular-nums mt-1">
-                  ~{myQueuePosition.estimatedWaitMinutes} min
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between text-xs text-[#546860] mb-1.5">
-                <span>Queue Progress</span>
-                <span className="font-mono font-semibold text-[#0F7655]">
-                  {myQueuePosition.progressPercent}%
-                </span>
-              </div>
-              <div className="h-2.5 bg-[#E5ECE8] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#0F7655] transition-all duration-500"
-                  style={{ width: `${myQueuePosition.progressPercent}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5ECE8]">
-              <span className="text-xs text-[#546860] flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#0F7655]" />
-                Privacy Mode: Anonymized queue position only.
-              </span>
-              {loc && (
-                <button
-                  type="button"
-                  onClick={() => navigateWithDestination(loc.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] text-white text-xs font-semibold"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  Get Directions to {myQueuePosition.doctor.roomNumber}
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="bg-white border border-[#DCE5E0] rounded-xl p-10 text-center space-y-3">
-            <Clock className="w-9 h-9 text-[#0F7655] mx-auto" />
-            <h2 className="text-base font-bold text-[#10211B]">No Active Queue Token</h2>
-            <p className="text-sm text-[#546860] max-w-md mx-auto">
-              Once reception checks you in for your appointment or registers your walk-in visit, your live token number, patients ahead, and estimated wait time will appear here automatically.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => onNavigateTab('appointments')}
-                className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-xs font-semibold"
-              >
-                View My Appointments
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('booking')}
-                className="px-4 py-2 rounded-lg border border-[#DCE5E0] text-[#10211B] text-xs font-semibold hover:bg-[#F6F9F7]"
-              >
-                Book Appointment
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <PatientLiveQueueTracker
+        onNavigateTab={onNavigateTab}
+        onNavigateToLocation={navigateWithDestination}
+      />
     );
   }
 
@@ -1194,14 +1049,20 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
         <div className="bg-[#0F7655] text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-wider text-[#CBEFE1] font-semibold">
-              Live Queue Active · {myQueuePosition.department?.name}
+              {myActiveQueueEntry.status === 'called'
+                ? 'Doctor Ready — Proceed to Consultation Room'
+                : myActiveQueueEntry.status === 'in-consultation'
+                  ? 'Consultation In Progress'
+                  : 'Live Queue Active'}{' '}
+              · {myQueuePosition.department?.name}
             </p>
             <h2 className="text-xl font-bold mt-1">
-              Token #{myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
+              Queue {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
             </h2>
             <p className="text-sm text-[#D9F2E7] mt-0.5 tabular-nums">
-              Now Serving: {myQueuePosition.nowServingToken ? `#${myQueuePosition.nowServingToken}` : 'Preparing'} ·{' '}
-              {myQueuePosition.patientsAhead} patient(s) ahead · Est. wait ~{myQueuePosition.estimatedWaitMinutes} min (approximate)
+              {myActiveQueueEntry.status === 'called'
+                ? `Your doctor is ready. Please proceed to ${myQueuePosition.doctor.roomNumber}.`
+                : `Now Serving: ${myQueuePosition.nowServingToken ?? 'Open'} · Position #${myQueuePosition.queuePosition} · ${myQueuePosition.patientsAhead} patient(s) ahead · Est. wait ~${myQueuePosition.estimatedWaitMinutes} min (estimated)`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1220,7 +1081,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { tab: 'appointments' as PatientTab, icon: CalendarCheck, label: 'My Appointments', value: `${myAppointments.length} booked` },
-          { tab: 'queue' as PatientTab, icon: Clock, label: 'My Live Queue', value: myActiveQueueEntry ? `Token #${myActiveQueueEntry.tokenNumber}` : 'Not in queue' },
+          { tab: 'queue' as PatientTab, icon: Clock, label: 'My Live Queue', value: myActiveQueueEntry ? `Queue ${myActiveQueueEntry.tokenNumber}` : 'Not checked in' },
           { tab: 'lab-reports' as PatientTab, icon: Stethoscope, label: 'Lab Reports', value: `${state.labOrders.filter((l) => l.patientId === patient.id).length} orders` },
           { tab: 'packages' as PatientTab, icon: Building2, label: 'Care Packages', value: `${state.packages.filter((p) => p.active).length} available` },
           { tab: 'admissions' as PatientTab, icon: BedDouble, label: 'My Admissions', value: `${myAdmissions.length} record(s)` },

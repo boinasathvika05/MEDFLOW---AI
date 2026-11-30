@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'doctor' | 'patient';
+export type UserRole = 'admin' | 'doctor' | 'patient' | 'pharmacist';
 
 export type AdminTab =
   | 'overview'
@@ -30,6 +30,8 @@ export type DoctorTab =
   | 'queue'
   | 'waiting'
   | 'consultation'
+  | 'medical-history'
+  | 'doc-access'
   | 'visit-info'
   | 'notifications'
   | 'ai-assistant'
@@ -51,6 +53,7 @@ export type PatientTab =
   | 'visit-history'
   | 'notifications'
   | 'documents'
+  | 'doc-requests'
   | 'profile'
   | 'ai-assistant';
 
@@ -78,6 +81,7 @@ export type ExtendedQueueStatus =
 
 export type QueueEntryStatus =
   | 'waiting'
+  | 'called'
   | 'in-consultation'
   | 'completed'
   | 'skipped'
@@ -100,11 +104,13 @@ export type NotificationCategory =
   | 'discharge'
   | 'laboratory'
   | 'pharmacy'
-  | 'package';
+  | 'package'
+  | 'medical-records';
 
 export type NotificationType =
   | 'appointment-confirmation'
   | 'patient-checkin'
+  | 'queue-position-updated'
   | 'five-ahead'
   | 'three-ahead'
   | 'one-ahead'
@@ -119,7 +125,12 @@ export type NotificationType =
   | 'discharge-update'
   | 'lab-report-ready'
   | 'pharmacy-order-update'
-  | 'package-enquiry';
+  | 'package-enquiry'
+  | 'document-access-requested'
+  | 'document-access-approved'
+  | 'document-access-rejected'
+  | 'document-access-revoked'
+  | 'document-uploaded';
 
 export interface AuthSession {
   role: UserRole;
@@ -244,15 +255,208 @@ export interface StaffMember {
   active: boolean;
 }
 
+export type MedicalDocumentCategory =
+  | 'Previous Prescriptions'
+  | 'Laboratory Reports'
+  | 'Diagnostic & Scan Reports'
+  | 'Discharge Summaries'
+  | 'Previous Consultation Records'
+  | 'Other Medical Documents';
+
+export type DocumentUploaderRole = 'patient' | 'admin' | 'receptionist' | 'doctor';
+
+export type AllowedMedicalMimeType = 'application/pdf' | 'image/jpeg' | 'image/png';
+
 export interface PatientDocument {
   id: string;
   patientId: string;
+  hospitalId?: string;
+  branchId?: string;
   title: string;
-  category: 'Prescription' | 'Lab Report' | 'Discharge Summary' | 'Visit Summary' | 'Consent Form';
+  category:
+    | MedicalDocumentCategory
+    | 'Prescription'
+    | 'Lab Report'
+    | 'Discharge Summary'
+    | 'Visit Summary'
+    | 'Consent Form';
+  normalizedCategory?: MedicalDocumentCategory;
   date: string;
+  uploadedAt?: string;
   issuedBy: string;
+  uploadedById?: string;
+  uploadedByName?: string;
+  uploadedByRole?: DocumentUploaderRole;
   summary: string;
+  fileName?: string;
+  mimeType?: AllowedMedicalMimeType;
+  fileSizeBytes?: number;
+  /** Logical private storage path (Supabase private bucket format: private-medical-records/{hospitalId}/{branchId}/{patientId}/{docId}.{ext}) */
+  storagePath?: string;
+  /** Safe validated data URL for in-app preview (strictly application/pdf, image/jpeg, or image/png) */
+  previewDataUrl?: string;
+  /** Strictly private by default; doctors only retrieve via verified patient authorization session */
+  isPrivate?: boolean;
   authorizedForPatient: boolean;
+  accessPermissions?: {
+    patientOwner: true;
+    defaultDoctorAccess: false;
+    pharmacyAccess: false;
+  };
+  visitId?: string;
+  doctorId?: string;
+}
+
+// ==================================================
+// PATIENT-CONTROLLED MEDICAL DOCUMENT ACCESS SYSTEM
+// ==================================================
+
+export type DocumentAccessRequestStatus =
+  | 'PENDING_PATIENT_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CODE_GENERATED'
+  | 'VERIFIED'
+  | 'ACTIVE'
+  | 'EXPIRED'
+  | 'REVOKED'
+  | 'CANCELLED';
+
+export interface DocumentAccessPolicy {
+  codeTtlMinutes: number; // default 5
+  sessionTtlMinutes: number; // default 60
+  allowDoctorDownload: boolean;
+  maxVerifyAttemptsPerWindow: number; // default 5
+  rateLimitWindowMinutes: number; // default 10
+}
+
+export interface DocumentAccessRequest {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  doctorName: string;
+  departmentId: string;
+  departmentName: string;
+  hospitalId: string;
+  hospitalName: string;
+  branchId: string;
+  branchName: string;
+  requestedCategories: MedicalDocumentCategory[];
+  approvedCategories: MedicalDocumentCategory[];
+  reason: string;
+  appointmentId?: string;
+  consultationId?: string;
+  status: DocumentAccessRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+  patientRespondedAt?: string;
+  rejectionReason?: string;
+}
+
+export interface DocumentAccessApproval {
+  id: string;
+  requestId: string;
+  patientId: string;
+  doctorId: string;
+  hospitalId: string;
+  branchId: string;
+  approvedCategories: MedicalDocumentCategory[];
+  approvedAt: string;
+  revokedAt?: string;
+  cancelledAt?: string;
+  status: 'APPROVED' | 'CANCELLED' | 'REVOKED' | 'CONSUMED' | 'EXPIRED';
+}
+
+export interface DocumentAuthorizationCodeRecord {
+  id: string;
+  requestId: string;
+  approvalId: string;
+  patientId: string;
+  doctorId: string;
+  hospitalId: string;
+  branchId: string;
+  approvedCategories: MedicalDocumentCategory[];
+  /** SHA-256 hex digest of salt + normalized code. Raw code is NEVER persisted. */
+  codeHash: string;
+  codeSalt: string;
+  /** Masked hint only (e.g. MF-****-9A2F) for UI correlation without exposing code */
+  codeHint: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+  cancelledAt?: string;
+  revokedAt?: string;
+  status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'CANCELLED' | 'REVOKED';
+}
+
+export interface DocumentAccessSession {
+  id: string;
+  requestId: string;
+  approvalId: string;
+  authCodeId: string;
+  patientId: string;
+  doctorId: string;
+  doctorName: string;
+  departmentName: string;
+  hospitalId: string;
+  hospitalName: string;
+  branchId: string;
+  branchName: string;
+  approvedCategories: MedicalDocumentCategory[];
+  retrievedDocumentIds: string[];
+  retrievedAt: string;
+  expiresAt: string;
+  revokedAt?: string;
+  revokedByRole?: 'patient' | 'doctor' | 'admin' | 'system';
+  status: 'ACTIVE' | 'EXPIRED' | 'REVOKED';
+}
+
+export type DocumentAccessAuditEventType =
+  | 'DOCUMENT_UPLOADED'
+  | 'ACCESS_REQUEST_CREATED'
+  | 'PATIENT_NOTIFIED'
+  | 'PATIENT_APPROVED'
+  | 'PATIENT_REJECTED'
+  | 'AUTH_CODE_GENERATED'
+  | 'AUTH_VERIFICATION_ATTEMPTED'
+  | 'AUTH_VERIFIED'
+  | 'DOCUMENTS_RETRIEVED'
+  | 'DOCUMENT_ACCESSED'
+  | 'DOCUMENT_DOWNLOADED'
+  | 'ACCESS_REVOKED'
+  | 'ACCESS_EXPIRED'
+  | 'AUTHORIZATION_CANCELLED'
+  | 'UNAUTHORIZED_ACCESS_BLOCKED';
+
+export interface DocumentAccessAuditEvent {
+  id: string;
+  eventType: DocumentAccessAuditEventType;
+  requestId?: string;
+  sessionId?: string;
+  patientId: string;
+  doctorId?: string;
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole | 'receptionist' | 'system';
+  hospitalId: string;
+  branchId: string;
+  documentIds: string[];
+  approvedCategories?: MedicalDocumentCategory[];
+  timestampUtc: string;
+  outcome: 'SUCCESS' | 'DENIED' | 'EXPIRED' | 'REVOKED' | 'RATE_LIMITED';
+  details: string;
+  securityMetadata?: {
+    verificationAttemptCount?: number;
+    blockedReason?: string;
+    storagePathAttempted?: string;
+  };
+}
+
+export interface DocumentVerificationRateLimit {
+  key: string; // `${doctorId}:${requestId}` or `${doctorId}:global`
+  failedAttempts: number;
+  windowStartedAt: string;
+  lockedUntil?: string;
 }
 
 export interface CaregiverAccess {
@@ -326,6 +530,7 @@ export interface VisitRecord {
 export interface QueueEntry {
   id: string;
   visitId?: string;
+  sessionId?: string;
   tokenNumber: string;
   tokenSequence: number;
   hospitalId: string;
@@ -340,20 +545,76 @@ export interface QueueEntry {
   extendedStatus: ExtendedQueueStatus;
   reason: string;
   checkedInAt: string;
+  calledAt?: string;
   startedAt?: string;
   completedAt?: string;
   actualWaitMinutes?: number;
+  actualConsultationMinutes?: number;
+  lastNotifiedPosition?: number;
+  lastNotifiedEstimate?: number;
 }
 
 export interface DoctorQueueMeta {
   doctorId: string;
+  hospitalId?: string;
   branchId: string;
+  sessionId?: string;
+  sessionLabel?: string;
   isPaused: boolean;
   pauseReason?: string;
+  pausedAt?: string;
   delayMinutes: number;
   delayReason?: string;
   lastUpdated: string;
   nextTokenSequence: number;
+  revision?: number;
+}
+
+/**
+ * Privacy-safe patient queue view model.
+ * Explicitly omits any personal details of other patients in the queue.
+ */
+export interface AuthorizedPatientQueueView {
+  entryId: string;
+  patientId: string;
+  visitId?: string;
+  appointmentId?: string;
+  hospitalId: string;
+  hospitalName: string;
+  branchId: string;
+  branchName: string;
+  departmentId: string;
+  departmentName: string;
+  departmentFloor?: string;
+  doctorId: string;
+  doctorName: string;
+  doctorSpecialization: string;
+  roomNumber: string;
+  sessionId: string;
+  sessionLabel: string;
+  queueNumber: string;
+  visitType: 'appointment' | 'walk-in';
+  appointmentTimeLabel?: string;
+  status: QueueEntryStatus;
+  extendedStatus: ExtendedQueueStatus;
+  patientsAhead: number;
+  queuePosition: number;
+  estimatedWaitMinutes: number;
+  isEstimatedWait: true;
+  effectiveConsultationMinutes: number;
+  nowServingQueueNumber: string | null;
+  progressPercent: number;
+  isPaused: boolean;
+  pauseReason?: string;
+  delayMinutes: number;
+  delayReason?: string;
+  checkedInAt: string;
+  calledAt?: string;
+  startedAt?: string;
+  completedAt?: string;
+  lastUpdated: string;
+  calloutType: 'none' | 'approaching' | 'called' | 'in-consultation' | 'paused' | 'completed';
+  calloutMessage?: string;
 }
 
 export interface QueuePolicy {
@@ -532,6 +793,219 @@ export interface PharmacyOrder {
   updatedAt: string;
 }
 
+// ==================================================
+// SMART PHARMACY MANAGEMENT & MEDICINE ORDERING
+// ==================================================
+
+export type SmartPharmacyOrderStatus =
+  | 'REQUESTED'
+  | 'UNDER_REVIEW'
+  | 'APPROVED'
+  | 'PARTIALLY_APPROVED'
+  | 'REJECTED'
+  | 'AWAITING_PAYMENT'
+  | 'PAID'
+  | 'PREPARING'
+  | 'READY_FOR_PICKUP'
+  | 'OUT_FOR_DELIVERY'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type PharmacyFulfilmentMode = 'PICKUP' | 'HOME_DELIVERY';
+
+export interface PharmacyBranchStore {
+  id: string;
+  hospitalId: string;
+  branchId: string;
+  name: string;
+  counterLocation: string;
+  phone: string;
+  operatingHours: string;
+  homeDeliveryEnabled: boolean;
+  deliveryFeeDemo: number;
+  taxRatePercent: number;
+  pharmacistName: string;
+  pharmacistEmail: string;
+}
+
+export interface PharmacyInventoryItem {
+  id: string;
+  medicineId: string;
+  hospitalId: string;
+  branchId: string;
+  pharmacyId: string;
+  name: string;
+  genericName: string;
+  brand: string;
+  category: string;
+  strength: string;
+  dosageForm: string;
+  batchNumber: string;
+  expiryDate: string;
+  availableQuantity: number;
+  reservedQuantity: number;
+  reorderLevel: number;
+  unitPrice: number;
+  requiresPrescription: boolean;
+  updatedAt: string;
+}
+
+export interface InventoryChangeLog {
+  id: string;
+  inventoryItemId: string;
+  medicineId: string;
+  medicineName: string;
+  hospitalId: string;
+  branchId: string;
+  pharmacyId: string;
+  orderId?: string;
+  action: 'RESERVE' | 'RELEASE_RESERVATION' | 'DEDUCT_FULFILMENT' | 'RESTOCK' | 'ADJUSTMENT' | 'MEDICINE_ADDED';
+  quantityDelta: number;
+  reservedDelta: number;
+  previousAvailable: number;
+  newAvailable: number;
+  previousReserved: number;
+  newReserved: number;
+  actorName: string;
+  actorRole: UserRole | 'system';
+  reason: string;
+  timestampUtc: string;
+}
+
+export interface PharmacyPrescriptionAttachment {
+  id: string;
+  orderId?: string;
+  patientId: string;
+  hospitalId: string;
+  branchId: string;
+  fileName: string;
+  mimeType: AllowedMedicalMimeType;
+  fileSizeBytes: number;
+  storagePath: string;
+  previewDataUrl?: string;
+  uploadedAt: string;
+  verifiedByPharmacist?: string;
+  verifiedAt?: string;
+}
+
+export interface PharmacyOrderLineItem {
+  id: string;
+  inventoryItemId: string;
+  medicineId: string;
+  medicineName: string;
+  genericName: string;
+  strength: string;
+  dosageForm: string;
+  requiresPrescription: boolean;
+  requestedQty: number;
+  approvedQty: number;
+  unitPrice: number;
+  lineTotal: number;
+  availabilityNote?: string;
+}
+
+export interface PharmacyBillRecord {
+  id: string;
+  billNumber: string;
+  orderId: string;
+  orderNumber: string;
+  patientId: string;
+  patientName: string;
+  patientMrn: string;
+  hospitalId: string;
+  branchId: string;
+  pharmacyId: string;
+  pharmacyName: string;
+  items: Array<{
+    medicineName: string;
+    strength: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+  subtotal: number;
+  discountAmount: number;
+  deliveryFee: number;
+  taxRatePercent: number;
+  taxAmount: number;
+  totalAmount: number;
+  paymentStatus: 'UNPAID' | 'PAID' | 'REFUNDED';
+  generatedAt: string;
+  paidAt?: string;
+}
+
+export interface PharmacyPaymentRecord {
+  id: string;
+  billId: string;
+  orderId: string;
+  patientId: string;
+  hospitalId: string;
+  branchId: string;
+  amount: number;
+  method: 'CARD_SIMULATED' | 'UPI_SIMULATED' | 'HOSPITAL_WALLET' | 'PAY_AT_COUNTER';
+  transactionRef: string;
+  idempotencyKey: string;
+  status: 'SUCCEEDED' | 'FAILED';
+  paidAt: string;
+}
+
+export interface PharmacyDeliveryRecord {
+  id: string;
+  orderId: string;
+  hospitalId: string;
+  branchId: string;
+  address: string;
+  contactPhone: string;
+  deliveryInstructions?: string;
+  deliveryAvailableConfirmed: boolean;
+  assignedPersonnelName?: string;
+  assignedPersonnelPhone?: string;
+  dispatchedAt?: string;
+  deliveredAt?: string;
+  status: 'PENDING' | 'ASSIGNED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
+}
+
+export interface PharmacyOrderHistoryEntry {
+  id: string;
+  status: SmartPharmacyOrderStatus;
+  actorName: string;
+  actorRole: UserRole | 'system';
+  note: string;
+  timestampUtc: string;
+}
+
+export interface SmartPharmacyOrder {
+  id: string;
+  orderNumber: string;
+  patientId: string;
+  patientName: string;
+  hospitalId: string;
+  branchId: string;
+  pharmacyId: string;
+  pharmacyName: string;
+  orderMethod: 'UPLOAD_PRESCRIPTION' | 'SEARCH_MEDICINES';
+  fulfilmentMode: PharmacyFulfilmentMode;
+  status: SmartPharmacyOrderStatus;
+  prescription?: PharmacyPrescriptionAttachment;
+  items: PharmacyOrderLineItem[];
+  patientInstructions?: string;
+  pharmacistNotes?: string;
+  clarificationMessage?: string;
+  rejectionReason?: string;
+  reviewedByPharmacist?: string;
+  reviewedAt?: string;
+  billId?: string;
+  paymentId?: string;
+  paymentStatus: 'UNPAID' | 'PAID';
+  pickupInstructions?: string;
+  delivery?: PharmacyDeliveryRecord;
+  stockReserved: boolean;
+  stockDeducted: boolean;
+  createdAt: string;
+  updatedAt: string;
+  history: PharmacyOrderHistoryEntry[];
+}
+
 export type PackageCategory =
   | 'Surgery Packages'
   | 'Normal Delivery Packages'
@@ -606,7 +1080,7 @@ export interface NotificationItem {
   type: NotificationType;
   title: string;
   message: string;
-  recipientRole: 'patient' | 'doctor' | 'admin' | 'all';
+  recipientRole: 'patient' | 'doctor' | 'admin' | 'pharmacist' | 'all';
   patientId?: string;
   doctorId?: string;
   visitId?: string;
@@ -638,6 +1112,13 @@ export interface MediFlowState {
   staff: StaffMember[];
   patients: Patient[];
   documents: PatientDocument[];
+  documentAccessPolicy: DocumentAccessPolicy;
+  documentAccessRequests: DocumentAccessRequest[];
+  documentAccessApprovals: DocumentAccessApproval[];
+  documentAuthCodes: DocumentAuthorizationCodeRecord[];
+  documentAccessSessions: DocumentAccessSession[];
+  documentAccessEvents: DocumentAccessAuditEvent[];
+  documentVerifyRateLimits: Record<string, DocumentVerificationRateLimit>;
   appointments: Appointment[];
   visits: VisitRecord[];
   queueEntries: QueueEntry[];
@@ -650,6 +1131,12 @@ export interface MediFlowState {
   labOrders: LabOrder[];
   medicineCatalog: MedicineCatalogItem[];
   pharmacyOrders: PharmacyOrder[];
+  pharmacyStores: PharmacyBranchStore[];
+  pharmacyInventory: PharmacyInventoryItem[];
+  inventoryChangeLogs: InventoryChangeLog[];
+  smartPharmacyOrders: SmartPharmacyOrder[];
+  pharmacyBills: PharmacyBillRecord[];
+  pharmacyPayments: PharmacyPaymentRecord[];
   packages: HospitalPackage[];
   packageEnquiries: PackageEnquiry[];
   campusLocations: CampusLocation[];

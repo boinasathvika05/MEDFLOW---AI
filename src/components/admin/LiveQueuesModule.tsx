@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Play,
+  BellRing,
+  Building2,
   CheckCircle2,
-  SkipForward,
-  UserX,
-  PauseCircle,
-  PlayCircle,
   Clock,
+  PauseCircle,
+  Play,
+  PlayCircle,
   RotateCcw,
+  SkipForward,
+  Stethoscope,
+  UserX,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import {
@@ -17,11 +20,21 @@ import {
 } from '../../utils/queueCalculations';
 import { DoctorAvatar, Modal, StatusLabel } from '../shared/UIPrimitives';
 
+function formatWaitingDuration(checkedInAt: string, nowMs: number): string {
+  const diffMin = Math.max(0, Math.round((nowMs - new Date(checkedInAt).getTime()) / 60_000));
+  if (diffMin < 1) return '<1 min';
+  if (diffMin < 60) return `${diffMin} min`;
+  const hrs = Math.floor(diffMin / 60);
+  const rem = diffMin % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
 export const LiveQueuesModule: React.FC<{
   lockedDoctorId?: string;
 }> = ({ lockedDoctorId }) => {
   const {
     state,
+    session,
     setSelectedDoctorId,
     callNextPatient,
     startConsultation,
@@ -33,11 +46,38 @@ export const LiveQueuesModule: React.FC<{
     reportDoctorDelay,
   } = useMediFlow();
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [branchFilter, setBranchFilter] = useState<string>('all');
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Scope visible doctors strictly to authorized hospital (or locked doctor in Doctor Portal)
+  const authorizedDoctors = useMemo(() => {
+    if (lockedDoctorId) {
+      return state.doctors.filter((d) => d.id === lockedDoctorId);
+    }
+    const byHospital = session?.hospitalId
+      ? state.doctors.filter((d) => d.hospitalId === session.hospitalId)
+      : state.doctors;
+    if (branchFilter === 'all') return byHospital;
+    return byHospital.filter((d) => d.branchId === branchFilter);
+  }, [state.doctors, lockedDoctorId, session?.hospitalId, branchFilter]);
+
+  const authorizedHospital = useMemo(
+    () =>
+      state.hospitals.find((h) => h.id === (session?.hospitalId ?? state.activeHospitalId)) ??
+      state.hospitals[0],
+    [state.hospitals, session?.hospitalId, state.activeHospitalId]
+  );
+
   const activeDoctorId =
     lockedDoctorId ??
-    (state.doctors.some((d) => d.id === state.selectedDoctorId)
+    (authorizedDoctors.some((d) => d.id === state.selectedDoctorId)
       ? state.selectedDoctorId
-      : state.doctors[0]?.id ?? '');
+      : authorizedDoctors[0]?.id ?? '');
 
   const snapshot = activeDoctorId ? getDoctorQueueSnapshot(state, activeDoctorId) : null;
 
@@ -52,30 +92,53 @@ export const LiveQueuesModule: React.FC<{
     setDelayModalOpen(false);
   };
 
+  const canCallSomeone =
+    Boolean(snapshot) &&
+    !snapshot!.currentEntry &&
+    !snapshot!.calledEntry &&
+    !snapshot!.meta.isPaused;
+
   return (
     <div className="space-y-6">
       {!lockedDoctorId && (
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-[#546860]">
-              Independent Doctor Queues · Single Simultaneous Consultation Enforced
+              Independent Doctor Queues · Scoped by Hospital, Branch, Doctor &amp; Session
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
               Live Queue Management
             </h1>
           </div>
-          {snapshot && (
-            <div className="text-xs font-mono text-[#546860] tabular-nums">
-              Last updated: {formatTimeShort(snapshot.meta.lastUpdated)}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {authorizedHospital && authorizedHospital.branches.length > 1 && (
+              <select
+                aria-label="Filter queues by hospital branch"
+                value={branchFilter}
+                onChange={(e) => setBranchFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs font-medium bg-white border border-[#DCE5E0] rounded-lg text-[#10211B]"
+              >
+                <option value="all">All Branches ({authorizedHospital.name})</option>
+                {authorizedHospital.branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {snapshot && (
+              <div className="text-xs font-mono text-[#546860] tabular-nums">
+                Last updated: {formatTimeShort(snapshot.meta.lastUpdated)}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* Doctor Queue Selector Strip (when in Admin mode) */}
       {!lockedDoctorId && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-          {state.doctors.map((doc) => {
+          {authorizedDoctors.map((doc) => {
             const snap = getDoctorQueueSnapshot(state, doc.id);
             const dept = state.departments.find((d) => d.id === doc.departmentId);
             const isSelected = doc.id === activeDoctorId;
@@ -96,10 +159,16 @@ export const LiveQueuesModule: React.FC<{
                     isSelected ? 'text-[#CBEFE1]' : 'text-[#647870]'
                   }`}
                 >
-                  {dept?.name}
+                  {dept?.name} · {snap?.branch?.code ?? 'OPD'}
                 </div>
                 <div className="mt-2 flex items-center justify-between font-mono text-xs tabular-nums">
-                  <span>{snap?.currentEntry ? `#${snap.currentEntry.tokenNumber}` : 'Idle'}</span>
+                  <span>
+                    {snap?.currentEntry
+                      ? snap.currentEntry.tokenNumber
+                      : snap?.calledEntry
+                        ? `Call ${snap.calledEntry.tokenNumber}`
+                        : 'Idle'}
+                  </span>
                   <span className={isSelected ? 'text-[#CBEFE1]' : 'text-[#546860]'}>
                     {snap?.waitingEntries.length ?? 0} wait
                   </span>
@@ -112,7 +181,7 @@ export const LiveQueuesModule: React.FC<{
 
       {snapshot && (
         <div className="space-y-6">
-          {/* Active Doctor Header + Queue Controls Bar */}
+          {/* Active Doctor Header + All 8 Queue Controls */}
           <section className="bg-white border border-[#E2EAE6] rounded-xl p-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E8EFEA]">
               <div className="flex items-center gap-3.5">
@@ -130,21 +199,36 @@ export const LiveQueuesModule: React.FC<{
                       status={snapshot.meta.isPaused ? 'paused' : snapshot.doctor.availability}
                     />
                   </div>
-                  <div className="text-xs text-[#546860] mt-0.5 flex flex-wrap items-center gap-x-2">
-                    <span>
-                      {state.departments.find((d) => d.id === snapshot.doctor.departmentId)?.name}
+                  <div className="text-xs text-[#546860] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="inline-flex items-center gap-1 font-medium text-[#10211B]">
+                      <Building2 className="w-3 h-3 text-[#0F7655]" />
+                      {snapshot.hospital?.name} ({snapshot.branch?.name})
                     </span>
+                    <span>·</span>
+                    <span>{snapshot.department?.name}</span>
                     <span>·</span>
                     <span>{snapshot.doctor.roomNumber}</span>
                     <span>·</span>
+                    <span className="font-mono text-[#0F7655]">{snapshot.sessionLabel}</span>
+                  </div>
+                  <div className="text-xs text-[#546860] mt-1 flex flex-wrap items-center gap-x-2">
                     <span className="font-mono tabular-nums">
-                      {snapshot.doctor.consultationDuration} min / patient
+                      Dynamic pace: ~{snapshot.effectiveConsultationMinutes} min/patient (baseline{' '}
+                      {snapshot.doctor.consultationDuration}m)
                     </span>
                     {snapshot.meta.delayMinutes > 0 && (
                       <>
                         <span>·</span>
                         <span className="text-[#B45309] font-semibold font-mono tabular-nums">
                           +{snapshot.meta.delayMinutes}m delay ({snapshot.meta.delayReason})
+                        </span>
+                      </>
+                    )}
+                    {snapshot.meta.isPaused && (
+                      <>
+                        <span>·</span>
+                        <span className="text-[#B45309] font-semibold">
+                          Paused: {snapshot.meta.pauseReason ?? 'Temporary hold'}
                         </span>
                       </>
                     )}
@@ -163,6 +247,17 @@ export const LiveQueuesModule: React.FC<{
                     <CheckCircle2 className="w-4 h-4" />
                     Complete Consultation
                   </button>
+                ) : snapshot.calledEntry ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      startConsultation(snapshot.doctor.id, snapshot.calledEntry!.id)
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    <Stethoscope className="w-4 h-4" />
+                    Start Consultation ({snapshot.calledEntry.tokenNumber})
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -170,7 +265,7 @@ export const LiveQueuesModule: React.FC<{
                     onClick={() => callNextPatient(snapshot.doctor.id)}
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
                   >
-                    <Play className="w-4 h-4" />
+                    <BellRing className="w-4 h-4" />
                     Call Next Patient
                   </button>
                 )}
@@ -210,16 +305,16 @@ export const LiveQueuesModule: React.FC<{
               </div>
             </div>
 
-            {/* Current Consultation vs Next Patient Split */}
+            {/* Active Consultation vs Called / Next Patient Split */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5">
-              {/* Now Serving */}
+              {/* Now Serving / In Consultation */}
               <div className="p-4 bg-[#F6F9F7] border border-[#DCE5E0] rounded-xl">
                 <div className="flex items-center justify-between text-xs text-[#546860]">
-                  <span className="font-semibold">Current Token / In Consultation</span>
+                  <span className="font-semibold">In Consultation</span>
                   <span className="font-mono tabular-nums">
                     {snapshot.currentEntry?.startedAt
                       ? `Started ${formatTimeShort(snapshot.currentEntry.startedAt)}`
-                      : 'No active session'}
+                      : 'Room Open'}
                   </span>
                 </div>
 
@@ -230,14 +325,19 @@ export const LiveQueuesModule: React.FC<{
                   return (
                     <div className="mt-3 flex items-center justify-between gap-4">
                       <div>
-                        <div className="text-3xl font-mono font-bold tabular-nums text-[#0F7655]">
-                          #{snapshot.currentEntry.tokenNumber}
+                        <div className="flex items-center gap-2">
+                          <span className="text-3xl font-mono font-bold tabular-nums text-[#0F7655]">
+                            {snapshot.currentEntry.tokenNumber}
+                          </span>
+                          <StatusLabel status={snapshot.currentEntry.extendedStatus} />
                         </div>
                         <div className="text-base font-semibold text-[#10211B] mt-1">
                           {pat?.name ?? 'Patient'}
                         </div>
                         <div className="text-xs text-[#546860] mt-0.5">
-                          {pat?.mrn} · {snapshot.currentEntry.type === 'walk-in' ? 'Walk-in' : 'Scheduled'} · {snapshot.currentEntry.reason}
+                          {pat?.mrn} ·{' '}
+                          {snapshot.currentEntry.type === 'walk-in' ? 'Walk-in' : 'Appointment'} ·{' '}
+                          {snapshot.currentEntry.reason}
                         </div>
                       </div>
                       <button
@@ -251,75 +351,167 @@ export const LiveQueuesModule: React.FC<{
                   );
                 })() : (
                   <div className="mt-3 py-3 text-sm text-[#546860]">
-                    Consultation room is currently open. Click <strong>Call Next Patient</strong> or start any waiting patient below.
+                    {snapshot.calledEntry
+                      ? `Queue ${snapshot.calledEntry.tokenNumber} has been called. Click Start Consultation once the patient enters ${snapshot.doctor.roomNumber}.`
+                      : 'Consultation room is open. Call the next waiting patient explicitly to begin.'}
                   </div>
                 )}
               </div>
 
-              {/* Next Up */}
-              <div className="p-4 bg-white border border-[#E2EAE6] rounded-xl">
-                <div className="flex items-center justify-between text-xs text-[#546860]">
-                  <span className="font-semibold">Next Patient in Line</span>
-                  <span className="font-mono tabular-nums">
-                    {snapshot.waitingEntries.length} total waiting · {snapshot.completedEntries.length} completed
-                  </span>
-                </div>
+              {/* Called Patient (explicit step before Start Consultation) OR Next Patient in Line */}
+              {snapshot.calledEntry ? (() => {
+                const calledPat = state.patients.find(
+                  (p) => p.id === snapshot.calledEntry?.patientId
+                );
+                return (
+                  <div className="p-4 bg-[#ECF6F2] border border-[#0F7655] rounded-xl">
+                    <div className="flex items-center justify-between text-xs text-[#0B5D43]">
+                      <span className="font-semibold flex items-center gap-1.5">
+                        <BellRing className="w-3.5 h-3.5" />
+                        Called Patient — Awaiting Entry
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        Called{' '}
+                        {snapshot.calledEntry.calledAt
+                          ? formatTimeShort(snapshot.calledEntry.calledAt)
+                          : 'Now'}
+                      </span>
+                    </div>
 
-                {snapshot.nextEntry ? (() => {
-                  const nextPat = state.patients.find((p) => p.id === snapshot.nextEntry?.patientId);
-                  const pos = getPatientQueuePosition(state, snapshot.nextEntry.id);
-                  return (
-                    <div className="mt-3 flex items-center justify-between gap-4">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <div className="text-3xl font-mono font-bold tabular-nums text-[#10211B]">
-                          #{snapshot.nextEntry.tokenNumber}
+                        <div className="flex items-center gap-2">
+                          <span className="text-3xl font-mono font-bold tabular-nums text-[#0F7655]">
+                            {snapshot.calledEntry.tokenNumber}
+                          </span>
+                          <StatusLabel status="CALLED" />
                         </div>
                         <div className="text-base font-semibold text-[#10211B] mt-1">
-                          {nextPat?.name ?? 'Patient'}
+                          {calledPat?.name ?? 'Patient'}
                         </div>
-                        <div className="text-xs text-[#546860] mt-0.5">
-                          Est. wait: <span className="font-mono tabular-nums">{pos?.estimatedWaitMinutes ?? 0} min</span> · {snapshot.nextEntry.reason}
+                        <div className="text-xs text-[#3C5048] mt-0.5">
+                          {snapshot.calledEntry.type === 'walk-in' ? 'Walk-in' : 'Appointment'} ·
+                          Waited {formatWaitingDuration(snapshot.calledEntry.checkedInAt, nowMs)} ·{' '}
+                          {snapshot.calledEntry.reason}
                         </div>
                       </div>
                       <div className="flex flex-col gap-1.5 shrink-0">
                         <button
                           type="button"
-                          disabled={Boolean(snapshot.currentEntry) || snapshot.meta.isPaused}
-                          onClick={() => startConsultation(snapshot.doctor.id, snapshot.nextEntry!.id)}
-                          className="px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg whitespace-nowrap"
+                          onClick={() =>
+                            startConsultation(snapshot.doctor.id, snapshot.calledEntry!.id)
+                          }
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
                         >
+                          <Play className="w-3.5 h-3.5" />
                           Start Consultation
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => skipPatient(snapshot.doctor.id, snapshot.nextEntry!.id)}
-                          className="px-3 py-1.5 text-xs font-medium text-[#546860] hover:text-[#B45309] rounded-lg whitespace-nowrap"
-                        >
-                          Skip Token
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              skipPatient(snapshot.doctor.id, snapshot.calledEntry!.id)
+                            }
+                            className="flex-1 px-2.5 py-1 text-xs font-semibold text-[#B45309] bg-white border border-[#DCE5E0] hover:bg-[#FFFBEB] rounded-lg whitespace-nowrap"
+                          >
+                            Skip
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              markPatientAbsent(snapshot.doctor.id, snapshot.calledEntry!.id)
+                            }
+                            className="flex-1 px-2.5 py-1 text-xs font-semibold text-[#B91C1C] bg-white border border-[#DCE5E0] hover:bg-[#FEF2F2] rounded-lg whitespace-nowrap"
+                          >
+                            No-Show
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  );
-                })() : (
-                  <div className="mt-3 py-3 text-sm text-[#546860]">
-                    No waiting patients in queue. New walk-ins or appointment check-ins will appear here automatically.
                   </div>
-                )}
-              </div>
+                );
+              })() : (
+                <div className="p-4 bg-white border border-[#E2EAE6] rounded-xl">
+                  <div className="flex items-center justify-between text-xs text-[#546860]">
+                    <span className="font-semibold">Next Patient in Line</span>
+                    <span className="font-mono tabular-nums">
+                      {snapshot.waitingEntries.length} waiting · {snapshot.completedEntries.length}{' '}
+                      completed
+                    </span>
+                  </div>
+
+                  {snapshot.nextEntry ? (() => {
+                    const nextPat = state.patients.find(
+                      (p) => p.id === snapshot.nextEntry?.patientId
+                    );
+                    const pos = getPatientQueuePosition(state, snapshot.nextEntry.id);
+                    return (
+                      <div className="mt-3 flex items-center justify-between gap-4">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-3xl font-mono font-bold tabular-nums text-[#10211B]">
+                              {snapshot.nextEntry.tokenNumber}
+                            </span>
+                            <StatusLabel status={snapshot.nextEntry.extendedStatus} />
+                          </div>
+                          <div className="text-base font-semibold text-[#10211B] mt-1">
+                            {nextPat?.name ?? 'Patient'}
+                          </div>
+                          <div className="text-xs text-[#546860] mt-0.5">
+                            Est. wait:{' '}
+                            <span className="font-mono tabular-nums">
+                              ~{pos?.estimatedWaitMinutes ?? 0} min
+                            </span>{' '}
+                            · Waited {formatWaitingDuration(snapshot.nextEntry.checkedInAt, nowMs)}
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!canCallSomeone}
+                            onClick={() =>
+                              callNextPatient(snapshot.doctor.id, snapshot.nextEntry!.id)
+                            }
+                            className="px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg whitespace-nowrap"
+                          >
+                            Call Next Patient
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              skipPatient(snapshot.doctor.id, snapshot.nextEntry!.id)
+                            }
+                            className="px-3 py-1.5 text-xs font-medium text-[#546860] hover:text-[#B45309] rounded-lg whitespace-nowrap"
+                          >
+                            Skip Patient
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })() : (
+                    <div className="mt-3 py-3 text-sm text-[#546860]">
+                      No waiting patients in queue. Checked-in appointments or walk-ins will appear here automatically.
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 
           {/* Waiting Queue Table */}
           <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E8EFEA] flex items-center justify-between">
+            <div className="px-5 py-4 border-b border-[#E8EFEA] flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-semibold text-[#10211B]">
                   Waiting Patients ({snapshot.waitingEntries.length})
                 </h3>
                 <p className="text-xs text-[#546860] mt-0.5">
-                  Positions and estimated wait times recalculate live on every queue update
+                  Positions, waiting durations, and dynamic wait estimates update automatically on every transition
                 </p>
               </div>
+              <span className="text-xs font-mono text-[#546860] tabular-nums">
+                Est. wait for new arrival: ~{snapshot.estimatedNewWaitMinutes} min
+              </span>
             </div>
 
             {snapshot.waitingEntries.length === 0 ? (
@@ -331,66 +523,80 @@ export const LiveQueuesModule: React.FC<{
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-[#E8EFEA] text-xs font-semibold text-[#546860] bg-[#FAFDFB]">
-                      <th className="py-3 px-4">Token</th>
-                      <th className="py-3 px-4">Position</th>
+                      <th className="py-3 px-4">Queue #</th>
                       <th className="py-3 px-4">Patient</th>
-                      <th className="py-3 px-4">Visit Type & Reason</th>
-                      <th className="py-3 px-4 text-right">Est. Wait</th>
-                      <th className="py-3 px-4 text-right">Queue Actions</th>
+                      <th className="py-3 px-4">Type &amp; Reason</th>
+                      <th className="py-3 px-4">Check-in Time</th>
+                      <th className="py-3 px-4">Waiting</th>
+                      <th className="py-3 px-4">Queue Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#ECF2EE] text-sm">
-                    {snapshot.waitingEntries.map((entry, idx) => {
+                    {snapshot.waitingEntries.map((entry) => {
                       const pat = state.patients.find((p) => p.id === entry.patientId);
                       const pos = getPatientQueuePosition(state, entry.id);
 
                       return (
                         <tr key={entry.id} className="hover:bg-[#FAFDFB]">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#0F7655] tabular-nums whitespace-nowrap">
-                            #{entry.tokenNumber}
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-xs text-[#3C5048] tabular-nums whitespace-nowrap">
-                            #{idx + 1} in queue · {pos?.patientsAhead ?? 0} ahead
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="font-mono font-bold text-[#0F7655] tabular-nums">
+                              {entry.tokenNumber}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#647870] tabular-nums">
+                              Pos #{pos?.queuePosition ?? 1} · {pos?.patientsAhead ?? 0} ahead
+                            </div>
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap">
                             <div className="font-semibold text-[#10211B] flex items-center gap-2">
                               <span>{pat?.name}</span>
                               {entry.priority === 'emergency' && (
                                 <span className="text-[11px] font-bold text-[#B91C1C] uppercase">
-                                  · Urgent Override
+                                  · Urgent
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs font-mono text-[#647870]">
-                              {pat?.mrn} · Checked in {formatTimeShort(entry.checkedInAt)}
-                            </div>
+                            <div className="text-xs font-mono text-[#647870]">{pat?.mrn}</div>
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="text-xs font-medium text-[#10211B] capitalize">
-                              {entry.type}
+                            <div className="text-xs font-semibold text-[#10211B] capitalize">
+                              {entry.type === 'walk-in' ? 'Walk-in' : 'Appointment'}
                             </div>
-                            <div className="text-xs text-[#546860] truncate max-w-[220px]">
+                            <div className="text-xs text-[#546860] truncate max-w-[200px]">
                               {entry.reason}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#10211B] tabular-nums whitespace-nowrap">
-                            {pos?.estimatedWaitMinutes ?? 0} min
+                          <td className="py-3.5 px-4 font-mono text-xs text-[#3C5048] tabular-nums whitespace-nowrap">
+                            {formatTimeShort(entry.checkedInAt)}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="font-mono text-xs font-semibold text-[#10211B] tabular-nums">
+                              {formatWaitingDuration(entry.checkedInAt, nowMs)}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#647870] tabular-nums">
+                              Est. ~{pos?.estimatedWaitMinutes ?? 0}m left
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <StatusLabel status={entry.extendedStatus} />
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
-                                disabled={Boolean(snapshot.currentEntry) || snapshot.meta.isPaused}
-                                onClick={() => startConsultation(snapshot.doctor.id, entry.id)}
+                                disabled={!canCallSomeone}
+                                onClick={() => callNextPatient(snapshot.doctor.id, entry.id)}
                                 title={
                                   snapshot.currentEntry
-                                    ? 'Complete current consultation first'
-                                    : 'Start consultation'
+                                    ? 'Complete active consultation first'
+                                    : snapshot.calledEntry
+                                      ? 'Start or clear currently called patient first'
+                                      : 'Call this patient to room'
                                 }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
                               >
-                                <Play className="w-3.5 h-3.5" />
-                                Start
+                                <BellRing className="w-3.5 h-3.5" />
+                                Call
                               </button>
                               <button
                                 type="button"
@@ -403,7 +609,7 @@ export const LiveQueuesModule: React.FC<{
                               <button
                                 type="button"
                                 onClick={() => markPatientAbsent(snapshot.doctor.id, entry.id)}
-                                title="Mark absent"
+                                title="Mark no-show"
                                 className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
                               >
                                 <UserX className="w-4 h-4" />
@@ -419,17 +625,17 @@ export const LiveQueuesModule: React.FC<{
             )}
           </section>
 
-          {/* Skipped / Completed Summary Split */}
+          {/* Skipped / No-Show & Completed Summary Split */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8EFEA]">
                 <h3 className="text-sm font-semibold text-[#10211B]">
-                  Skipped & Absent Tokens ({snapshot.skippedEntries.length + snapshot.absentEntries.length})
+                  Skipped &amp; No-Show ({snapshot.skippedEntries.length + snapshot.absentEntries.length})
                 </h3>
               </div>
               <div className="divide-y divide-[#ECF2EE]">
                 {snapshot.skippedEntries.length + snapshot.absentEntries.length === 0 ? (
-                  <div className="p-5 text-xs text-[#647870]">No skipped or absent patients.</div>
+                  <div className="p-5 text-xs text-[#647870]">No skipped or no-show entries.</div>
                 ) : (
                   [...snapshot.skippedEntries, ...snapshot.absentEntries].map((entry) => {
                     const pat = state.patients.find((p) => p.id === entry.patientId);
@@ -440,20 +646,29 @@ export const LiveQueuesModule: React.FC<{
                       >
                         <div>
                           <span className="font-mono font-semibold text-[#10211B]">
-                            #{entry.tokenNumber}
+                            {entry.tokenNumber}
                           </span>{' '}
-                          · {pat?.name} · <StatusLabel status={entry.status} />
+                          · {pat?.name} · <StatusLabel status={entry.extendedStatus} />
                         </div>
                         {entry.status === 'skipped' && (
-                          <button
-                            type="button"
-                            disabled={Boolean(snapshot.currentEntry) || snapshot.meta.isPaused}
-                            onClick={() => startConsultation(snapshot.doctor.id, entry.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 rounded-lg"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            Recall
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!canCallSomeone}
+                              onClick={() => callNextPatient(snapshot.doctor.id, entry.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 rounded-lg"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Call Again
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => markPatientAbsent(snapshot.doctor.id, entry.id)}
+                              className="px-2 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg"
+                            >
+                              No-Show
+                            </button>
+                          </div>
                         )}
                       </div>
                     );
@@ -465,7 +680,7 @@ export const LiveQueuesModule: React.FC<{
             <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8EFEA]">
                 <h3 className="text-sm font-semibold text-[#10211B]">
-                  Completed Consultations Today ({snapshot.completedEntries.length})
+                  Completed Consultations ({snapshot.completedEntries.length})
                 </h3>
               </div>
               <div className="divide-y divide-[#ECF2EE] max-h-60 overflow-y-auto">
@@ -481,11 +696,14 @@ export const LiveQueuesModule: React.FC<{
                       >
                         <div>
                           <span className="font-mono font-semibold text-[#0F7655]">
-                            #{entry.tokenNumber}
+                            {entry.tokenNumber}
                           </span>{' '}
                           · {pat?.name}
                         </div>
                         <span className="text-xs font-mono text-[#647870] tabular-nums">
+                          {entry.actualConsultationMinutes
+                            ? `${entry.actualConsultationMinutes}m · `
+                            : ''}
                           {entry.completedAt ? formatTimeShort(entry.completedAt) : 'Done'}
                         </span>
                       </div>
@@ -503,7 +721,7 @@ export const LiveQueuesModule: React.FC<{
         open={delayModalOpen}
         onClose={() => setDelayModalOpen(false)}
         title={`Report Clinic Delay — ${snapshot?.doctor.name ?? ''}`}
-        subtitle="Recalculates all patient wait estimates immediately and generates DEMO notifications"
+        subtitle="Recalculates all waiting patients' dynamic estimates immediately and sends deduplicated alerts"
         maxWidth="md"
       >
         <form onSubmit={handleReportDelay} className="space-y-4">
@@ -560,7 +778,7 @@ export const LiveQueuesModule: React.FC<{
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Apply Delay & Notify Queue
+              Apply Delay &amp; Notify Queue
             </button>
           </div>
         </form>

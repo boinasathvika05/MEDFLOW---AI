@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AdmissionRecord,
   Appointment,
@@ -33,7 +33,6 @@ import {
 import {
   AUTH_STORAGE_KEY,
   createSeedData,
-  formatToken,
   getTodayISO,
   STATE_VERSION,
   STORAGE_KEY,
@@ -42,8 +41,24 @@ import {
   computeDashboardMetrics,
   DashboardMetrics,
   getDoctorQueueSnapshot,
-  getPatientQueuePosition,
 } from '../utils/queueCalculations';
+import {
+  engineCallNextPatient,
+  engineCheckInAppointment,
+  engineCompleteConsultation,
+  engineMarkNoShow,
+  enginePauseQueue,
+  engineRegisterWalkIn,
+  engineReportDelay,
+  engineResumeQueue,
+  engineSkipPatient,
+  engineStartConsultation,
+  QueueEngineResult,
+} from '../services/queueEngine';
+import {
+  createQueueRealtimeAdapter,
+  readPersistedQueueState,
+} from '../services/queueRealtimeAdapter';
 
 export interface ToastMessage {
   id: string;
@@ -150,9 +165,9 @@ interface MediFlowContextValue {
   }) => ActionResult<{ queueEntry: QueueEntry; visit: VisitRecord }>;
 
   // Intelligent Queue Controls
-  callNextPatient: (doctorId: string) => ActionResult<QueueEntry>;
-  startConsultation: (doctorId: string, entryId: string) => ActionResult;
-  completeConsultation: (doctorId: string) => ActionResult;
+  callNextPatient: (doctorId: string, entryId?: string) => ActionResult<QueueEntry>;
+  startConsultation: (doctorId: string, entryId?: string) => ActionResult<QueueEntry>;
+  completeConsultation: (doctorId: string) => ActionResult<QueueEntry>;
   skipPatient: (doctorId: string, entryId: string) => ActionResult;
   markPatientAbsent: (doctorId: string, entryId: string) => ActionResult;
   pauseQueue: (doctorId: string, reason?: string) => ActionResult;
@@ -294,104 +309,17 @@ function appendUniqueNotifications(
   return [...accepted, ...existing];
 }
 
-function buildQueueThresholdNotifications(
-  nextState: MediFlowState,
-  doctorId: string
-): NotificationItem[] {
-  const doctor = nextState.doctors.find((d) => d.id === doctorId);
-  if (!doctor) return [];
-  const dept = nextState.departments.find((d) => d.id === doctor.departmentId);
-  const meta = nextState.queueMeta[doctorId];
-  const delay = meta?.delayMinutes ?? 0;
-
-  const snap = getDoctorQueueSnapshot(nextState, doctorId);
-  if (!snap) return [];
-
-  const generated: NotificationItem[] = [];
-
-  if (snap.currentEntry) {
-    const pat = nextState.patients.find((p) => p.id === snap.currentEntry!.patientId);
-    generated.push(
-      createNotification({
-        category: 'queue',
-        type: 'your-turn',
-        title: `Patient Called — Token ${snap.currentEntry.tokenNumber}`,
-        message: `Simulated Alert: ${pat?.name ?? 'Patient'} (Token ${snap.currentEntry.tokenNumber}), please proceed to ${doctor.roomNumber} for ${doctor.name} (${dept?.name ?? 'OPD'}).`,
-        recipientRole: 'patient',
-        patientId: snap.currentEntry.patientId,
-        doctorId: doctor.id,
-        visitId: snap.currentEntry.visitId,
-        tokenNumber: snap.currentEntry.tokenNumber,
-        dedupeKey: `${snap.currentEntry.id}-called`,
-        channel: 'SMS (Simulated)',
-      })
-    );
-  }
-
-  snap.waitingEntries.forEach((entry, idx) => {
-    const patientsAhead = idx + (snap.currentEntry ? 1 : 0);
-    const estWait = patientsAhead * doctor.consultationDuration + delay;
-    const pat = nextState.patients.find((p) => p.id === entry.patientId);
-
-    if (patientsAhead === 1) {
-      generated.push(
-        createNotification({
-          category: 'queue',
-          type: 'one-ahead',
-          title: `1 Patient Ahead — Token ${entry.tokenNumber}`,
-          message: `Simulated Alert: ${pat?.name ?? 'Patient'}, you are next in line for ${doctor.name} (${doctor.roomNumber}). Estimated wait: ~${estWait} min (approximate).`,
-          recipientRole: 'patient',
-          patientId: entry.patientId,
-          doctorId: doctor.id,
-          visitId: entry.visitId,
-          tokenNumber: entry.tokenNumber,
-          dedupeKey: `${entry.id}-one-ahead`,
-          channel: 'App Push (Simulated)',
-        })
-      );
-    } else if (patientsAhead === 3) {
-      generated.push(
-        createNotification({
-          category: 'queue',
-          type: 'three-ahead',
-          title: `3 Patients Ahead — Token ${entry.tokenNumber}`,
-          message: `Simulated Alert: ${pat?.name ?? 'Patient'}, 3 patients remain ahead for ${doctor.name}. Estimated wait: ~${estWait} min (approximate).`,
-          recipientRole: 'patient',
-          patientId: entry.patientId,
-          doctorId: doctor.id,
-          visitId: entry.visitId,
-          tokenNumber: entry.tokenNumber,
-          dedupeKey: `${entry.id}-three-ahead`,
-          channel: 'WhatsApp (Simulated)',
-        })
-      );
-    } else if (patientsAhead === 5) {
-      generated.push(
-        createNotification({
-          category: 'queue',
-          type: 'five-ahead',
-          title: `5 Patients Ahead — Token ${entry.tokenNumber}`,
-          message: `Simulated Alert: ${pat?.name ?? 'Patient'}, 5 patients are ahead of Token ${entry.tokenNumber} with ${doctor.name}. Estimated wait: ~${estWait} min.`,
-          recipientRole: 'patient',
-          patientId: entry.patientId,
-          doctorId: doctor.id,
-          visitId: entry.visitId,
-          tokenNumber: entry.tokenNumber,
-          dedupeKey: `${entry.id}-five-ahead`,
-          channel: 'App Push (Simulated)',
-        })
-      );
-    }
-  });
-
-  return generated;
-}
-
 export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MediFlowState>(() => loadInitialState());
   const [session, setSession] = useState<AuthSession | null>(() => loadInitialSession());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [pendingOtps, setPendingOtps] = useState<Record<string, { otp: string; patientId?: string }>>({});
+
+  // Keep latest state ref for atomic concurrency-safe queue transitions
+  const stateRef = useRef<MediFlowState>(state);
+  stateRef.current = state;
+
+  const realtimeAdapter = useMemo(() => createQueueRealtimeAdapter(STORAGE_KEY), []);
 
   useEffect(() => {
     try {
@@ -400,6 +328,17 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // ignore storage restrictions
     }
   }, [state]);
+
+  // Subscribe to cross-tab realtime queue updates (Supabase Realtime seam)
+  useEffect(() => {
+    return realtimeAdapter.subscribe(() => {
+      const remote = readPersistedQueueState(STORAGE_KEY, STATE_VERSION);
+      if (remote && remote.lastUpdated !== stateRef.current.lastUpdated) {
+        stateRef.current = remote;
+        setState(remote);
+      }
+    });
+  }, [realtimeAdapter]);
 
   useEffect(() => {
     try {
@@ -1242,152 +1181,50 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true, message: 'Cancelled.' };
   };
 
+  // --- ATOMIC QUEUE ENGINE EXECUTOR + CROSS-TAB REALTIME BROADCAST ---
+  const commitQueueEngineResult = <T,>(
+    res: QueueEngineResult<T>,
+    opts: { doctorId?: string; successTone?: ToastMessage['tone']; errorTone?: ToastMessage['tone'] } = {}
+  ): QueueEngineResult<T> => {
+    if (!res.ok) {
+      notifyToast(res.message, opts.errorTone ?? 'warning');
+      return res;
+    }
+    stateRef.current = res.nextState;
+    setState(res.nextState);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(res.nextState));
+    } catch {
+      // ignore storage restrictions
+    }
+    const meta = opts.doctorId ? res.nextState.queueMeta[opts.doctorId] : undefined;
+    realtimeAdapter.publishSync({
+      doctorId: opts.doctorId,
+      hospitalId: meta?.hospitalId ?? res.nextState.activeHospitalId,
+      sessionId: meta?.sessionId,
+      revision: meta?.revision,
+    });
+    notifyToast(res.message, opts.successTone ?? 'success');
+    return res;
+  };
+
   // --- MANUAL RECEPTIONIST CHECK-IN (ACTIVATES LIVE DOCTOR QUEUE ENTRY) ---
   const checkInAppointment = (
     appointmentId: string,
-    staffName = 'Reception Desk'
+    staffName?: string
   ): ActionResult<QueueEntry> => {
-    const appt = state.appointments.find((a) => a.id === appointmentId);
-    if (!appt) return { ok: false, message: 'Appointment not found.' };
-    if (appt.status === 'cancelled') {
-      notifyToast('Cancelled appointments cannot be checked in.', 'error');
-      return { ok: false, message: 'Appointment was cancelled.' };
-    }
-    if (appt.status === 'checked-in' || appt.status === 'in-consultation' || appt.status === 'completed') {
-      notifyToast('Patient is already checked in for this appointment.', 'warning');
-      return { ok: false, message: 'Already checked in.' };
-    }
-
-    const doctor = state.doctors.find((d) => d.id === appt.doctorId);
-    const patient = state.patients.find((p) => p.id === appt.patientId);
-    const department = state.departments.find((d) => d.id === appt.departmentId);
-    if (!doctor || !patient) return { ok: false, message: 'Doctor or patient record not found.' };
-    if (!doctor.active) {
-      notifyToast(`${doctor.name} is currently inactive.`, 'error');
-      return { ok: false, message: `${doctor.name} is inactive.` };
-    }
-
-    const nowISO = new Date().toISOString();
-    const meta = state.queueMeta[doctor.id] ?? {
-      doctorId: doctor.id,
-      branchId: doctor.branchId,
-      isPaused: false,
-      delayMinutes: 0,
-      lastUpdated: nowISO,
-      nextTokenSequence: 1,
-    };
-
-    const seq = meta.nextTokenSequence;
-    const tokenNumber = formatToken(seq);
-    const snap = getDoctorQueueSnapshot(state, doctor.id);
-    const aheadCount = snap ? snap.activeCount : 0;
-    const estWait = aheadCount * doctor.consultationDuration + meta.delayMinutes;
-    const initialExtendedStatus = meta.isPaused
-      ? ('PAUSED' as const)
-      : aheadCount <= 1
-        ? ('APPROACHING' as const)
-        : ('WAITING' as const);
-
-    const existingVisit = state.visits.find(
-      (v) => v.id === appt.visitId || v.appointmentId === appt.id
+    const current = stateRef.current;
+    const appt = current.appointments.find((a) => a.id === appointmentId);
+    const res = commitQueueEngineResult(
+      engineCheckInAppointment(
+        current,
+        session,
+        appointmentId,
+        staffName ?? session?.name ?? 'Reception Desk'
+      ),
+      { doctorId: appt?.doctorId, errorTone: 'error' }
     );
-    const visitId = existingVisit?.id ?? makeId('vis');
-    const visitCode = existingVisit?.visitCode ?? `VIS-${1016 + state.visits.length}`;
-
-    const newQueueEntry: QueueEntry = {
-      id: makeId('q'),
-      visitId,
-      tokenNumber,
-      tokenSequence: seq,
-      hospitalId: appt.hospitalId,
-      branchId: appt.branchId,
-      doctorId: doctor.id,
-      departmentId: doctor.departmentId,
-      patientId: patient.id,
-      type: 'appointment',
-      priority: 'normal',
-      appointmentId: appt.id,
-      status: 'waiting',
-      extendedStatus: initialExtendedStatus,
-      reason: appt.reason,
-      checkedInAt: nowISO,
-    };
-
-    const updatedVisit: VisitRecord = existingVisit
-      ? {
-          ...existingVisit,
-          visitStatus: 'CHECKED_IN',
-          consultationStatus: initialExtendedStatus,
-          checkedInAt: nowISO,
-          checkedInBy: staffName,
-          queueEntryId: newQueueEntry.id,
-        }
-      : {
-          id: visitId,
-          visitCode,
-          hospitalId: appt.hospitalId,
-          branchId: appt.branchId,
-          departmentId: appt.departmentId,
-          doctorId: doctor.id,
-          patientId: patient.id,
-          visitType: 'appointment',
-          appointmentId: appt.id,
-          queueEntryId: newQueueEntry.id,
-          visitStatus: 'CHECKED_IN',
-          consultationStatus: initialExtendedStatus,
-          reason: appt.reason,
-          createdAt: nowISO,
-          checkedInAt: nowISO,
-          checkedInBy: staffName,
-        };
-
-    const notif = createNotification({
-      category: 'checkin',
-      type: 'patient-checkin',
-      title: `Check-in Confirmed — Token ${tokenNumber}`,
-      message: `Simulated Alert: ${patient.name} checked in at reception (${appt.bookingCode}) for ${doctor.name} (${department?.name ?? 'OPD'}, ${doctor.roomNumber}). Patients ahead: ${aheadCount} · Approx. wait: ~${estWait} min.`,
-      recipientRole: 'patient',
-      patientId: patient.id,
-      doctorId: doctor.id,
-      visitId,
-      tokenNumber,
-      dedupeKey: `${visitId}-checkin`,
-      channel: 'SMS (Simulated)',
-    });
-
-    setState((prev) => {
-      const nextVisits = existingVisit
-        ? prev.visits.map((v) => (v.id === visitId ? updatedVisit : v))
-        : [updatedVisit, ...prev.visits];
-
-      const draft: MediFlowState = {
-        ...prev,
-        visits: nextVisits,
-        appointments: prev.appointments.map((a) =>
-          a.id === appt.id
-            ? { ...a, status: 'checked-in' as const, queueEntryId: newQueueEntry.id, visitId }
-            : a
-        ),
-        queueEntries: [...prev.queueEntries, newQueueEntry],
-        queueMeta: {
-          ...prev.queueMeta,
-          [doctor.id]: {
-            ...meta,
-            nextTokenSequence: seq + 1,
-            lastUpdated: nowISO,
-          },
-        },
-        lastUpdated: nowISO,
-      };
-      const thresholdNotifs = buildQueueThresholdNotifications(draft, doctor.id);
-      return {
-        ...draft,
-        notifications: appendUniqueNotifications(prev.notifications, [notif, ...thresholdNotifs]),
-      };
-    });
-
-    notifyToast(`Checked in ${patient.name} → Token #${tokenNumber} (${doctor.name})`);
-    return { ok: true, message: `Checked in with Token #${tokenNumber}.`, data: newQueueEntry };
+    return { ok: res.ok, message: res.message, data: res.data?.queueEntry };
   };
 
   // --- RECEPTIONIST-MANAGED WALK-IN REGISTRATION ---
@@ -1397,575 +1234,99 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     reason: string;
     priority?: 'normal' | 'emergency';
   }): ActionResult<{ queueEntry: QueueEntry; visit: VisitRecord }> => {
-    const doctor = state.doctors.find((d) => d.id === input.doctorId);
-    const patient = state.patients.find((p) => p.id === input.patientId);
-    if (!doctor || !patient) return { ok: false, message: 'Select a valid patient and doctor.' };
-    if (!doctor.active) return { ok: false, message: `${doctor.name} is inactive.` };
-
-    const alreadyQueued = state.queueEntries.find(
-      (q) =>
-        q.patientId === patient.id &&
-        q.doctorId === doctor.id &&
-        (q.status === 'waiting' || q.status === 'in-consultation')
+    const current = stateRef.current;
+    const doctor = current.doctors.find((d) => d.id === input.doctorId);
+    if (!doctor) {
+      notifyToast('Select a valid doctor.', 'error');
+      return { ok: false, message: 'Select a valid doctor.' };
+    }
+    const res = commitQueueEngineResult(
+      engineRegisterWalkIn(current, session, {
+        hospitalId: doctor.hospitalId,
+        branchId: doctor.branchId,
+        departmentId: doctor.departmentId,
+        doctorId: doctor.id,
+        patientId: input.patientId,
+        reason: input.reason,
+        priority: input.priority ?? 'normal',
+        staffName: session?.name ?? 'Walk-in Registration Desk',
+      }),
+      { doctorId: doctor.id, errorTone: 'warning' }
     );
-    if (alreadyQueued) {
-      const msg = `${patient.name} already holds Token #${alreadyQueued.tokenNumber} for ${doctor.name}.`;
-      notifyToast(msg, 'warning');
-      return { ok: false, message: msg };
-    }
-
-    const nowISO = new Date().toISOString();
-    const meta = state.queueMeta[doctor.id] ?? {
-      doctorId: doctor.id,
-      branchId: doctor.branchId,
-      isPaused: false,
-      delayMinutes: 0,
-      lastUpdated: nowISO,
-      nextTokenSequence: 1,
-    };
-    const visitNum = 1016 + state.visits.length;
-    const visitId = makeId('vis');
-    const visitCode = `VIS-${visitNum}`;
-    const priority = input.priority ?? 'normal';
-
-    const seq = meta.nextTokenSequence;
-    const tokenNumber = formatToken(seq);
-    const snap = getDoctorQueueSnapshot(state, doctor.id);
-    const aheadCount = priority === 'emergency' ? (snap?.currentEntry ? 1 : 0) : snap?.activeCount ?? 0;
-    const estWait = aheadCount * doctor.consultationDuration + meta.delayMinutes;
-    const initialExtendedStatus = meta.isPaused
-      ? ('PAUSED' as const)
-      : aheadCount <= 1
-        ? ('APPROACHING' as const)
-        : ('WAITING' as const);
-
-    const newEntry: QueueEntry = {
-      id: makeId('q'),
-      visitId,
-      tokenNumber,
-      tokenSequence: seq,
-      hospitalId: doctor.hospitalId,
-      branchId: doctor.branchId,
-      doctorId: doctor.id,
-      departmentId: doctor.departmentId,
-      patientId: patient.id,
-      type: 'walk-in',
-      priority,
-      status: 'waiting',
-      extendedStatus: initialExtendedStatus,
-      reason: input.reason.trim() || 'Walk-in outpatient consultation',
-      checkedInAt: nowISO,
-    };
-
-    const newVisit: VisitRecord = {
-      id: visitId,
-      visitCode,
-      hospitalId: doctor.hospitalId,
-      branchId: doctor.branchId,
-      departmentId: doctor.departmentId,
-      doctorId: doctor.id,
-      patientId: patient.id,
-      visitType: 'walk-in',
-      queueEntryId: newEntry.id,
-      visitStatus: 'CHECKED_IN',
-      consultationStatus: initialExtendedStatus,
-      reason: newEntry.reason,
-      createdAt: nowISO,
-      checkedInAt: nowISO,
-      checkedInBy: session?.name ?? 'Receptionist Desk',
-    };
-
-    const notif = createNotification({
-      category: 'checkin',
-      type: 'patient-checkin',
-      title: `Walk-in Token ${tokenNumber} Issued (${visitCode})`,
-      message: `Simulated Alert: ${patient.name} joined ${doctor.name}’s queue as Token ${tokenNumber}${priority === 'emergency' ? ' [PRIORITY]' : ''}. Patients ahead: ${aheadCount} · Approx. wait: ~${estWait} min.`,
-      recipientRole: 'patient',
-      patientId: patient.id,
-      doctorId: doctor.id,
-      visitId,
-      tokenNumber,
-      dedupeKey: `${visitId}-walkin`,
-      channel: 'SMS (Simulated)',
-    });
-
-    setState((prev) => {
-      const draft: MediFlowState = {
-        ...prev,
-        visits: [newVisit, ...prev.visits],
-        queueEntries: [...prev.queueEntries, newEntry],
-        queueMeta: {
-          ...prev.queueMeta,
-          [doctor.id]: { ...meta, nextTokenSequence: seq + 1, lastUpdated: nowISO },
-        },
-        lastUpdated: nowISO,
-      };
-      const thresholdNotifs = buildQueueThresholdNotifications(draft, doctor.id);
-      return {
-        ...draft,
-        notifications: appendUniqueNotifications(prev.notifications, [notif, ...thresholdNotifs]),
-      };
-    });
-
-    notifyToast(`Walk-in Token #${tokenNumber} issued for ${patient.name}`);
-    return {
-      ok: true,
-      message: `Token #${tokenNumber} issued.`,
-      data: { queueEntry: newEntry, visit: newVisit },
-    };
+    return { ok: res.ok, message: res.message, data: res.data };
   };
 
-  // --- LIVE QUEUE CONTROLS & AUTOMATIC PROGRESSION ---
-  const callNextPatient = (doctorId: string): ActionResult<QueueEntry> => {
-    const snap = getDoctorQueueSnapshot(state, doctorId);
-    if (!snap) return { ok: false, message: 'Doctor queue not found.' };
-    if (snap.meta.isPaused) {
-      notifyToast('Queue is paused. Resume queue first.', 'warning');
-      return { ok: false, message: 'Queue paused.' };
-    }
-    if (snap.currentEntry) {
-      const msg = `Token #${snap.currentEntry.tokenNumber} is currently in consultation.`;
-      notifyToast(msg, 'warning');
-      return { ok: false, message: msg };
-    }
-    const next = snap.waitingEntries[0];
-    if (!next) {
-      notifyToast('No waiting patients in this queue.', 'info');
-      return { ok: false, message: 'No waiting patients.' };
-    }
-
-    const nowISO = new Date().toISOString();
-    const waitMins = Math.max(1, Math.round((Date.now() - new Date(next.checkedInAt).getTime()) / 60_000));
-
-    setState((prev) => {
-      const updatedEntries = prev.queueEntries.map((q) =>
-        q.id === next.id
-          ? {
-              ...q,
-              status: 'in-consultation' as const,
-              extendedStatus: 'IN_CONSULTATION' as const,
-              startedAt: nowISO,
-              actualWaitMinutes: waitMins,
-            }
-          : q
-      );
-      const updatedVisits = next.visitId
-        ? prev.visits.map((v) =>
-            v.id === next.visitId ? { ...v, consultationStatus: 'IN_CONSULTATION' as const } : v
-          )
-        : prev.visits;
-      const updatedAppts = next.appointmentId
-        ? prev.appointments.map((a) =>
-            a.id === next.appointmentId ? { ...a, status: 'in-consultation' as const } : a
-          )
-        : prev.appointments;
-
-      const draft: MediFlowState = {
-        ...prev,
-        doctors: prev.doctors.map((d) =>
-          d.id === doctorId ? { ...d, availability: 'busy' as const } : d
-        ),
-        appointments: updatedAppts,
-        visits: updatedVisits,
-        queueEntries: updatedEntries,
-        queueMeta: {
-          ...prev.queueMeta,
-          [doctorId]: { ...snap.meta, lastUpdated: nowISO },
-        },
-        lastUpdated: nowISO,
-      };
-      const newNotifs = buildQueueThresholdNotifications(draft, doctorId);
-      return { ...draft, notifications: appendUniqueNotifications(prev.notifications, newNotifs) };
-    });
-
-    notifyToast(`Now serving Token #${next.tokenNumber}`);
-    return { ok: true, message: 'Called next.', data: next };
-  };
-
-  const startConsultation = (doctorId: string, entryId: string): ActionResult => {
-    const snap = getDoctorQueueSnapshot(state, doctorId);
-    if (!snap) return { ok: false, message: 'Doctor queue not found.' };
-    if (snap.meta.isPaused) {
-      notifyToast('Resume queue before starting consultation.', 'warning');
-      return { ok: false, message: 'Paused.' };
-    }
-    if (snap.currentEntry) {
-      notifyToast(`Complete Token #${snap.currentEntry.tokenNumber} first.`, 'error');
-      return { ok: false, message: 'Simultaneous consultation blocked.' };
-    }
-    const target = state.queueEntries.find((q) => q.id === entryId && q.doctorId === doctorId);
-    if (!target) return { ok: false, message: 'Queue entry not found.' };
-
-    const nowISO = new Date().toISOString();
-    const waitMins = Math.max(1, Math.round((Date.now() - new Date(target.checkedInAt).getTime()) / 60_000));
-
-    setState((prev) => {
-      const draft: MediFlowState = {
-        ...prev,
-        doctors: prev.doctors.map((d) =>
-          d.id === doctorId ? { ...d, availability: 'busy' as const } : d
-        ),
-        queueEntries: prev.queueEntries.map((q) =>
-          q.id === entryId
-            ? {
-                ...q,
-                status: 'in-consultation' as const,
-                extendedStatus: 'IN_CONSULTATION' as const,
-                startedAt: nowISO,
-                actualWaitMinutes: waitMins,
-              }
-            : q
-        ),
-        visits: target.visitId
-          ? prev.visits.map((v) =>
-              v.id === target.visitId ? { ...v, consultationStatus: 'IN_CONSULTATION' as const } : v
-            )
-          : prev.visits,
-        appointments: target.appointmentId
-          ? prev.appointments.map((a) =>
-              a.id === target.appointmentId ? { ...a, status: 'in-consultation' as const } : a
-            )
-          : prev.appointments,
-        queueMeta: {
-          ...prev.queueMeta,
-          [doctorId]: { ...snap.meta, lastUpdated: nowISO },
-        },
-        lastUpdated: nowISO,
-      };
-      const newNotifs = buildQueueThresholdNotifications(draft, doctorId);
-      return { ...draft, notifications: appendUniqueNotifications(prev.notifications, newNotifs) };
-    });
-
-    notifyToast(`Started consultation for Token #${target.tokenNumber}`);
-    return { ok: true, message: 'Consultation started.' };
-  };
-
-  const completeConsultation = (doctorId: string): ActionResult => {
-    const snap = getDoctorQueueSnapshot(state, doctorId);
-    if (!snap || !snap.currentEntry) {
-      notifyToast('No active consultation to complete.', 'info');
-      return { ok: false, message: 'No active consultation.' };
-    }
-
-    const completedEntry = snap.currentEntry;
-    const nextWaiting = !snap.meta.isPaused ? snap.waitingEntries[0] ?? null : null;
-    const nowISO = new Date().toISOString();
-    const completedPat = state.patients.find((p) => p.id === completedEntry.patientId);
-
-    setState((prev) => {
-      let updatedEntries = prev.queueEntries.map((q) =>
-        q.id === completedEntry.id
-          ? {
-              ...q,
-              status: 'completed' as const,
-              extendedStatus: 'COMPLETED' as const,
-              completedAt: nowISO,
-            }
-          : q
-      );
-
-      let updatedAppts = completedEntry.appointmentId
-        ? prev.appointments.map((a) =>
-            a.id === completedEntry.appointmentId ? { ...a, status: 'completed' as const } : a
-          )
-        : prev.appointments;
-
-      let updatedVisits = completedEntry.visitId
-        ? prev.visits.map((v) => {
-            if (v.id !== completedEntry.visitId) return v;
-            const startMs = v.checkedInAt
-              ? new Date(v.checkedInAt).getTime()
-              : Date.now() - 20 * 60_000;
-            const totalDurationMinutes = Math.max(5, Math.round((Date.now() - startMs) / 60_000));
-            return {
-              ...v,
-              visitStatus: 'COMPLETED' as const,
-              consultationStatus: 'COMPLETED' as const,
-              consultationCompletedAt: nowISO,
-              totalDurationMinutes,
-            };
-          })
-        : prev.visits;
-
-      if (nextWaiting) {
-        const waitMins = Math.max(
-          1,
-          Math.round((Date.now() - new Date(nextWaiting.checkedInAt).getTime()) / 60_000)
-        );
-        updatedEntries = updatedEntries.map((q) =>
-          q.id === nextWaiting.id
-            ? {
-                ...q,
-                status: 'in-consultation' as const,
-                extendedStatus: 'IN_CONSULTATION' as const,
-                startedAt: nowISO,
-                actualWaitMinutes: waitMins,
-              }
-            : q
-        );
-        if (nextWaiting.appointmentId) {
-          updatedAppts = updatedAppts.map((a) =>
-            a.id === nextWaiting.appointmentId ? { ...a, status: 'in-consultation' as const } : a
-          );
-        }
-        if (nextWaiting.visitId) {
-          updatedVisits = updatedVisits.map((v) =>
-            v.id === nextWaiting.visitId
-              ? { ...v, consultationStatus: 'IN_CONSULTATION' as const }
-              : v
-          );
-        }
-      }
-
-      // Refresh extendedStatus for remaining waiting patients in this doctor's queue
-      const remainingWaitingIds = updatedEntries
-        .filter((q) => q.doctorId === doctorId && q.status === 'waiting')
-        .sort((a, b) => {
-          if (a.priority !== b.priority) return a.priority === 'emergency' ? -1 : 1;
-          return a.tokenSequence - b.tokenSequence;
-        })
-        .map((q) => q.id);
-
-      const approachingId = remainingWaitingIds[0];
-      updatedEntries = updatedEntries.map((q) => {
-        if (q.doctorId !== doctorId || q.status !== 'waiting') return q;
-        const nextExt = snap.meta.isPaused
-          ? ('PAUSED' as const)
-          : q.id === approachingId
-            ? ('APPROACHING' as const)
-            : ('WAITING' as const);
-        return { ...q, extendedStatus: nextExt };
-      });
-
-      const draft: MediFlowState = {
-        ...prev,
-        doctors: prev.doctors.map((d) =>
-          d.id === doctorId
-            ? { ...d, availability: nextWaiting ? ('busy' as const) : ('available' as const) }
-            : d
-        ),
-        appointments: updatedAppts,
-        visits: updatedVisits,
-        queueEntries: updatedEntries,
-        queueMeta: {
-          ...prev.queueMeta,
-          [doctorId]: { ...snap.meta, lastUpdated: nowISO },
-        },
-        lastUpdated: nowISO,
-      };
-
-      const consultDoneNotif = createNotification({
-        category: 'consultation',
-        type: 'consultation-completed',
-        title: `Consultation Completed — Token ${completedEntry.tokenNumber}`,
-        message: `Simulated Alert: ${completedPat?.name ?? 'Patient'}’s consultation with ${snap.doctor.name} is complete. Visit summary saved to Visit History.`,
-        recipientRole: 'patient',
-        patientId: completedEntry.patientId,
-        doctorId,
-        visitId: completedEntry.visitId,
-        tokenNumber: completedEntry.tokenNumber,
-        dedupeKey: `${completedEntry.id}-consult-done`,
-        channel: 'App Push (Simulated)',
-      });
-
-      const thresholdNotifs = buildQueueThresholdNotifications(draft, doctorId);
-      return {
-        ...draft,
-        notifications: appendUniqueNotifications(prev.notifications, [
-          consultDoneNotif,
-          ...thresholdNotifs,
-        ]),
-      };
-    });
-
-    notifyToast(
-      nextWaiting
-        ? `Consultation #${completedEntry.tokenNumber} completed · Queue advanced to #${nextWaiting.tokenNumber}`
-        : `Consultation #${completedEntry.tokenNumber} completed · Queue clear`
+  // --- LIVE QUEUE CONTROLS (EXPLICIT CALL -> START -> COMPLETE) ---
+  const callNextPatient = (doctorId: string, entryId?: string): ActionResult<QueueEntry> => {
+    const res = commitQueueEngineResult(
+      engineCallNextPatient(stateRef.current, session, doctorId, { entryId }),
+      { doctorId, successTone: 'info', errorTone: 'warning' }
     );
-    return { ok: true, message: 'Consultation completed.' };
+    return { ok: res.ok, message: res.message, data: res.data?.calledEntry };
+  };
+
+  const startConsultation = (doctorId: string, entryId?: string): ActionResult<QueueEntry> => {
+    const res = commitQueueEngineResult(
+      engineStartConsultation(stateRef.current, session, doctorId, { entryId }),
+      { doctorId, successTone: 'success', errorTone: 'warning' }
+    );
+    return { ok: res.ok, message: res.message, data: res.data?.activeEntry };
+  };
+
+  const completeConsultation = (doctorId: string): ActionResult<QueueEntry> => {
+    const res = commitQueueEngineResult(
+      engineCompleteConsultation(stateRef.current, session, doctorId),
+      { doctorId, successTone: 'success', errorTone: 'info' }
+    );
+    return { ok: res.ok, message: res.message, data: res.data?.completedEntry };
   };
 
   const skipPatient = (doctorId: string, entryId: string): ActionResult => {
-    const entry = state.queueEntries.find((q) => q.id === entryId && q.doctorId === doctorId);
-    if (!entry) return { ok: false, message: 'Entry not found.' };
-    const nowISO = new Date().toISOString();
-    setState((prev) => ({
-      ...prev,
-      queueEntries: prev.queueEntries.map((q) =>
-        q.id === entryId ? { ...q, status: 'skipped', extendedStatus: 'SKIPPED' } : q
-      ),
-      visits: entry.visitId
-        ? prev.visits.map((v) => (v.id === entry.visitId ? { ...v, consultationStatus: 'SKIPPED' } : v))
-        : prev.visits,
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Skipped Token #${entry.tokenNumber}`, 'warning');
-    return { ok: true, message: 'Skipped.' };
+    const res = commitQueueEngineResult(
+      engineSkipPatient(stateRef.current, session, doctorId, entryId),
+      { doctorId, successTone: 'warning', errorTone: 'error' }
+    );
+    return { ok: res.ok, message: res.message };
   };
 
   const markPatientAbsent = (doctorId: string, entryId: string): ActionResult => {
-    const entry = state.queueEntries.find((q) => q.id === entryId && q.doctorId === doctorId);
-    if (!entry) return { ok: false, message: 'Entry not found.' };
-    const nowISO = new Date().toISOString();
-    setState((prev) => ({
-      ...prev,
-      queueEntries: prev.queueEntries.map((q) =>
-        q.id === entryId ? { ...q, status: 'absent', extendedStatus: 'NO_SHOW' } : q
-      ),
-      visits: entry.visitId
-        ? prev.visits.map((v) => (v.id === entry.visitId ? { ...v, consultationStatus: 'NO_SHOW' } : v))
-        : prev.visits,
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Marked Token #${entry.tokenNumber} No-Show`, 'warning');
-    return { ok: true, message: 'Marked no-show.' };
+    const res = commitQueueEngineResult(
+      engineMarkNoShow(stateRef.current, session, doctorId, entryId),
+      { doctorId, successTone: 'warning', errorTone: 'error' }
+    );
+    return { ok: res.ok, message: res.message };
   };
 
   const pauseQueue = (doctorId: string, reason = 'Temporary clinical pause'): ActionResult => {
-    const doc = state.doctors.find((d) => d.id === doctorId);
-    if (!doc) return { ok: false, message: 'Doctor not found.' };
-    const nowISO = new Date().toISOString();
-    const meta = state.queueMeta[doctorId] ?? {
-      doctorId,
-      branchId: doc.branchId,
-      isPaused: false,
-      delayMinutes: 0,
-      lastUpdated: nowISO,
-      nextTokenSequence: 1,
-    };
-    const waiting = state.queueEntries.filter((q) => q.doctorId === doctorId && q.status === 'waiting');
-    const notifs = waiting.map((w) =>
-      createNotification({
-        category: 'queue',
-        type: 'queue-paused',
-        title: `Queue Paused — ${doc.name}`,
-        message: `Simulated Alert: ${doc.name}’s queue is paused (${reason}). Token ${w.tokenNumber} holds its position.`,
-        recipientRole: 'patient',
-        patientId: w.patientId,
-        doctorId,
-        tokenNumber: w.tokenNumber,
-        channel: 'App Push (Simulated)',
-      })
+    const res = commitQueueEngineResult(
+      enginePauseQueue(stateRef.current, session, doctorId, reason),
+      { doctorId, successTone: 'warning', errorTone: 'error' }
     );
-
-    setState((prev) => ({
-      ...prev,
-      doctors: prev.doctors.map((d) => (d.id === doctorId ? { ...d, availability: 'on-break' } : d)),
-      queueEntries: prev.queueEntries.map((q) =>
-        q.doctorId === doctorId && q.status === 'waiting'
-          ? { ...q, extendedStatus: 'PAUSED' as const }
-          : q
-      ),
-      queueMeta: {
-        ...prev.queueMeta,
-        [doctorId]: { ...meta, isPaused: true, pauseReason: reason, lastUpdated: nowISO },
-      },
-      notifications: [...notifs, ...prev.notifications],
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Paused queue for ${doc.name}`, 'warning');
-    return { ok: true, message: 'Paused.' };
+    return { ok: res.ok, message: res.message };
   };
 
   const resumeQueue = (doctorId: string): ActionResult => {
-    const doc = state.doctors.find((d) => d.id === doctorId);
-    if (!doc) return { ok: false, message: 'Doctor not found.' };
-    const nowISO = new Date().toISOString();
-    const meta = state.queueMeta[doctorId];
-    const hasCurrent = state.queueEntries.some(
-      (q) => q.doctorId === doctorId && q.status === 'in-consultation'
+    const res = commitQueueEngineResult(
+      engineResumeQueue(stateRef.current, session, doctorId),
+      { doctorId, successTone: 'success', errorTone: 'error' }
     );
-    const waiting = state.queueEntries
-      .filter((q) => q.doctorId === doctorId && q.status === 'waiting')
-      .sort((a, b) => {
-        if (a.priority !== b.priority) return a.priority === 'emergency' ? -1 : 1;
-        return a.tokenSequence - b.tokenSequence;
-      });
-    const firstWaitingId = waiting[0]?.id;
-    const resumeNotifs = waiting.map((w) =>
-      createNotification({
-        category: 'queue',
-        type: 'queue-resumed',
-        title: `Queue Resumed — ${doc.name}`,
-        message: `Simulated Alert: ${doc.name} has resumed consultations. Token ${w.tokenNumber} is active in queue.`,
-        recipientRole: 'patient',
-        patientId: w.patientId,
-        doctorId,
-        tokenNumber: w.tokenNumber,
-        channel: 'App Push (Simulated)',
-      })
-    );
-
-    setState((prev) => ({
-      ...prev,
-      doctors: prev.doctors.map((d) =>
-        d.id === doctorId ? { ...d, availability: hasCurrent ? 'busy' : 'available' } : d
-      ),
-      queueEntries: prev.queueEntries.map((q) =>
-        q.doctorId === doctorId && q.status === 'waiting'
-          ? { ...q, extendedStatus: q.id === firstWaitingId ? ('APPROACHING' as const) : ('WAITING' as const) }
-          : q
-      ),
-      queueMeta: meta
-        ? { ...prev.queueMeta, [doctorId]: { ...meta, isPaused: false, pauseReason: undefined, lastUpdated: nowISO } }
-        : prev.queueMeta,
-      notifications: [...resumeNotifs, ...prev.notifications],
-      lastUpdated: nowISO,
-    }));
-    notifyToast(`Resumed queue for ${doc.name}`);
-    return { ok: true, message: 'Resumed.' };
+    return { ok: res.ok, message: res.message };
   };
 
-  const reportDoctorDelay = (doctorId: string, delayMinutes: number, reason: string): ActionResult => {
-    const doc = state.doctors.find((d) => d.id === doctorId);
-    if (!doc) return { ok: false, message: 'Doctor not found.' };
-    const nowISO = new Date().toISOString();
-    const nextDelay = Math.max(0, delayMinutes);
-    const meta = state.queueMeta[doctorId] ?? {
-      doctorId,
-      branchId: doc.branchId,
-      isPaused: false,
-      delayMinutes: 0,
-      lastUpdated: nowISO,
-      nextTokenSequence: 1,
-    };
-    const waiting = state.queueEntries.filter((q) => q.doctorId === doctorId && q.status === 'waiting');
-    const notifs = waiting.map((w) => {
-      const pos = getPatientQueuePosition(state, w.id);
-      const updatedEst = (pos?.patientsAhead ?? 1) * doc.consultationDuration + nextDelay;
-      return createNotification({
-        category: 'delay',
-        type: 'doctor-delay',
-        title: nextDelay > 0 ? `Doctor Delay (+${nextDelay}m) — ${doc.name}` : `Schedule Back On Time — ${doc.name}`,
-        message:
-          nextDelay > 0
-            ? `Simulated Alert: ${doc.name} reported a ${nextDelay}-minute delay (${reason || 'extended clinical review'}). Updated approximate wait for Token ${w.tokenNumber}: ~${updatedEst} min.`
-            : `Simulated Alert: ${doc.name} cleared the clinic delay. Updated approximate wait for Token ${w.tokenNumber}: ~${updatedEst} min.`,
-        recipientRole: 'patient',
-        patientId: w.patientId,
+  const reportDoctorDelay = (
+    doctorId: string,
+    delayMinutes: number,
+    reason: string
+  ): ActionResult => {
+    const res = commitQueueEngineResult(
+      engineReportDelay(stateRef.current, session, doctorId, delayMinutes, reason),
+      {
         doctorId,
-        tokenNumber: w.tokenNumber,
-        channel: 'SMS (Simulated)',
-      });
-    });
-
-    setState((prev) => ({
-      ...prev,
-      queueMeta: {
-        ...prev.queueMeta,
-        [doctorId]: {
-          ...meta,
-          delayMinutes: nextDelay,
-          delayReason: nextDelay > 0 ? reason : undefined,
-          lastUpdated: nowISO,
-        },
-      },
-      notifications: [...notifs, ...prev.notifications],
-      lastUpdated: nowISO,
-    }));
-    notifyToast(nextDelay > 0 ? `Reported +${nextDelay}m delay (${waiting.length} notified)` : 'Cleared delay', nextDelay > 0 ? 'warning' : 'success');
-    return { ok: true, message: 'Delay updated.' };
+        successTone: delayMinutes > 0 ? 'warning' : 'success',
+        errorTone: 'error',
+      }
+    );
+    return { ok: res.ok, message: res.message };
   };
 
   const updateQueuePolicy = (updates: Partial<QueuePolicy>): ActionResult => {
@@ -2549,6 +1910,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'appointment-confirmation': 'appointment',
       'appointment-cancellation': 'appointment',
       'patient-checkin': 'checkin',
+      'queue-position-updated': 'queue',
       'five-ahead': 'queue',
       'three-ahead': 'queue',
       'one-ahead': 'queue',
