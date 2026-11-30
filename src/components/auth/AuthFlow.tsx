@@ -1,22 +1,18 @@
 import React, { useState } from 'react';
 import {
-  HeartPulse,
   ShieldCheck,
   Stethoscope,
   UserCheck,
   ArrowRight,
   ArrowLeft,
-  CalendarCheck,
-  Activity,
-  MapPin,
   KeyRound,
   Lock,
   CheckCircle2,
-  Building2,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { LandingPage, PortalTarget } from '../landing/LandingPage';
 
-type AuthView = 'landing' | 'admin-login' | 'doctor-login' | 'patient-login';
+type AuthView = 'landing' | PortalTarget;
 
 export const AuthFlow: React.FC = () => {
   const {
@@ -30,7 +26,6 @@ export const AuthFlow: React.FC = () => {
   } = useMediFlow();
 
   const [view, setView] = useState<AuthView>('landing');
-  const [hospitalImgErr, setHospitalImgErr] = useState(false);
 
   // Admin Login State
   const [adminEmail, setAdminEmail] = useState('');
@@ -62,274 +57,27 @@ export const AuthFlow: React.FC = () => {
 
   const pendingInvitations = state.doctorInvitations.filter((i) => i.status === 'pending');
 
+  const handleSelectPortal = (portal: PortalTarget) => {
+    if (portal === 'admin-login') {
+      setAdminError('');
+      setAdminForgotSent(false);
+    } else if (portal === 'doctor-login') {
+      setDocError('');
+      setDocInfo('');
+      setDocTab('signin');
+    } else {
+      setPatError('');
+      setPatInfo('');
+      setPatOtpSent(null);
+      setPatTab('otp');
+    }
+    setView(portal);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
   // === WELCOME / LANDING PAGE ===
   if (view === 'landing') {
-    return (
-      <div className="min-h-screen bg-[#F6F9F7] text-[#10211B] flex flex-col">
-        {/* Clean 3-Zone Top Bar Contract */}
-        <header className="bg-white border-b border-[#E2EAE6] sticky top-0 z-30">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
-            <a
-              href="#top"
-              className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-[#10211B] whitespace-nowrap shrink-0"
-            >
-              <span className="w-8 h-8 rounded-lg bg-[#0F7655] text-white flex items-center justify-center">
-                <HeartPulse className="w-4 h-4" />
-              </span>
-              MediFlow AI
-            </a>
-
-            <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#546860]">
-              <a href="#portals" className="hover:text-[#10211B] transition-colors whitespace-nowrap shrink-0">
-                Access Portals
-              </a>
-              <a href="#capabilities" className="hover:text-[#10211B] transition-colors whitespace-nowrap shrink-0">
-                Platform Capabilities
-              </a>
-              <a href="#network" className="hover:text-[#10211B] transition-colors whitespace-nowrap shrink-0">
-                Demo Network
-              </a>
-            </nav>
-
-            <div className="flex items-center shrink-0">
-              <button
-                type="button"
-                onClick={() => setView('patient-login')}
-                className="px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                Patient Sign In
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main id="top" className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-8 py-10 lg:py-14 space-y-12">
-          {/* Hero Split */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-7 flex flex-col justify-center space-y-5">
-              <p className="text-xs font-semibold text-[#0F7655]">
-                Multi-Hospital Operations & Patient Coordination SaaS · Interactive Prototype
-              </p>
-              <h1 className="text-3xl sm:text-5xl font-display font-bold tracking-tight text-[#10211B] leading-[1.12]">
-                Eliminate hospital waiting-room friction with live doctor queues.
-              </h1>
-              <p className="text-base text-[#495D55] leading-relaxed max-w-2xl">
-                MediFlow AI unifies online appointment booking, receptionist walk-in registration, independent doctor live queues, automated approaching-turn alerts, indoor hospital navigation, and role-authorized dashboards into one commercial healthcare platform.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#546860] pt-1">
-                <span>Role-Separated Portals</span>
-                <span aria-hidden="true">·</span>
-                <span>Appointment & Walk-in Check-in</span>
-                <span aria-hidden="true">·</span>
-                <span>Live Queue Predictions</span>
-                <span aria-hidden="true">·</span>
-                <span>Indoor Wayfinding</span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-[#DCE5E0] min-h-[260px] bg-[#102E23]">
-              {!hospitalImgErr ? (
-                <img
-                  src={state.hospitals[0]?.imageUrl}
-                  alt="Verdant Valley Medical Center Campus"
-                  referrerPolicy="no-referrer"
-                  onError={() => setHospitalImgErr(true)}
-                  className="w-full h-full lg:h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#0F7655] to-[#0B3B2B]" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0A1F17]/85 via-[#0A1F17]/25 to-transparent" />
-              <div className="absolute bottom-5 left-5 right-5 text-white">
-                <div className="text-xs text-[#CBEFE1]">Featured Demo Network</div>
-                <div className="text-lg font-bold mt-0.5">{state.hospitals[0]?.name}</div>
-                <div className="text-xs text-[#D6F5E8] mt-0.5">
-                  {state.hospitals.length} Hospitals ·{' '}
-                  {state.hospitals.reduce((s, h) => s + h.branches.length, 0)} Branches ·{' '}
-                  {state.doctors.length} Specialists
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* THREE DISTINCT LOGIN ENTRY CARDS */}
-          <section id="portals" className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <h2 className="text-xl font-bold text-[#10211B]">
-                  Select Your Authorized Portal
-                </h2>
-                <p className="text-sm text-[#546860] mt-0.5">
-                  Administrators, doctors, and patients authenticate through separate portals with strict role boundaries.
-                </p>
-              </div>
-              <span className="text-xs text-[#647870]">
-                Prototype uses simulated demo authentication (not production SSO)
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* 1. Hospital Administrator Login Card */}
-              <article className="bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-2xl p-6 flex flex-col justify-between transition-colors">
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-[#ECF6F2] text-[#0F7655] flex items-center justify-center">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div className="text-xs font-medium text-[#546860] mt-4">
-                    Command Center · Multi-Branch Operations
-                  </div>
-                  <h3 className="text-lg font-bold text-[#10211B] mt-1">
-                    Hospital Administrator Login
-                  </h3>
-                  <p className="text-sm text-[#546860] mt-2 leading-relaxed">
-                    Manage branches, doctor invitations, staff, appointment check-ins, walk-in queues, beds, admissions, surgery theatres, lab, pharmacy, and analytics.
-                  </p>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-[#ECF2EE] space-y-3">
-                  <div className="text-xs text-[#647870]">
-                    Invitation-only administrative access · Demo account ready
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminError('');
-                      setAdminForgotSent(false);
-                      setView('admin-login');
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors"
-                  >
-                    Enter Administrator Login
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </article>
-
-              {/* 2. Doctor Login Card */}
-              <article className="bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-2xl p-6 flex flex-col justify-between transition-colors">
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-[#ECF6F2] text-[#0F7655] flex items-center justify-center">
-                    <Stethoscope className="w-5 h-5" />
-                  </div>
-                  <div className="text-xs font-medium text-[#546860] mt-4">
-                    Clinician Workspace · Independent Queues
-                  </div>
-                  <h3 className="text-lg font-bold text-[#10211B] mt-1">
-                    Doctor Login
-                  </h3>
-                  <p className="text-sm text-[#546860] mt-2 leading-relaxed">
-                    Control your outpatient queue, call and complete consultations, manage schedule and breaks, report delays, and activate hospital invitations.
-                  </p>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-[#ECF2EE] space-y-3">
-                  <div className="text-xs text-[#647870]">
-                    Email or registered phone · Supports hospital invitation activation
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDocError('');
-                      setDocInfo('');
-                      setDocTab('signin');
-                      setView('doctor-login');
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg transition-colors"
-                  >
-                    Enter Doctor Login
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </article>
-
-              {/* 3. Patient Login Card */}
-              <article className="bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-2xl p-6 flex flex-col justify-between transition-colors">
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-[#ECF6F2] text-[#0F7655] flex items-center justify-center">
-                    <UserCheck className="w-5 h-5" />
-                  </div>
-                  <div className="text-xs font-medium text-[#546860] mt-4">
-                    Patient Companion · Live Queue Tracking
-                  </div>
-                  <h3 className="text-lg font-bold text-[#10211B] mt-1">
-                    Patient Login
-                  </h3>
-                  <p className="text-sm text-[#546860] mt-2 leading-relaxed">
-                    Search hospitals and doctors, book time slots, track real-time queue position and wait times, receive turn alerts, navigate indoor floors, and view lab and pharmacy updates.
-                  </p>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-[#ECF2EE] space-y-3">
-                  <div className="text-xs text-[#647870]">
-                    Simulated OTP sign-in, new registration, or instant demo login
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPatError('');
-                      setPatInfo('');
-                      setPatOtpSent(null);
-                      setPatTab('otp');
-                      setView('patient-login');
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#10211B] bg-white border border-[#CBD8D1] hover:border-[#0F7655] hover:text-[#0F7655] rounded-lg transition-colors"
-                  >
-                    Enter Patient Login
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </article>
-            </div>
-          </section>
-
-          {/* Key Platform Capabilities Strip */}
-          <section
-            id="capabilities"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 bg-white border border-[#E2EAE6] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#E8EFEA] overflow-hidden"
-          >
-            {[
-              {
-                icon: CalendarCheck,
-                title: 'Booking & Reception Check-in',
-                text: 'Online slot booking and receptionist walk-in registration automatically activate doctor-specific queues.',
-              },
-              {
-                icon: Activity,
-                title: 'Intelligent Live Queues',
-                text: 'Independent doctor sessions with transparent wait estimates, delay broadcasts, and priority rules.',
-              },
-              {
-                icon: MapPin,
-                title: 'MediFlow Navigate',
-                text: 'Interactive floor-wise hospital maps, accessible elevator routes, and department wayfinding.',
-              },
-              {
-                icon: Building2,
-                title: 'End-to-End Hospital Ops',
-                text: 'Beds, admissions, surgery theatres, lab reports, pharmacy orders, and discoverable packages.',
-              },
-            ].map((c) => {
-              const Icon = c.icon;
-              return (
-                <div key={c.title} className="p-5">
-                  <Icon className="w-5 h-5 text-[#0F7655]" />
-                  <h3 className="text-sm font-semibold text-[#10211B] mt-3">{c.title}</h3>
-                  <p className="text-xs text-[#546860] mt-1 leading-relaxed">{c.text}</p>
-                </div>
-              );
-            })}
-          </section>
-        </main>
-
-        <footer id="network" className="border-t border-[#E2EAE6] bg-white">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#647870]">
-            <span>MediFlow AI · Commercial Healthcare SaaS Prototype (Fictional Hospital Data)</span>
-            <span>Simulated authentication & notifications for product demonstration</span>
-          </div>
-        </footer>
-      </div>
-    );
+    return <LandingPage onSelectPortal={handleSelectPortal} />;
   }
 
   // === SEPARATE ADMIN LOGIN PAGE ===
