@@ -221,7 +221,48 @@ export function canManageDoctorQueue(
     }
     return { allowed: true };
   }
+  if (session.role === 'receptionist') {
+    return {
+      allowed: false,
+      reason: 'Receptionists cannot start, call, complete, pause, or override clinical consultations.',
+    };
+  }
+  if (session.role === 'pharmacist') {
+    return {
+      allowed: false,
+      reason: 'Pharmacists cannot manage clinical doctor queues.',
+    };
+  }
   return { allowed: false, reason: 'Unauthorized role.' };
+}
+
+/**
+ * Authorization guard for front-desk queue intake & appointment queue coordination
+ * (Admin within hospital, Receptionist strictly within assigned hospital + branch, Doctor for own queue).
+ */
+export function canPerformFrontDeskQueueAction(
+  session: AuthSession | null,
+  doctor: Doctor
+): { allowed: boolean; reason?: string } {
+  if (!session) {
+    return { allowed: false, reason: 'Authentication required to perform front-desk queue operations.' };
+  }
+  if (session.role === 'receptionist') {
+    if (session.hospitalId && session.hospitalId !== doctor.hospitalId) {
+      return {
+        allowed: false,
+        reason: 'Cross-hospital access denied: receptionist cannot operate on another hospital.',
+      };
+    }
+    if (session.branchId && session.branchId !== doctor.branchId) {
+      return {
+        allowed: false,
+        reason: 'Branch isolation enforced: receptionists can only check in or register walk-ins for doctors in their assigned branch.',
+      };
+    }
+    return { allowed: true };
+  }
+  return canManageDoctorQueue(session, doctor);
 }
 
 /**
@@ -1008,7 +1049,7 @@ export function engineCheckInAppointment(
     return { ok: false, message: 'Doctor or patient record not found.', nextState: state };
   }
 
-  const auth = canManageDoctorQueue(session, doctor);
+  const auth = canPerformFrontDeskQueueAction(session, doctor);
   if (!auth.allowed) {
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
@@ -1205,7 +1246,7 @@ export function engineRegisterWalkIn(
     return { ok: false, message: 'Selected doctor or patient not found.', nextState: state };
   }
 
-  const auth = canManageDoctorQueue(session, doctor);
+  const auth = canPerformFrontDeskQueueAction(session, doctor);
   if (!auth.allowed) {
     return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
   }
@@ -2260,7 +2301,7 @@ export function engineCancelAppointmentQueueEntry(
   const doctor = state.doctors.find((d) => d.id === appt.doctorId);
   const isOwnerPatient = session?.role === 'patient' && session.userId === appt.patientId;
   if (!isOwnerPatient && doctor) {
-    const auth = canManageDoctorQueue(session, doctor);
+    const auth = canPerformFrontDeskQueueAction(session, doctor);
     if (!auth.allowed) {
       return { ok: false, message: auth.reason ?? 'Unauthorized.', nextState: state };
     }
@@ -2412,8 +2453,8 @@ export function engineReassignAppointmentDoctorQueue(
 
   const isOwnerPatient = session?.role === 'patient' && session.userId === appt.patientId;
   if (!isOwnerPatient) {
-    const authOld = canManageDoctorQueue(session, oldDoctor);
-    const authNew = canManageDoctorQueue(session, targetDoctor);
+    const authOld = canPerformFrontDeskQueueAction(session, oldDoctor);
+    const authNew = canPerformFrontDeskQueueAction(session, targetDoctor);
     if (!authOld.allowed || !authNew.allowed) {
       return {
         ok: false,

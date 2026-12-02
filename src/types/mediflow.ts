@@ -1,4 +1,31 @@
-export type UserRole = 'admin' | 'doctor' | 'patient' | 'pharmacist';
+export type UserRole = 'admin' | 'receptionist' | 'doctor' | 'pharmacist' | 'patient';
+
+export type ReceptionistTab =
+  | 'dashboard'
+  | 'patient-registration'
+  | 'patient-search'
+  | 'book-appointment'
+  | 'manage-appointments'
+  | 'walkins'
+  | 'patient-checkin'
+  | 'live-queues'
+  | 'doctor-availability'
+  | 'waiting-patients'
+  | 'notifications'
+  | 'settings';
+
+export type PharmacistTab =
+  | 'new-requests'
+  | 'prescription-review'
+  | 'approved-orders'
+  | 'preparing-orders'
+  | 'ready-pickup'
+  | 'delivery-orders'
+  | 'completed-orders'
+  | 'rejected-orders'
+  | 'inventory'
+  | 'billing'
+  | 'notifications';
 
 export type AdminTab =
   | 'overview'
@@ -254,6 +281,7 @@ export interface StaffMember {
   departmentId?: string;
   shift: string;
   active: boolean;
+  demoPassword?: string;
 }
 
 export type MedicalDocumentCategory =
@@ -1084,7 +1112,7 @@ export interface NotificationItem {
   type: NotificationType;
   title: string;
   message: string;
-  recipientRole: 'patient' | 'doctor' | 'admin' | 'pharmacist' | 'all';
+  recipientRole: 'patient' | 'doctor' | 'admin' | 'receptionist' | 'pharmacist' | 'all';
   patientId?: string;
   doctorId?: string;
   doctorName?: string;

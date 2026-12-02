@@ -53,6 +53,12 @@ const ROLE_PROMPTS: Record<UserRole, string[]> = {
     'List hospital pharmacy branches and active dispensing hours',
     'How do I check stock alerts for my hospital branch?',
   ],
+  receptionist: [
+    'Which patients are awaiting front-desk check-in at my branch?',
+    'Show live waiting queue counts for doctors at this campus',
+    'Which doctors are currently available for walk-in appointments?',
+    'Summarize today’s scheduled appointments for my branch',
+  ],
 };
 
 export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
@@ -74,11 +80,13 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
       content:
         role === 'admin'
           ? `MediFlow Admin Operations Assistant ready for ${activeHospital.name}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages. (Text-only · Prototype MCP tool schema active locally.)`
-          : role === 'doctor'
-            ? `MediFlow Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
-            : role === 'pharmacist'
-              ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital.name}. Ask about dispensing workflows, branch hours, or inventory procedures.`
-              : `Welcome to MediFlow Patient Assistant for ${activeHospital.name}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
+          : role === 'receptionist'
+            ? `MediFlow Front Desk Assistant ready for ${activeHospital.name}. Ask about patient check-ins, branch doctor availability, or live waiting room counts.`
+            : role === 'doctor'
+              ? `MediFlow Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
+              : role === 'pharmacist'
+                ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital.name}. Ask about dispensing workflows, branch hours, or inventory procedures.`
+                : `Welcome to MediFlow Patient Assistant for ${activeHospital.name}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
     },
   ]);
 

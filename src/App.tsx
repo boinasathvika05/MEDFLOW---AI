@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 import { MediFlowProvider, useMediFlow } from './context/MediFlowContext';
 import { AuthFlow } from './components/auth/AuthFlow';
@@ -7,7 +7,14 @@ import {
   DoctorLayout,
   PatientLayout,
   PharmacistLayout,
+  ReceptionistLayout,
 } from './components/layouts/RoleLayouts';
+import {
+  evaluatePortalRouteAccess,
+  parseLoginTargetFromPath,
+  PortalLoginTarget,
+  ROLE_TO_LOGIN_TARGET,
+} from './services/rbacPolicy';
 
 const ToastStack: React.FC = () => {
   const { toasts, dismissToast } = useMediFlow();
@@ -55,13 +62,61 @@ const ToastStack: React.FC = () => {
 
 const MediFlowRouter: React.FC = () => {
   const { session } = useMediFlow();
+  const [unauthRedirect, setUnauthRedirect] = useState<{
+    portal?: PortalLoginTarget;
+    notice?: string;
+  }>({});
+
+  // Direct URL protection for unauthenticated visits to protected portal paths
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (session) {
+      setUnauthRedirect({});
+      return;
+    }
+
+    const evaluateUnauthPath = () => {
+      const pathname = window.location.pathname;
+      const decision = evaluatePortalRouteAccess(null, pathname);
+      if (!decision.allowed && decision.targetRole) {
+        const loginTarget = ROLE_TO_LOGIN_TARGET[decision.targetRole];
+        setUnauthRedirect({
+          portal: loginTarget,
+          notice: decision.deniedReason,
+        });
+        if (decision.redirectPath && window.location.pathname !== decision.redirectPath) {
+          window.history.replaceState({}, '', decision.redirectPath);
+        }
+      } else {
+        const directLogin = parseLoginTargetFromPath(pathname);
+        if (directLogin) {
+          setUnauthRedirect({ portal: directLogin });
+        } else {
+          setUnauthRedirect({});
+        }
+      }
+    };
+
+    evaluateUnauthPath();
+    window.addEventListener('popstate', evaluateUnauthPath);
+    return () => window.removeEventListener('popstate', evaluateUnauthPath);
+  }, [session]);
 
   if (!session) {
-    return <AuthFlow />;
+    return (
+      <AuthFlow
+        initialPortal={unauthRedirect.portal}
+        authNotice={unauthRedirect.notice}
+      />
+    );
   }
 
   if (session.role === 'admin') {
     return <AdminLayout />;
+  }
+
+  if (session.role === 'receptionist') {
+    return <ReceptionistLayout />;
   }
 
   if (session.role === 'doctor') {

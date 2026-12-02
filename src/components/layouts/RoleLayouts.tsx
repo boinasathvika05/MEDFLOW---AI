@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
   BedDouble,
   Bell,
   Bot,
+  Box,
   Building2,
   Calendar,
   CalendarCheck,
+  CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Compass,
@@ -19,20 +22,38 @@ import {
   LogOut,
   Menu,
   Package,
+  PackageCheck,
   Pill,
+  Receipt,
   Scissors,
+  Search,
   Settings,
   Shield,
   ShieldCheck,
   Stethoscope,
   Ticket,
+  Truck,
   User,
   UserCheck,
+  UserPlus,
   Users,
   X,
+  XCircle,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
-import { AdminTab, DoctorTab, PatientTab } from '../../types/mediflow';
+import {
+  AdminTab,
+  DoctorTab,
+  PatientTab,
+  PharmacistTab,
+  ReceptionistTab,
+  UserRole,
+} from '../../types/mediflow';
+import {
+  evaluatePortalRouteAccess,
+  getDefaultTabForRole,
+  getPortalPath,
+} from '../../services/rbacPolicy';
 
 // Admin Views
 import { AdminOverview } from '../admin/AdminOverview';
@@ -56,8 +77,13 @@ import { AnalyticsModule } from '../admin/AnalyticsModule';
 import { SettingsModule } from '../admin/SettingsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 
-// Doctor & Patient Portals
+// Receptionist, Doctor, Pharmacist & Patient Portals
+import { ReceptionistPortal } from '../receptionist/ReceptionistPortal';
 import { DoctorPortal } from '../doctor/DoctorPortal';
+import {
+  PharmacyDashboardPortal,
+  PharmacySectionId,
+} from '../pharmacy/PharmacyDashboardPortal';
 import { PatientPortal } from '../patient/PatientPortal';
 
 interface NavGroup<T extends string> {
@@ -108,6 +134,41 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
   },
 ];
 
+const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
+  {
+    label: 'FRONT DESK',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'patient-registration', label: 'Patient Registration', icon: UserPlus },
+      { id: 'patient-search', label: 'Patient Search', icon: Search },
+    ],
+  },
+  {
+    label: 'APPOINTMENT OPERATIONS',
+    items: [
+      { id: 'book-appointment', label: 'Book Appointment', icon: CalendarCheck },
+      { id: 'manage-appointments', label: 'Manage Appointments', icon: Calendar },
+      { id: 'walkins', label: 'Walk-in Registration', icon: Ticket },
+      { id: 'patient-checkin', label: 'Patient Check-in', icon: UserCheck },
+    ],
+  },
+  {
+    label: 'QUEUE OPERATIONS',
+    items: [
+      { id: 'live-queues', label: 'Live Queue Overview', icon: Activity },
+      { id: 'doctor-availability', label: 'Doctor Availability', icon: Stethoscope },
+      { id: 'waiting-patients', label: 'Waiting Patients', icon: Users },
+    ],
+  },
+  {
+    label: 'COMMUNICATION',
+    items: [
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
 const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
   {
     label: 'Clinician Workspace',
@@ -141,6 +202,33 @@ const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
       { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
       { id: 'settings', label: 'Settings', icon: Settings },
     ],
+  },
+];
+
+const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
+  {
+    label: 'PHARMACY ORDERS',
+    items: [
+      { id: 'new-requests', label: 'New Requests', icon: Pill },
+      { id: 'prescription-review', label: 'Prescription Review', icon: ClipboardCheck },
+      { id: 'approved-orders', label: 'Approved Orders', icon: CheckCircle2 },
+      { id: 'preparing-orders', label: 'Preparing Orders', icon: Box },
+      { id: 'ready-pickup', label: 'Ready for Pickup', icon: PackageCheck },
+      { id: 'delivery-orders', label: 'Delivery Orders', icon: Truck },
+      { id: 'completed-orders', label: 'Completed Orders', icon: CheckCircle2 },
+      { id: 'rejected-orders', label: 'Rejected Orders', icon: XCircle },
+    ],
+  },
+  {
+    label: 'INVENTORY & BILLING',
+    items: [
+      { id: 'inventory', label: 'Inventory Management', icon: Package },
+      { id: 'billing', label: 'Billing', icon: Receipt },
+    ],
+  },
+  {
+    label: 'COMMUNICATION',
+    items: [{ id: 'notifications', label: 'Pharmacy Alerts', icon: Bell }],
   },
 ];
 
@@ -179,6 +267,73 @@ const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
     ],
   },
 ];
+
+/**
+ * Synchronizes active portal tab with the browser URL path and enforces direct-URL role guards.
+ */
+function usePortalTabUrlSync<T extends string>(role: UserRole): [T, (next: T) => void] {
+  const { session, notifyToast } = useMediFlow();
+  const defaultTab = getDefaultTabForRole(role) as T;
+
+  const resolveFromLocation = useCallback((): T => {
+    if (typeof window === 'undefined') return defaultTab;
+    const decision = evaluatePortalRouteAccess(session, window.location.pathname);
+    if (decision.allowed && decision.targetRole === role && decision.resolvedTab) {
+      return decision.resolvedTab as T;
+    }
+    return defaultTab;
+  }, [session, role, defaultTab]);
+
+  const [activeTab, setActiveTabState] = useState<T>(() => resolveFromLocation());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const decision = evaluatePortalRouteAccess(session, window.location.pathname);
+    if (!decision.allowed && decision.deniedReason) {
+      notifyToast(decision.deniedReason, 'error');
+    }
+    const targetTab = (decision.resolvedTab as T) ?? defaultTab;
+    setActiveTabState(targetTab);
+    const canonicalPath = getPortalPath(role, targetTab);
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState({}, '', canonicalPath);
+    }
+  }, [role, session?.userId, defaultTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const decision = evaluatePortalRouteAccess(session, window.location.pathname);
+      if (!decision.allowed) {
+        if (decision.deniedReason) notifyToast(decision.deniedReason, 'error');
+        const fallback = (decision.resolvedTab as T) ?? defaultTab;
+        setActiveTabState(fallback);
+        window.history.replaceState({}, '', getPortalPath(role, fallback));
+        return;
+      }
+      if (decision.resolvedTab) {
+        setActiveTabState(decision.resolvedTab as T);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [session, role, defaultTab, notifyToast]);
+
+  const setActiveTab = useCallback(
+    (next: T) => {
+      setActiveTabState(next);
+      if (typeof window !== 'undefined') {
+        const nextPath = getPortalPath(role, next);
+        if (window.location.pathname !== nextPath) {
+          window.history.pushState({}, '', nextPath);
+        }
+      }
+    },
+    [role]
+  );
+
+  return [activeTab, setActiveTab];
+}
 
 function PortalShell<T extends string>({
   portalLabel,
@@ -338,7 +493,7 @@ function PortalShell<T extends string>({
 
 export const AdminLayout: React.FC = () => {
   const { state, session, activeHospital, activeBranch, logout } = useMediFlow();
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<AdminTab>('admin');
 
   const unreadAdminCount = state.notifications.filter((n) => !n.read).length;
 
@@ -420,9 +575,57 @@ export const AdminLayout: React.FC = () => {
   );
 };
 
+export const ReceptionistLayout: React.FC = () => {
+  const { state, session, activeHospital, activeBranch, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<ReceptionistTab>('receptionist');
+
+  const assignedHospital =
+    state.hospitals.find((h) => h.id === session?.hospitalId) ?? activeHospital;
+  const assignedBranch =
+    assignedHospital.branches.find((b) => b.id === session?.branchId) ?? activeBranch;
+
+  const frontDeskCategories = new Set(['appointment', 'checkin', 'queue', 'delay']);
+  const unreadBranchAlerts = state.notifications.filter(
+    (n) =>
+      !n.read &&
+      frontDeskCategories.has(n.category) &&
+      (!n.branchId || n.branchId === assignedBranch.id)
+  ).length;
+
+  return (
+    <PortalShell
+      portalLabel="Receptionist Portal"
+      userName={session?.name ?? 'Receptionist'}
+      userSubtitle={`${assignedHospital.name} · ${assignedBranch.code}`}
+      groups={RECEPTIONIST_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      badgeCounts={{ notifications: unreadBranchAlerts }}
+      headerRight={
+        <div className="flex items-center gap-3 text-xs text-[#546860]">
+          <span className="hidden sm:inline font-medium text-[#10211B]">
+            {assignedHospital.name} · {assignedBranch.name}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('patient-checkin')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] font-semibold hover:bg-[#DDF0E8]"
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            Check-In Desk
+          </button>
+        </div>
+      }
+    >
+      <ReceptionistPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
+    </PortalShell>
+  );
+};
+
 export const DoctorLayout: React.FC = () => {
   const { state, session, activeHospital, logout } = useMediFlow();
-  const [activeTab, setActiveTab] = useState<DoctorTab>('overview');
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<DoctorTab>('doctor');
 
   const doctorId = session?.role === 'doctor' ? session.userId : state.selectedDoctorId;
   const unreadDoctorCount = state.notifications.filter(
@@ -450,9 +653,77 @@ export const DoctorLayout: React.FC = () => {
   );
 };
 
+export const PharmacistLayout: React.FC = () => {
+  const { state, session, activeHospital, activeBranch, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<PharmacistTab>('pharmacist');
+
+  const branchId = session?.branchId ?? activeBranch.id;
+  const assignedStore =
+    state.pharmacyStores.find((s) => s.branchId === branchId) ?? state.pharmacyStores[0];
+
+  const branchOrders = state.smartPharmacyOrders.filter((o) => o.branchId === branchId);
+  const unreadPharmacyAlerts = state.notifications.filter(
+    (n) =>
+      !n.read &&
+      n.category === 'pharmacy' &&
+      n.recipientRole === 'pharmacist' &&
+      (!n.branchId || n.branchId === branchId)
+  ).length;
+
+  const badgeCounts: Partial<Record<PharmacistTab, number>> = {
+    'new-requests': branchOrders.filter((o) => o.status === 'REQUESTED').length,
+    'prescription-review': branchOrders.filter((o) => o.status === 'UNDER_REVIEW').length,
+    'approved-orders': branchOrders.filter((o) =>
+      ['APPROVED', 'PARTIALLY_APPROVED', 'AWAITING_PAYMENT', 'PAID'].includes(o.status)
+    ).length,
+    'preparing-orders': branchOrders.filter((o) => o.status === 'PREPARING').length,
+    'ready-pickup': branchOrders.filter((o) => o.status === 'READY_FOR_PICKUP').length,
+    'delivery-orders': branchOrders.filter(
+      (o) =>
+        o.fulfilmentMode === 'HOME_DELIVERY' &&
+        !['COMPLETED', 'REJECTED', 'CANCELLED'].includes(o.status)
+    ).length,
+    notifications: unreadPharmacyAlerts,
+  };
+
+  return (
+    <PortalShell
+      portalLabel="Pharmacist Portal"
+      userName={session?.name ?? 'Pharmacist'}
+      userSubtitle={assignedStore?.name ?? activeHospital.name}
+      groups={PHARMACIST_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      badgeCounts={badgeCounts}
+      headerRight={
+        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
+          {activeHospital.name} · {assignedStore?.name ?? 'Branch Pharmacy'}
+        </span>
+      }
+    >
+      {activeTab === 'notifications' ? (
+        <NotificationsModule
+          filterBranchId={branchId}
+          filterCategory="pharmacy"
+          filterRecipientRole="pharmacist"
+          hideSimulator
+          titleOverride={`Pharmacy Alerts — ${assignedStore?.name ?? 'Assigned Branch'}`}
+        />
+      ) : (
+        <PharmacyDashboardPortal
+          activeSection={activeTab as PharmacySectionId}
+          onSectionChange={(next) => setActiveTab(next)}
+          hideInternalNav
+        />
+      )}
+    </PortalShell>
+  );
+};
+
 export const PatientLayout: React.FC = () => {
   const { state, session, activeHospital, logout } = useMediFlow();
-  const [activeTab, setActiveTab] = useState<PatientTab>('home');
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<PatientTab>('patient');
 
   const patientId = session?.role === 'patient' ? session.userId : state.selectedPatientId;
   const unreadPatientCount = state.notifications.filter(
@@ -504,42 +775,3 @@ export const PatientLayout: React.FC = () => {
   );
 };
 
-type PharmacistTab = 'pharmacy' | 'notifications';
-
-const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
-  {
-    label: 'Hospital Pharmacy Portal',
-    items: [
-      { id: 'pharmacy', label: 'Pharmacy Dashboard', icon: Pill },
-      { id: 'notifications', label: 'Pharmacy Alerts', icon: Bell },
-    ],
-  },
-];
-
-export const PharmacistLayout: React.FC = () => {
-  const { session, activeHospital, logout } = useMediFlow();
-  const [activeTab, setActiveTab] = useState<PharmacistTab>('pharmacy');
-
-  return (
-    <PortalShell
-      portalLabel="Pharmacy Staff Portal"
-      userName={session?.name ?? 'Pharmacist'}
-      userSubtitle={session?.email ?? activeHospital.name}
-      groups={PHARMACIST_NAV_GROUPS}
-      activeTab={activeTab}
-      onSelectTab={setActiveTab}
-      onLogout={logout}
-      headerRight={
-        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
-          {activeHospital.name} · Branch Pharmacy Portal
-        </span>
-      }
-    >
-      {activeTab === 'pharmacy' ? (
-        <PharmacyModule mode="admin" />
-      ) : (
-        <NotificationsModule compactHeader />
-      )}
-    </PortalShell>
-  );
-};

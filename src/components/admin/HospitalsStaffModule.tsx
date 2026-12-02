@@ -350,7 +350,9 @@ export const StaffManagementModule: React.FC = () => {
     email: '',
     phone: '',
     staffRole: 'Receptionist' as StaffMember['staffRole'],
+    branchId: activeBranch.id,
     shift: 'Morning (07:30 – 15:30)',
+    demoPassword: 'ReceptionDemo2026',
   });
 
   const staffRoles: StaffMember['staffRole'][] = [
@@ -363,6 +365,7 @@ export const StaffManagementModule: React.FC = () => {
     'Surgery Coordinator',
   ];
 
+  const allBranches = activeHospital.branches;
   const filtered = state.staff.filter((s) => roleFilter === 'ALL' || s.staffRole === roleFilter);
 
   const handleAdd = (e: React.FormEvent) => {
@@ -370,16 +373,26 @@ export const StaffManagementModule: React.FC = () => {
     if (!form.name.trim() || !form.email.trim()) return;
     addStaff({
       hospitalId: activeHospital.id,
-      branchId: activeBranch.id,
+      branchId: form.branchId || activeBranch.id,
       name: form.name.trim(),
       email: form.email.trim(),
       phone: form.phone.trim() || '(503) 555-3199',
       staffRole: form.staffRole,
       shift: form.shift,
       active: true,
+      demoPassword:
+        form.staffRole === 'Receptionist'
+          ? form.demoPassword.trim() || 'ReceptionDemo2026'
+          : undefined,
     });
     setModalOpen(false);
-    setForm((p) => ({ ...p, name: '', email: '', phone: '' }));
+    setForm((p) => ({
+      ...p,
+      name: '',
+      email: '',
+      phone: '',
+      demoPassword: 'ReceptionDemo2026',
+    }));
   };
 
   return (
@@ -393,13 +406,16 @@ export const StaffManagementModule: React.FC = () => {
             Staff Management
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Manage receptionists, queue coordinators, nursing leads, lab technologists, pharmacists, and surgery/bed coordinators.
+            Manage branch-assigned receptionists (with dedicated Receptionist Portal login), queue coordinators, nursing leads, lab technologists, pharmacists, and surgery/bed coordinators.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={() => {
+            setForm((p) => ({ ...p, branchId: activeBranch.id }));
+            setModalOpen(true);
+          }}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
@@ -438,41 +454,59 @@ export const StaffManagementModule: React.FC = () => {
               <tr className="bg-[#F6F9F7] border-b border-[#E5ECE8] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
                 <th className="px-4 py-3">Staff Member</th>
                 <th className="px-4 py-3">Operational Role</th>
+                <th className="px-4 py-3">Assigned Branch</th>
                 <th className="px-4 py-3">Shift</th>
-                <th className="px-4 py-3">Contact</th>
+                <th className="px-4 py-3">Contact &amp; Login</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EDF2EF] text-sm">
-              {filtered.map((member) => (
-                <tr key={member.id} className="hover:bg-[#F9FBFA]">
-                  <td className="px-4 py-3 font-semibold text-[#10211B] flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-[#ECF5F1] text-[#0F7655] flex items-center justify-center shrink-0">
-                      <UserCheck className="w-4 h-4" />
-                    </div>
-                    {member.name}
-                  </td>
-                  <td className="px-4 py-3 text-[#10211B]">{member.staffRole}</td>
-                  <td className="px-4 py-3 text-xs text-[#546860]">{member.shift}</td>
-                  <td className="px-4 py-3 text-xs text-[#546860]">
-                    <p>{member.email}</p>
-                    <p>{member.phone}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusLabel status={member.active ? 'active' : 'inactive'} />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => toggleStaffActive(member.id)}
-                      className="text-xs font-semibold text-[#0F7655] hover:underline"
-                    >
-                      {member.active ? 'Deactivate' : 'Activate'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((member) => {
+                const branch = state.hospitals
+                  .flatMap((h) => h.branches)
+                  .find((b) => b.id === member.branchId);
+                return (
+                  <tr key={member.id} className="hover:bg-[#F9FBFA]">
+                    <td className="px-4 py-3 font-semibold text-[#10211B]">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#ECF5F1] text-[#0F7655] flex items-center justify-center shrink-0">
+                          <UserCheck className="w-4 h-4" />
+                        </div>
+                        <span>{member.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[#10211B]">
+                      <div>{member.staffRole}</div>
+                      {member.staffRole === 'Receptionist' && (
+                        <div className="text-[11px] font-medium text-[#0F7655]">
+                          Receptionist Portal Enabled
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#3C5048]">
+                      {branch?.name ?? member.branchId}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-[#546860]">{member.shift}</td>
+                    <td className="px-4 py-3 text-xs text-[#546860]">
+                      <p className="font-mono text-[#10211B]">{member.email}</p>
+                      <p>{member.phone}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusLabel status={member.active ? 'active' : 'inactive'} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleStaffActive(member.id)}
+                        className="text-xs font-semibold text-[#0F7655] hover:underline"
+                      >
+                        {member.active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -508,18 +542,32 @@ export const StaffManagementModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Shift</label>
-              <input
-                type="text"
-                value={form.shift}
-                onChange={(e) => setForm((p) => ({ ...p, shift: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
-              />
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">Assigned Branch</label>
+              <select
+                value={form.branchId}
+                onChange={(e) => setForm((p) => ({ ...p, branchId: e.target.value }))}
+                className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
+              >
+                {allBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#10211B] mb-1">Shift</label>
+            <input
+              type="text"
+              value={form.shift}
+              onChange={(e) => setForm((p) => ({ ...p, shift: e.target.value }))}
+              className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Email</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">Work Email (Portal Login)</label>
               <input
                 type="email"
                 required
@@ -538,6 +586,23 @@ export const StaffManagementModule: React.FC = () => {
               />
             </div>
           </div>
+          {form.staffRole === 'Receptionist' && (
+            <div>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">
+                Initial Receptionist Portal Password (Demo)
+              </label>
+              <input
+                type="text"
+                required
+                value={form.demoPassword}
+                onChange={(e) => setForm((p) => ({ ...p, demoPassword: e.target.value }))}
+                className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg font-mono"
+              />
+              <p className="text-[11px] text-[#546860] mt-1">
+                This receptionist can immediately sign in at the separate Receptionist Portal login, scoped strictly to their assigned branch.
+              </p>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
               Cancel

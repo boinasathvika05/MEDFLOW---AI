@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarCheck,
   CheckCircle2,
+  ClipboardList,
   Clock,
   HeartPulse,
   Layers,
@@ -14,6 +15,7 @@ import {
   Menu,
   Network,
   Package,
+  Pill,
   ShieldCheck,
   Stethoscope,
   UserCheck,
@@ -26,7 +28,12 @@ import {
   PatientPreviewCard,
 } from './LandingPreviews';
 
-export type PortalTarget = 'admin-login' | 'doctor-login' | 'patient-login';
+export type PortalTarget =
+  | 'admin-login'
+  | 'receptionist-login'
+  | 'doctor-login'
+  | 'pharmacist-login'
+  | 'patient-login';
 
 interface LandingPageProps {
   onSelectPortal: (portal: PortalTarget) => void;
@@ -292,10 +299,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <span aria-hidden="true">·</span>
                   <button
                     type="button"
+                    onClick={() => openPortal('receptionist-login')}
+                    className="font-semibold text-[#102A43] hover:text-[#0D9488] transition-colors"
+                  >
+                    Receptionist
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
                     onClick={() => openPortal('doctor-login')}
                     className="font-semibold text-[#102A43] hover:text-[#0D9488] transition-colors"
                   >
                     Doctor
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => openPortal('pharmacist-login')}
+                    className="font-semibold text-[#102A43] hover:text-[#0D9488] transition-colors"
+                  >
+                    Pharmacist
                   </button>
                   <span aria-hidden="true">·</span>
                   <button
@@ -326,7 +349,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             <div className="max-w-2xl space-y-3">
               <p className="text-sm font-semibold text-[#0D9488]">Product Experience</p>
               <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#102A43]">
-                Three dedicated workspaces, synchronized in real time.
+                Five dedicated workspaces, synchronized in real time.
               </h2>
             </div>
 
@@ -533,7 +556,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   Make Every Hospital Visit More Connected.
                 </h2>
                 <p className="text-sm sm:text-base text-slate-300">
-                  Access the Hospital Admin, Doctor or Patient experience in seconds.
+                  Access the Hospital Admin, Receptionist, Doctor, Pharmacist or Patient portal in seconds.
                 </p>
                 <div className="pt-2">
                   <button
@@ -576,10 +599,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             </button>
             <button
               type="button"
+              onClick={() => openPortal('receptionist-login')}
+              className="hover:text-[#102A43] transition-colors"
+            >
+              Receptionist Portal
+            </button>
+            <button
+              type="button"
               onClick={() => openPortal('doctor-login')}
               className="hover:text-[#102A43] transition-colors"
             >
               Doctor Portal
+            </button>
+            <button
+              type="button"
+              onClick={() => openPortal('pharmacist-login')}
+              className="hover:text-[#102A43] transition-colors"
+            >
+              Pharmacist Portal
             </button>
             <button
               type="button"
@@ -637,25 +674,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 </button>
               </div>
 
-              <div className="p-6 space-y-3">
+              <div className="p-6 space-y-2.5 max-h-[75vh] overflow-y-auto">
                 {[
                   {
                     target: 'admin-login' as PortalTarget,
                     icon: ShieldCheck,
                     title: 'Hospital Administrator Login',
-                    subtitle: 'Command center, branches, queues, staff & operations',
+                    subtitle: 'Command center, branches, queues, staff & hospital settings',
+                  },
+                  {
+                    target: 'receptionist-login' as PortalTarget,
+                    icon: ClipboardList,
+                    title: 'Receptionist Portal Login',
+                    subtitle: 'Front desk registration, appointments, walk-ins & check-in',
                   },
                   {
                     target: 'doctor-login' as PortalTarget,
                     icon: Stethoscope,
-                    title: 'Doctor Login',
+                    title: 'Doctor Portal Login',
                     subtitle: 'Clinician workspace, live queue & schedule control',
+                  },
+                  {
+                    target: 'pharmacist-login' as PortalTarget,
+                    icon: Pill,
+                    title: 'Pharmacist Portal Login',
+                    subtitle: 'Branch-isolated prescriptions, orders, inventory & billing',
                   },
                   {
                     target: 'patient-login' as PortalTarget,
                     icon: UserCheck,
-                    title: 'Patient Login',
-                    subtitle: 'Appointments, live queue tracking & campus navigation',
+                    title: 'Patient Portal Login',
+                    subtitle: 'Appointments, live queue tracking, pharmacy & navigation',
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -664,7 +713,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       key={item.target}
                       type="button"
                       onClick={() => openPortal(item.target)}
-                      className="w-full text-left p-4 rounded-xl border border-slate-200 hover:border-[#0D9488] hover:bg-[#CCFBF1]/20 transition-colors flex items-center justify-between gap-4 group"
+                      className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-[#0D9488] hover:bg-[#CCFBF1]/20 transition-colors flex items-center justify-between gap-4 group"
                     >
                       <div className="flex items-center gap-3.5">
                         <span className="w-10 h-10 rounded-xl bg-[#CCFBF1]/70 text-[#0D9488] flex items-center justify-center shrink-0">

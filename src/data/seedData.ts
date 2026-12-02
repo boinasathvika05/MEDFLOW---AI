@@ -1,9 +1,9 @@
 import { MediFlowState } from '../types/mediflow';
 import { buildSafeDemoPdfDataUrl } from '../services/cryptoUtils';
 
-export const STORAGE_KEY = 'mediflow_ai_enterprise_state_v6';
+export const STORAGE_KEY = 'mediflow_ai_enterprise_state_v7';
 export const AUTH_STORAGE_KEY = 'mediflow_ai_auth_session_v2';
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 export function getTodayISO(): string {
   const now = new Date();
@@ -353,12 +353,13 @@ export function createSeedData(): MediFlowState {
       },
     ],
     staff: [
-      { id: 'st-01', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Rachel Alvarez', email: 'rachel.a@verdantvalley-demo.org', phone: '(503) 555-0501', staffRole: 'Receptionist', shift: '07:30 – 15:30', active: true },
+      { id: 'st-01', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Rachel Alvarez', email: 'rachel.a@verdantvalley-demo.org', phone: '(503) 555-0501', staffRole: 'Receptionist', shift: '07:30 – 15:30', active: true, demoPassword: 'ReceptionDemo2026' },
       { id: 'st-02', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Marcus Chen', email: 'marcus.c@verdantvalley-demo.org', phone: '(503) 555-0502', staffRole: 'Queue Coordinator', shift: '08:00 – 16:00', active: true },
       { id: 'st-03', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Nora Osei', email: 'nora.o@verdantvalley-demo.org', phone: '(503) 555-0503', staffRole: 'Nursing Lead', departmentId: 'dept-cardio', shift: '07:00 – 19:00', active: true },
       { id: 'st-04', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Devon Brooks', email: 'devon.b@verdantvalley-demo.org', phone: '(503) 555-0504', staffRole: 'Lab Technologist', shift: '08:00 – 16:30', active: true },
       { id: 'st-05', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Ananya Rao', email: 'ananya.r@verdantvalley-demo.org', phone: '(503) 555-0505', staffRole: 'Pharmacist', shift: '09:00 – 18:00', active: true },
       { id: 'st-06', hospitalId: 'hosp-verdant-01', branchId: 'br-main', name: 'Graham Walsh', email: 'graham.w@verdantvalley-demo.org', phone: '(503) 555-0506', staffRole: 'Bed Coordinator', shift: '08:00 – 16:00', active: true },
+      { id: 'st-07', hospitalId: 'hosp-verdant-01', branchId: 'br-west', name: 'Sonia Verma', email: 'sonia.v@verdantvalley-demo.org', phone: '(503) 555-0507', staffRole: 'Receptionist', shift: '08:00 – 16:00', active: true, demoPassword: 'ReceptionDemo2026' },
     ],
     patients: [
       { id: 'pat-01', mrn: 'MRN-1001', name: 'Maya Patel', email: 'maya.patel@demo-mail.org', phone: '(503) 555-1001', age: 34, gender: 'Female', bloodGroup: 'O+', dateOfBirth: '1992-04-14', address: '118 Alder Street, Portland, OR', emergencyContact: 'Dev Patel · (503) 555-2001', notes: 'Prefers morning slots; tracking routine cardiac screening.', preferredLanguage: 'English', consentDataSharing: true, consentNotifications: true, caregivers: [{ id: 'cg-1', name: 'Dev Patel', relation: 'Spouse', phone: '(503) 555-2001', canViewQueue: true, canViewDocuments: true, authorizedAt: yesterday }], createdAt: yesterday },

@@ -95,11 +95,11 @@ export function engineUploadPatientDocument(
 ): EngineActionResult<PatientDocument> {
   const nowIso = now.toISOString();
 
-  // Role check: only the patient themselves, admin, receptionist, or doctor can upload to a patient's record.
-  if (params.actor.role === 'pharmacist') {
+  // Role check: only the patient themselves, admin, or doctor can upload to a patient's private medical record.
+  if (params.actor.role === 'pharmacist' || params.actor.role === 'receptionist') {
     return {
       ok: false,
-      message: 'Pharmacy staff cannot access or upload to private patient medical records.',
+      message: `${params.actor.role === 'pharmacist' ? 'Pharmacy' : 'Receptionist'} staff cannot access or upload to private patient medical records.`,
       state,
     };
   }
@@ -141,8 +141,6 @@ export function engineUploadPatientDocument(
       ? 'patient'
       : params.actor.role === 'doctor'
       ? 'doctor'
-      : params.actor.role === 'receptionist'
-      ? 'receptionist'
       : 'admin';
 
   const newDoc: PatientDocument = {

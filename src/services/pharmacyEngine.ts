@@ -80,6 +80,8 @@ function addPharmacyNotification(
     message: string;
     recipientRole: NotificationItem['recipientRole'];
     patientId?: string;
+    hospitalId?: string;
+    branchId?: string;
   },
   nowIso: string
 ): NotificationItem[] {
@@ -94,6 +96,8 @@ function addPharmacyNotification(
     message: params.message,
     recipientRole: params.recipientRole,
     patientId: params.patientId,
+    hospitalId: params.hospitalId,
+    branchId: params.branchId,
     dedupeKey: params.dedupeKey,
     createdAt: nowIso,
     read: false,
@@ -347,6 +351,8 @@ export function engineSubmitPharmacyOrder(
       message: `Order ${orderNumber} received by ${store.name}. A hospital pharmacist will review your request shortly.`,
       recipientRole: 'patient',
       patientId: patient.id,
+      hospitalId: store.hospitalId,
+      branchId: store.branchId,
     },
     nowIso
   );
@@ -359,6 +365,8 @@ export function engineSubmitPharmacyOrder(
       message: `New ${params.fulfilmentMode === 'HOME_DELIVERY' ? 'delivery' : 'pickup'} request ${orderNumber} from ${patient.name} at ${store.name}.`,
       recipientRole: 'pharmacist',
       patientId: patient.id,
+      hospitalId: store.hospitalId,
+      branchId: store.branchId,
     },
     nowIso
   );
@@ -421,6 +429,8 @@ export function engineStartPrescriptionReview(
       message: `Pharmacist ${params.actor.name} is reviewing your order ${order.orderNumber} at ${order.pharmacyName}.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -484,6 +494,8 @@ export function engineRequestPharmacyClarification(
       message: `${order.pharmacyName} asked regarding Order ${order.orderNumber}: "${msg}"`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -754,6 +766,8 @@ export function engineApproveOrPartialApproveOrder(
         : `Order ${order.orderNumber} approved by ${params.actor.name}. Bill ${bill.billNumber} ($${totalAmount.toFixed(2)}) is ready for payment.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -894,6 +908,8 @@ export function engineRejectPharmacyOrder(
       message: `Order ${order.orderNumber} was rejected by ${order.pharmacyName}. Reason: ${reason}`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -1073,7 +1089,7 @@ export function engineProcessPharmacyPayment(
     ),
   };
 
-  const notifications = addPharmacyNotification(
+  let notifications = addPharmacyNotification(
     state.notifications,
     {
       dedupeKey: `pharm-paid-${order.id}`,
@@ -1081,6 +1097,21 @@ export function engineProcessPharmacyPayment(
       message: `Payment of $${bill.totalAmount.toFixed(2)} received for Order ${order.orderNumber} (Bill ${bill.billNumber}). Pharmacy will begin preparing your medicines.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
+    },
+    nowIso
+  );
+  notifications = addPharmacyNotification(
+    notifications,
+    {
+      dedupeKey: `pharm-staff-paid-${order.id}`,
+      title: 'Order Paid — Ready to Prepare',
+      message: `Patient ${order.patientName} completed payment ($${bill.totalAmount.toFixed(2)}) for Order ${order.orderNumber}. Ready for packing.`,
+      recipientRole: 'pharmacist',
+      patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -1146,6 +1177,8 @@ export function engineStartPreparingOrder(
       message: `${order.pharmacyName} is now preparing and packing your medicines for Order ${order.orderNumber}.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -1215,6 +1248,8 @@ export function engineMarkOrderReadyForPickup(
       message: `Order ${order.orderNumber} is ready at ${order.pharmacyName}. ${pickupText}`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -1293,6 +1328,8 @@ export function engineDispatchDeliveryOrder(
       message: `Order ${order.orderNumber} is out for delivery to ${order.delivery.address} with ${params.personnelName.trim()}.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );
@@ -1410,6 +1447,8 @@ export function engineCompletePharmacyOrder(
         : `Your pharmacy order ${order.orderNumber} was handed over at ${order.pharmacyName}.`,
       recipientRole: 'patient',
       patientId: order.patientId,
+      hospitalId: order.hospitalId,
+      branchId: order.branchId,
     },
     nowIso
   );

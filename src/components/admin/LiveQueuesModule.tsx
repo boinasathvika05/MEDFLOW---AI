@@ -40,6 +40,12 @@ export function formatWaitingDuration(checkedInAt: string, nowMs: number): strin
 export interface LiveWaitingListDashboardProps {
   /** Strictly locks the dashboard to a single doctor (Doctor Portal). */
   lockedDoctorId?: string;
+  /** Strictly locks the dashboard to a single hospital (Receptionist Portal). */
+  lockedHospitalId?: string;
+  /** Strictly locks the dashboard to a single branch (Receptionist Portal). */
+  lockedBranchId?: string;
+  /** Hides clinical Call/Start/Skip/Absent controls (Front Desk read-only view). */
+  readOnlyClinicalActions?: boolean;
   /** Optional initial doctor filter for Admin views. */
   initialDoctorId?: string;
   /** Optional external branch filter sync. */
@@ -80,6 +86,9 @@ interface WaitingRowItem {
 
 export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> = ({
   lockedDoctorId,
+  lockedHospitalId,
+  lockedBranchId,
+  readOnlyClinicalActions = false,
   initialDoctorId,
   externalBranchId,
   externalDepartmentId,
@@ -96,9 +105,17 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
     markPatientAbsent,
   } = useMediFlow();
 
+  const enforcedHospitalId =
+    lockedHospitalId ?? (session?.role === 'receptionist' ? session.hospitalId : undefined);
+  const enforcedBranchId =
+    lockedBranchId ?? (session?.role === 'receptionist' ? session.branchId : undefined);
+  const isClinicalReadOnly = readOnlyClinicalActions || session?.role === 'receptionist';
+
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [hospitalFilter, setHospitalFilter] = useState<string>('all');
-  const [branchFilter, setBranchFilter] = useState<string>(externalBranchId ?? 'all');
+  const [hospitalFilter, setHospitalFilter] = useState<string>(enforcedHospitalId ?? 'all');
+  const [branchFilter, setBranchFilter] = useState<string>(
+    enforcedBranchId ?? externalBranchId ?? 'all'
+  );
   const [departmentFilter, setDepartmentFilter] = useState<string>(externalDepartmentId ?? 'all');
   const [doctorFilter, setDoctorFilter] = useState<string>(
     lockedDoctorId ?? externalDoctorId ?? initialDoctorId ?? 'all'
@@ -113,8 +130,18 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
   }, []);
 
   useEffect(() => {
-    if (externalBranchId !== undefined) setBranchFilter(externalBranchId);
-  }, [externalBranchId]);
+    if (enforcedHospitalId) {
+      setHospitalFilter(enforcedHospitalId);
+    }
+  }, [enforcedHospitalId]);
+
+  useEffect(() => {
+    if (enforcedBranchId) {
+      setBranchFilter(enforcedBranchId);
+    } else if (externalBranchId !== undefined) {
+      setBranchFilter(externalBranchId);
+    }
+  }, [enforcedBranchId, externalBranchId]);
 
   useEffect(() => {
     if (externalDepartmentId !== undefined) setDepartmentFilter(externalDepartmentId);
@@ -128,30 +155,35 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
     }
   }, [lockedDoctorId, externalDoctorId]);
 
-  const isAuthorized = Boolean(session && (session.role === 'admin' || session.role === 'doctor'));
+  const isAuthorized = Boolean(
+    session && (session.role === 'admin' || session.role === 'doctor' || session.role === 'receptionist')
+  );
   const unauthorizedDoctorAccess = Boolean(
     session?.role === 'doctor' && lockedDoctorId && lockedDoctorId !== session.userId
   );
 
-  // Scoped hospitals & branches authorized for current admin/doctor
+  // Scoped hospitals & branches authorized for current admin/doctor/receptionist
   const authorizedHospitals = useMemo(() => {
     if (!session) return [];
-    if (session.hospitalId) {
-      return state.hospitals.filter((h) => h.id === session.hospitalId);
+    const scopeHospital = enforcedHospitalId ?? session.hospitalId;
+    if (scopeHospital) {
+      return state.hospitals.filter((h) => h.id === scopeHospital);
     }
     return state.hospitals;
-  }, [state.hospitals, session]);
+  }, [state.hospitals, session, enforcedHospitalId]);
 
   const effectiveHospitalId =
-    hospitalFilter !== 'all'
-      ? hospitalFilter
-      : session?.hospitalId ?? 'all';
+    enforcedHospitalId ??
+    (hospitalFilter !== 'all' ? hospitalFilter : session?.hospitalId ?? 'all');
+
+  const effectiveBranchFilter = enforcedBranchId ?? branchFilter;
 
   const availableBranches = useMemo(() => {
     return authorizedHospitals
       .filter((h) => effectiveHospitalId === 'all' || h.id === effectiveHospitalId)
-      .flatMap((h) => h.branches.map((b) => ({ ...b, hospitalName: h.name })));
-  }, [authorizedHospitals, effectiveHospitalId]);
+      .flatMap((h) => h.branches.map((b) => ({ ...b, hospitalName: h.name })))
+      .filter((b) => !enforcedBranchId || b.id === enforcedBranchId);
+  }, [authorizedHospitals, effectiveHospitalId, enforcedBranchId]);
 
   const authorizedDoctors = useMemo(() => {
     if (lockedDoctorId) {
@@ -160,7 +192,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
     return state.doctors.filter((d) => {
       if (session?.hospitalId && d.hospitalId !== session.hospitalId) return false;
       if (effectiveHospitalId !== 'all' && d.hospitalId !== effectiveHospitalId) return false;
-      if (branchFilter !== 'all' && d.branchId !== branchFilter) return false;
+      if (effectiveBranchFilter !== 'all' && d.branchId !== effectiveBranchFilter) return false;
       if (departmentFilter !== 'all' && d.departmentId !== departmentFilter) return false;
       return true;
     });
@@ -169,7 +201,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
     lockedDoctorId,
     session?.hospitalId,
     effectiveHospitalId,
-    branchFilter,
+    effectiveBranchFilter,
     departmentFilter,
   ]);
 
@@ -341,8 +373,8 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
   const hasActiveFilters =
     (!lockedDoctorId &&
-      (hospitalFilter !== 'all' ||
-        branchFilter !== 'all' ||
+      ((!enforcedHospitalId && hospitalFilter !== 'all') ||
+        (!enforcedBranchId && branchFilter !== 'all') ||
         departmentFilter !== 'all' ||
         doctorFilter !== 'all')) ||
     statusFilter !== 'all' ||
@@ -350,8 +382,8 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
   const resetAllFilters = () => {
     if (!lockedDoctorId) {
-      setHospitalFilter('all');
-      setBranchFilter('all');
+      if (!enforcedHospitalId) setHospitalFilter('all');
+      if (!enforcedBranchId) setBranchFilter('all');
       setDepartmentFilter('all');
       setDoctorFilter('all');
     }
@@ -488,7 +520,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
           {!lockedDoctorId && (
             <>
-              {authorizedHospitals.length > 1 && (
+              {!enforcedHospitalId && authorizedHospitals.length > 1 && (
                 <select
                   aria-label="Filter waiting list by hospital"
                   value={hospitalFilter}
@@ -508,22 +540,24 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                 </select>
               )}
 
-              <select
-                aria-label="Filter waiting list by branch"
-                value={branchFilter}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  setDoctorFilter('all');
-                }}
-                className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
-              >
-                <option value="all">All Branches ({availableBranches.length})</option>
-                {availableBranches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+              {!enforcedBranchId && (
+                <select
+                  aria-label="Filter waiting list by branch"
+                  value={branchFilter}
+                  onChange={(e) => {
+                    setBranchFilter(e.target.value);
+                    setDoctorFilter('all');
+                  }}
+                  className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
+                >
+                  <option value="all">All Branches ({availableBranches.length})</option>
+                  {availableBranches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               <select
                 aria-label="Filter waiting list by department"
@@ -729,45 +763,51 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
                         {/* 10. Actions */}
                         <td className="py-3 px-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            {isCalled ? (
+                          {isClinicalReadOnly ? (
+                            <span className="text-[11px] font-medium text-[#546860]">
+                              {isCalled ? 'Called to Room' : 'Doctor Room Action'}
+                            </span>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              {isCalled ? (
+                                <button
+                                  type="button"
+                                  onClick={() => startConsultation(row.doctorId, row.entry.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
+                                >
+                                  <Play className="w-3 h-3" />
+                                  Start
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={!row.canCall}
+                                  title={row.callBlockedReason ?? 'Call patient to consultation room'}
+                                  onClick={() => callNextPatient(row.doctorId, row.entry.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
+                                >
+                                  <BellRing className="w-3 h-3" />
+                                  Call
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => startConsultation(row.doctorId, row.entry.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
+                                onClick={() => skipPatient(row.doctorId, row.entry.id)}
+                                title="Skip patient"
+                                className="p-1.5 rounded-lg text-[#546860] hover:text-[#B45309] hover:bg-[#FEF3C7]/60"
                               >
-                                <Play className="w-3 h-3" />
-                                Start
+                                <SkipForward className="w-3.5 h-3.5" />
                               </button>
-                            ) : (
                               <button
                                 type="button"
-                                disabled={!row.canCall}
-                                title={row.callBlockedReason ?? 'Call patient to consultation room'}
-                                onClick={() => callNextPatient(row.doctorId, row.entry.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
+                                onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
+                                title="Mark absent / no-show"
+                                className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
                               >
-                                <BellRing className="w-3 h-3" />
-                                Call
+                                <UserX className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => skipPatient(row.doctorId, row.entry.id)}
-                              title="Skip patient"
-                              className="p-1.5 rounded-lg text-[#546860] hover:text-[#B45309] hover:bg-[#FEF3C7]/60"
-                            >
-                              <SkipForward className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
-                              title="Mark absent / no-show"
-                              className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
-                            >
-                              <UserX className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -845,42 +885,44 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
-                      {isCalled ? (
+                    {!isClinicalReadOnly && (
+                      <div className="flex items-center gap-2 pt-1">
+                        {isCalled ? (
+                          <button
+                            type="button"
+                            onClick={() => startConsultation(row.doctorId, row.entry.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            Start Consultation
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!row.canCall}
+                            onClick={() => callNextPatient(row.doctorId, row.entry.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] disabled:opacity-40 rounded-lg"
+                          >
+                            <BellRing className="w-3.5 h-3.5" />
+                            Call Patient
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => startConsultation(row.doctorId, row.entry.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
+                          onClick={() => skipPatient(row.doctorId, row.entry.id)}
+                          className="px-3 py-2 text-xs font-semibold text-[#B45309] border border-[#DCE5E0] rounded-lg"
                         >
-                          <Play className="w-3.5 h-3.5" />
-                          Start Consultation
+                          Skip
                         </button>
-                      ) : (
                         <button
                           type="button"
-                          disabled={!row.canCall}
-                          onClick={() => callNextPatient(row.doctorId, row.entry.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] disabled:opacity-40 rounded-lg"
+                          onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
+                          className="px-3 py-2 text-xs font-semibold text-[#B91C1C] border border-[#DCE5E0] rounded-lg"
                         >
-                          <BellRing className="w-3.5 h-3.5" />
-                          Call Patient
+                          Absent
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => skipPatient(row.doctorId, row.entry.id)}
-                        className="px-3 py-2 text-xs font-semibold text-[#B45309] border border-[#DCE5E0] rounded-lg"
-                      >
-                        Skip
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
-                        className="px-3 py-2 text-xs font-semibold text-[#B91C1C] border border-[#DCE5E0] rounded-lg"
-                      >
-                        Absent
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

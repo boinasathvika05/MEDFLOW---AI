@@ -99,6 +99,12 @@ import {
   engineSubmitPharmacyOrder,
   PharmacyActor,
 } from '../services/pharmacyEngine';
+import {
+  checkActionPermission,
+  PermissionScope,
+  ProtectedAction,
+  validateSessionAgainstState,
+} from '../services/rbacPolicy';
 
 export interface ToastMessage {
   id: string;
@@ -124,6 +130,7 @@ interface MediFlowContextValue {
 
   // Separate Role Authentication (Simulated Demo Auth)
   loginAsAdmin: (email: string, password: string) => ActionResult<AuthSession>;
+  loginAsReceptionist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsPharmacist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsDoctor: (identifier: string, password: string) => ActionResult<AuthSession>;
   activateDoctorInvitation: (token: string, password: string) => ActionResult<AuthSession>;
@@ -201,6 +208,7 @@ interface MediFlowContextValue {
   ) => ActionResult;
   cancelAppointment: (appointmentId: string) => ActionResult;
   checkInAppointment: (appointmentId: string, staffName?: string) => ActionResult<QueueEntry>;
+  sendAppointmentUpdateNotification: (appointmentId: string, message: string) => ActionResult;
 
   // Walk-in Registration
   registerWalkIn: (input: {
@@ -291,7 +299,14 @@ interface MediFlowContextValue {
 
   // Notifications & Reset
   markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: (scope?: { patientId?: string; doctorId?: string }) => void;
+  markAllNotificationsRead: (scope?: {
+    patientId?: string;
+    doctorId?: string;
+    branchId?: string;
+    category?: NotificationCategory;
+    allowedCategories?: NotificationCategory[];
+    recipientRole?: NotificationItem['recipientRole'];
+  }) => void;
   triggerDemoNotification: (type: NotificationType, doctorId?: string) => ActionResult;
   resetDemoData: () => void;
 
@@ -487,7 +502,10 @@ function appendUniqueNotifications(
 
 export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MediFlowState>(() => loadInitialState());
-  const [session, setSession] = useState<AuthSession | null>(() => loadInitialSession());
+  const [session, setSession] = useState<AuthSession | null>(() => {
+    const initialState = loadInitialState();
+    return validateSessionAgainstState(loadInitialSession(), initialState);
+  });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [pendingOtps, setPendingOtps] = useState<Record<string, { otp: string; patientId?: string }>>({});
 
@@ -566,6 +584,20 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Authoritative RBAC enforcement helper for mutations (rejects unauthorized actions in business logic)
+  const guardAction = (
+    action: ProtectedAction,
+    scope: PermissionScope = {}
+  ): { ok: true } | { ok: false; result: ActionResult<never> } => {
+    const check = checkActionPermission(session, action, scope);
+    if (!check.allowed) {
+      const msg = check.reason ?? 'Permission denied for this operation.';
+      notifyToast(msg, 'error');
+      return { ok: false, result: { ok: false, message: msg } };
+    }
+    return { ok: true };
+  };
+
   // --- SEPARATE ROLE AUTHENTICATION (SIMULATED DEMO) ---
   const loginAsAdmin = (email: string, password: string): ActionResult<AuthSession> => {
     const cleanEmail = email.trim().toLowerCase();
@@ -592,6 +624,59 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setSession(nextSession);
     notifyToast('Signed in to Hospital Administrator Command Center');
+    return { ok: true, message: 'Signed in.', data: nextSession };
+  };
+
+  const loginAsReceptionist = (email: string, password: string): ActionResult<AuthSession> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const staff = stateRef.current.staff.find(
+      (s) => s.email.toLowerCase() === cleanEmail && s.staffRole === 'Receptionist'
+    );
+    if (!staff) {
+      return {
+        ok: false,
+        message:
+          'No Receptionist account matches that email. Use rachel.a@verdantvalley-demo.org / ReceptionDemo2026 or sign in with an Admin-created receptionist account.',
+      };
+    }
+    if (!staff.active) {
+      return {
+        ok: false,
+        message: 'This receptionist account has been deactivated by hospital administration.',
+      };
+    }
+    const expectedPass = staff.demoPassword ?? 'ReceptionDemo2026';
+    if (password.trim() !== expectedPass && password.trim().length < 4) {
+      return {
+        ok: false,
+        message: 'Enter a valid receptionist password (demo: ReceptionDemo2026).',
+      };
+    }
+    if (staff.demoPassword && password.trim() !== staff.demoPassword) {
+      return {
+        ok: false,
+        message: 'Incorrect receptionist password. Check the credentials issued by your hospital administrator.',
+      };
+    }
+    const hosp = stateRef.current.hospitals.find((h) => h.id === staff.hospitalId) ?? activeHospital;
+    const branch = hosp?.branches.find((b) => b.id === staff.branchId) ?? activeBranch;
+    const nextSession: AuthSession = {
+      role: 'receptionist',
+      userId: staff.id,
+      name: staff.name,
+      email: staff.email,
+      hospitalId: staff.hospitalId,
+      branchId: staff.branchId,
+      loggedInAt: new Date().toISOString(),
+      mode: 'simulated-demo',
+    };
+    setState((prev) => ({
+      ...prev,
+      activeHospitalId: staff.hospitalId,
+      activeBranchId: staff.branchId,
+    }));
+    setSession(nextSession);
+    notifyToast(`Signed in to Reception Desk — ${branch?.name ?? 'Assigned Branch'}`);
     return { ok: true, message: 'Signed in.', data: nextSession };
   };
 
@@ -801,6 +886,32 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true, message: 'Authenticated.', data: nextSession };
   };
 
+  const createPatientRecordInternal = (
+    input: Omit<
+      Patient,
+      'id' | 'mrn' | 'createdAt' | 'consentDataSharing' | 'consentNotifications' | 'caregivers'
+    >
+  ): Patient => {
+    const nextNum = 1001 + stateRef.current.patients.length + Math.floor(Math.random() * 5);
+    const newPatient: Patient = {
+      ...input,
+      id: makeId('pat'),
+      mrn: `MRN-${nextNum}`,
+      consentDataSharing: true,
+      consentNotifications: true,
+      caregivers: [],
+      createdAt: getTodayISO(),
+    };
+    const nextState: MediFlowState = {
+      ...stateRef.current,
+      patients: [newPatient, ...stateRef.current.patients],
+      lastUpdated: new Date().toISOString(),
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+    return newPatient;
+  };
+
   const registerAndLoginPatient = (input: {
     name: string;
     phone: string;
@@ -811,7 +922,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!input.name.trim() || (!input.phone.trim() && !input.email.trim())) {
       return { ok: false, message: 'Enter your name and mobile number or email.' };
     }
-    const created = addPatient({
+    const pat = createPatientRecordInternal({
       name: input.name.trim(),
       phone: input.phone.trim() || '(503) 555-9000',
       email: input.email.trim() || `${input.name.trim().toLowerCase().replace(/\s+/g, '.')}@demo-mail.org`,
@@ -823,8 +934,6 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       emergencyContact: 'Not specified yet',
       preferredLanguage: 'English',
     });
-    if (!created.ok || !created.data) return { ok: false, message: created.message };
-    const pat = created.data;
     const nextSession: AuthSession = {
       role: 'patient',
       userId: pat.id,
@@ -859,6 +968,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- HOSPITALS & BRANCHES ---
   const addHospital = (hInput: Omit<Hospital, 'id' | 'branches' | 'imageUrl'>): ActionResult<Hospital> => {
+    const auth = guardAction('manage_hospital_config');
+    if (!auth.ok) return auth.result;
     const id = makeId('hosp');
     const branchId = makeId('br');
     const newHospital: Hospital = {
@@ -895,6 +1006,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateHospital = (id: string, updates: Partial<Hospital>): ActionResult => {
+    const auth = guardAction('manage_hospital_config', { hospitalId: id });
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       hospitals: prev.hospitals.map((h) => (h.id === id ? { ...h, ...updates } : h)),
@@ -908,6 +1021,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     hospitalId: string,
     branchInput: Omit<HospitalBranch, 'id' | 'hospitalId'>
   ): ActionResult<HospitalBranch> => {
+    const auth = guardAction('manage_branches', { hospitalId });
+    if (!auth.ok) return auth.result;
     const newBranch: HospitalBranch = { ...branchInput, id: makeId('br'), hospitalId };
     setState((prev) => ({
       ...prev,
@@ -925,6 +1040,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     branchId: string,
     updates: Partial<HospitalBranch>
   ): ActionResult => {
+    const auth = guardAction('manage_branches', { hospitalId, branchId });
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       hospitals: prev.hospitals.map((h) =>
@@ -945,6 +1062,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addDoctor = (
     docInput: Omit<Doctor, 'id' | 'monogramBg' | 'activated'>
   ): ActionResult<Doctor> => {
+    const auth = guardAction('manage_doctors', { hospitalId: docInput.hospitalId, branchId: docInput.branchId });
+    if (!auth.ok) return auth.result;
     const newDoc: Doctor = {
       ...docInput,
       id: makeId('doc'),
@@ -973,6 +1092,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateDoctor = (id: string, updates: Partial<Doctor>): ActionResult => {
+    const targetDoc = state.doctors.find((d) => d.id === id);
+    const isSelfDoctorProfileUpdate = session?.role === 'doctor' && session.userId === id;
+    if (!isSelfDoctorProfileUpdate) {
+      const auth = guardAction('manage_doctors', { hospitalId: targetDoc?.hospitalId, branchId: targetDoc?.branchId });
+      if (!auth.ok) return auth.result;
+    }
     setState((prev) => ({
       ...prev,
       doctors: prev.doctors.map((d) => (d.id === id ? { ...d, ...updates } : d)),
@@ -985,6 +1110,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const toggleDoctorActive = (id: string): ActionResult => {
     const doc = state.doctors.find((d) => d.id === id);
     if (!doc) return { ok: false, message: 'Doctor not found.' };
+    const auth = guardAction('manage_doctors', { hospitalId: doc.hospitalId, branchId: doc.branchId });
+    if (!auth.ok) return auth.result;
     const nextActive = !doc.active;
     setState((prev) => ({
       ...prev,
@@ -1000,6 +1127,11 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const setDoctorAvailability = (id: string, availability: DoctorAvailability): ActionResult => {
+    const isSelfDoctor = session?.role === 'doctor' && session.userId === id;
+    if (!isSelfDoctor) {
+      const auth = guardAction('manage_doctors');
+      if (!auth.ok) return auth.result;
+    }
     setState((prev) => ({
       ...prev,
       doctors: prev.doctors.map((d) => (d.id === id ? { ...d, availability } : d)),
@@ -1012,6 +1144,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const removeDoctor = (id: string): ActionResult => {
     const doc = state.doctors.find((d) => d.id === id);
     if (!doc) return { ok: false, message: 'Doctor not found.' };
+    const auth = guardAction('manage_doctors', { hospitalId: doc.hospitalId, branchId: doc.branchId });
+    if (!auth.ok) return auth.result;
     const activeEntries = state.queueEntries.filter(
       (q) => q.doctorId === id && (q.status === 'waiting' || q.status === 'in-consultation')
     );
@@ -1045,6 +1179,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     departmentId: string;
     branchId: string;
   }): ActionResult<DoctorInvitation> => {
+    const auth = guardAction('manage_doctors', { hospitalId: activeHospital.id, branchId: input.branchId });
+    if (!auth.ok) return auth.result;
     const token = `INV-VV-${Math.floor(1000 + Math.random() * 8999)}`;
     const inv: DoctorInvitation = {
       id: makeId('inv'),
@@ -1065,7 +1201,15 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- STAFF ---
   const addStaff = (input: Omit<StaffMember, 'id'>): ActionResult<StaffMember> => {
-    const staff: StaffMember = { ...input, id: makeId('st') };
+    const auth = guardAction('manage_staff', { hospitalId: input.hospitalId, branchId: input.branchId });
+    if (!auth.ok) return auth.result;
+    const staff: StaffMember = {
+      ...input,
+      demoPassword:
+        input.demoPassword?.trim() ||
+        (input.staffRole === 'Receptionist' ? 'ReceptionDemo2026' : undefined),
+      id: makeId('st'),
+    };
     setState((prev) => ({
       ...prev,
       staff: [staff, ...prev.staff],
@@ -1076,6 +1220,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const toggleStaffActive = (id: string): ActionResult => {
+    const auth = guardAction('manage_staff');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       staff: prev.staff.map((s) => (s.id === id ? { ...s, active: !s.active } : s)),
@@ -1087,6 +1233,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- DEPARTMENTS ---
   const addDepartment = (deptInput: Omit<Department, 'id'>): ActionResult<Department> => {
+    const auth = guardAction('manage_departments', { hospitalId: deptInput.hospitalId });
+    if (!auth.ok) return auth.result;
     const newDept: Department = { ...deptInput, id: makeId('dept') };
     setState((prev) => ({
       ...prev,
@@ -1098,6 +1246,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateDepartment = (id: string, updates: Partial<Department>): ActionResult => {
+    const auth = guardAction('manage_departments');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       departments: prev.departments.map((d) => (d.id === id ? { ...d, ...updates } : d)),
@@ -1108,6 +1258,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const removeDepartment = (id: string): ActionResult => {
+    const auth = guardAction('manage_departments');
+    if (!auth.ok) return auth.result;
     const assigned = state.doctors.filter((d) => d.departmentId === id);
     if (assigned.length > 0) {
       const msg = `Cannot remove department: ${assigned.length} doctor(s) assigned.`;
@@ -1124,6 +1276,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const assignDoctorToDepartment = (doctorId: string, departmentId: string): ActionResult => {
+    const auth = guardAction('manage_doctors');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       doctors: prev.doctors.map((d) => (d.id === doctorId ? { ...d, departmentId } : d)),
@@ -1140,26 +1294,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'id' | 'mrn' | 'createdAt' | 'consentDataSharing' | 'consentNotifications' | 'caregivers'
     >
   ): ActionResult<Patient> => {
-    const nextNum = 1001 + state.patients.length + Math.floor(Math.random() * 5);
-    const newPatient: Patient = {
-      ...input,
-      id: makeId('pat'),
-      mrn: `MRN-${nextNum}`,
-      consentDataSharing: true,
-      consentNotifications: true,
-      caregivers: [],
-      createdAt: getTodayISO(),
-    };
-    setState((prev) => ({
-      ...prev,
-      patients: [newPatient, ...prev.patients],
-      lastUpdated: new Date().toISOString(),
-    }));
+    const auth = guardAction('register_patient');
+    if (!auth.ok) return auth.result;
+    const newPatient = createPatientRecordInternal(input);
     notifyToast(`Registered ${newPatient.name} (${newPatient.mrn})`);
     return { ok: true, message: 'Patient registered.', data: newPatient };
   };
 
   const updatePatient = (id: string, updates: Partial<Patient>): ActionResult => {
+    const auth = guardAction('update_patient_demographics', { patientId: id });
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       patients: prev.patients.map((p) => (p.id === id ? { ...p, ...updates } : p)),
@@ -1219,6 +1363,14 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const dept = state.departments.find((d) => d.id === input.departmentId);
     if (!doctor || !patient) return { ok: false, message: 'Select a valid doctor and patient.' };
     if (!doctor.active) return { ok: false, message: `${doctor.name} is inactive.` };
+
+    const auth = guardAction('book_appointment', {
+      hospitalId: input.hospitalId ?? doctor.hospitalId,
+      branchId: input.branchId ?? doctor.branchId,
+      doctorId: doctor.id,
+      patientId: patient.id,
+    });
+    if (!auth.ok) return auth.result;
 
     const doctorConflict = state.appointments.some(
       (a) =>
@@ -1396,6 +1548,57 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: res.ok, message: res.message, data: res.data?.queueEntry };
   };
 
+  const sendAppointmentUpdateNotification = (
+    appointmentId: string,
+    message: string
+  ): ActionResult => {
+    const cleanMsg = message.trim();
+    if (!cleanMsg) {
+      return { ok: false, message: 'Enter an appointment update message before sending.' };
+    }
+    const appt = stateRef.current.appointments.find((a) => a.id === appointmentId);
+    if (!appt) return { ok: false, message: 'Appointment not found.' };
+    const auth = guardAction('send_appointment_update', {
+      hospitalId: appt.hospitalId,
+      branchId: appt.branchId,
+      doctorId: appt.doctorId,
+      patientId: appt.patientId,
+    });
+    if (!auth.ok) return auth.result;
+
+    const pat = stateRef.current.patients.find((p) => p.id === appt.patientId);
+    const doc = stateRef.current.doctors.find((d) => d.id === appt.doctorId);
+    const hosp = stateRef.current.hospitals.find((h) => h.id === appt.hospitalId);
+    const branch = hosp?.branches.find((b) => b.id === appt.branchId);
+    const nowISO = new Date().toISOString();
+
+    const notif = createNotification({
+      category: 'appointment',
+      type: 'appointment-confirmation',
+      title: `Appointment Update — ${appt.bookingCode}`,
+      message: `${session?.name ?? 'Front Desk'}: ${cleanMsg}`,
+      recipientRole: 'patient',
+      patientId: appt.patientId,
+      doctorId: appt.doctorId,
+      doctorName: doc?.name,
+      hospitalId: appt.hospitalId,
+      hospitalName: hosp?.name,
+      branchId: appt.branchId,
+      branchName: branch?.name,
+      appointmentId: appt.id,
+      visitId: appt.visitId,
+      channel: 'SMS (Simulated)',
+    });
+
+    setState((prev) => ({
+      ...prev,
+      notifications: [notif, ...prev.notifications],
+      lastUpdated: nowISO,
+    }));
+    notifyToast(`Sent appointment update to ${pat?.name ?? 'patient'}`);
+    return { ok: true, message: 'Appointment update sent.' };
+  };
+
   // --- RECEPTIONIST-MANAGED WALK-IN REGISTRATION ---
   const registerWalkIn = (input: {
     patientId: string;
@@ -1499,6 +1702,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateQueuePolicy = (updates: Partial<QueuePolicy>): ActionResult => {
+    const auth = guardAction('manage_queue_policy');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       queuePolicy: { ...prev.queuePolicy, ...updates },
@@ -1510,6 +1715,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- BED & ROOM MANAGEMENT ---
   const addBed = (bedInput: Omit<BedRecord, 'id' | 'lastUpdated'>): ActionResult<BedRecord> => {
+    const auth = guardAction('manage_beds');
+    if (!auth.ok) return auth.result;
     const newBed: BedRecord = { ...bedInput, id: makeId('bed'), lastUpdated: new Date().toISOString() };
     setState((prev) => ({ ...prev, beds: [...prev.beds, newBed], lastUpdated: new Date().toISOString() }));
     notifyToast(`Added bed ${newBed.code}`);
@@ -1517,6 +1724,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateBedStatus = (bedId: string, status: BedStatus): ActionResult => {
+    const auth = guardAction('manage_beds');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       beds: prev.beds.map((b) =>
@@ -1545,6 +1754,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     expectedDischargeDate: string;
     estimatedDepositDemo: number;
   }): ActionResult<AdmissionRecord> => {
+    const auth = guardAction('manage_admissions');
+    if (!auth.ok) return auth.result;
     const pat = state.patients.find((p) => p.id === input.patientId);
     const adm: AdmissionRecord = {
       id: makeId('adm'),
@@ -1723,6 +1934,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- SURGERY COORDINATION ---
   const scheduleSurgery = (input: Omit<SurgeryRecord, 'id' | 'caseCode'>): ActionResult<SurgeryRecord> => {
+    const auth = guardAction('manage_surgery');
+    if (!auth.ok) return auth.result;
     const rec: SurgeryRecord = {
       ...input,
       id: makeId('surg'),
@@ -1738,6 +1951,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateSurgeryStatus = (surgeryId: string, status: SurgeryPrepStatus): ActionResult => {
+    const auth = guardAction('manage_surgery');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       surgeries: prev.surgeries.map((s) => (s.id === surgeryId ? { ...s, prepStatus: status } : s)),
@@ -1984,6 +2199,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- PACKAGES & SERVICES ---
   const addPackage = (pkgInput: Omit<HospitalPackage, 'id'>): ActionResult<HospitalPackage> => {
+    const auth = guardAction('manage_packages');
+    if (!auth.ok) return auth.result;
     const pkg: HospitalPackage = { ...pkgInput, id: makeId('pkg') };
     setState((prev) => ({
       ...prev,
@@ -1995,6 +2212,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updatePackage = (id: string, updates: Partial<HospitalPackage>): ActionResult => {
+    const auth = guardAction('manage_packages');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       packages: prev.packages.map((p) => (p.id === id ? { ...p, ...updates } : p)),
@@ -2005,6 +2224,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const togglePackageActive = (id: string): ActionResult => {
+    const auth = guardAction('manage_packages');
+    if (!auth.ok) return auth.result;
     setState((prev) => ({
       ...prev,
       packages: prev.packages.map((p) => (p.id === id ? { ...p, active: !p.active } : p)),
@@ -2064,7 +2285,14 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   };
 
-  const markAllNotificationsRead = (scope?: { patientId?: string; doctorId?: string }) => {
+  const markAllNotificationsRead = (scope?: {
+    patientId?: string;
+    doctorId?: string;
+    branchId?: string;
+    category?: NotificationCategory;
+    allowedCategories?: NotificationCategory[];
+    recipientRole?: NotificationItem['recipientRole'];
+  }) => {
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) => {
@@ -2074,8 +2302,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             (n.recipientRole === 'patient' || n.recipientRole === 'all');
           return isOwnPatientNotif ? { ...n, read: true } : n;
         }
-        if (scope?.doctorId) {
-          return n.doctorId === scope.doctorId ? { ...n, read: true } : n;
+        if (scope?.doctorId && n.doctorId !== scope.doctorId) return n;
+        if (scope?.branchId && n.branchId && n.branchId !== scope.branchId) return n;
+        if (scope?.category && n.category !== scope.category) return n;
+        if (scope?.allowedCategories && !scope.allowedCategories.includes(n.category)) return n;
+        if (
+          scope?.recipientRole &&
+          n.recipientRole !== scope.recipientRole &&
+          n.recipientRole !== 'all'
+        ) {
+          return n;
         }
         return { ...n, read: true };
       }),
@@ -2139,6 +2375,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const resetDemoData = () => {
+    const auth = guardAction('reset_demo_data');
+    if (!auth.ok) return;
     const fresh = createSeedData();
     stateRef.current = fresh;
     setState(fresh);
@@ -2152,22 +2390,21 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // --- HELPER: CURRENT SESSION ACTOR & ATOMIC COMMIT ---
+  // Never fall back to 'admin' when session is null; unauthenticated actors are safely rejected by engines.
   const getCurrentActor = (roleOverride?: 'receptionist'): ActorContext => {
     if (session) {
       return {
         userId: session.userId,
         name: session.name,
-        role: roleOverride ?? session.role,
+        role: session.role === 'admin' && roleOverride ? roleOverride : session.role,
         hospitalId: session.hospitalId ?? activeHospital.id,
         branchId: session.branchId ?? activeBranch.id,
       };
     }
     return {
-      userId: 'admin-01',
-      name: 'Hospital Staff',
-      role: roleOverride ?? 'admin',
-      hospitalId: activeHospital.id,
-      branchId: activeBranch.id,
+      userId: 'unauthenticated',
+      name: 'Unauthenticated',
+      role: 'patient',
     };
   };
 
@@ -2182,11 +2419,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
     }
     return {
-      userId: 'admin-01',
-      name: 'Hospital Admin',
-      role: 'admin',
-      hospitalId: activeHospital.id,
-      branchId: activeBranch.id,
+      userId: 'unauthenticated',
+      name: 'Unauthenticated',
+      role: 'patient',
     };
   };
 
@@ -2583,6 +2818,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dismissToast,
         notifyToast,
         loginAsAdmin,
+        loginAsReceptionist,
         loginAsPharmacist,
         loginAsDoctor,
         activateDoctorInvitation,
@@ -2617,6 +2853,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         rescheduleAppointment,
         cancelAppointment,
         checkInAppointment,
+        sendAppointmentUpdateNotification,
         registerWalkIn,
         callNextPatient,
         startConsultation,

@@ -17,7 +17,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { PharmacyBillRecord, SmartPharmacyOrder } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 
-type PharmacySectionId =
+export type PharmacySectionId =
   | 'new-requests'
   | 'prescription-review'
   | 'approved-orders'
@@ -29,7 +29,17 @@ type PharmacySectionId =
   | 'inventory'
   | 'billing';
 
-export const PharmacyDashboardPortal: React.FC = () => {
+export interface PharmacyDashboardPortalProps {
+  activeSection?: PharmacySectionId;
+  onSectionChange?: (section: PharmacySectionId) => void;
+  hideInternalNav?: boolean;
+}
+
+export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = ({
+  activeSection,
+  onSectionChange,
+  hideInternalNav = false,
+}) => {
   const {
     state,
     session,
@@ -59,7 +69,14 @@ export const PharmacyDashboardPortal: React.FC = () => {
     [state.pharmacyStores, effectiveBranchId]
   );
 
-  const [section, setSection] = useState<PharmacySectionId>('new-requests');
+  const [internalSection, setInternalSection] = useState<PharmacySectionId>(
+    activeSection ?? 'new-requests'
+  );
+  const section = activeSection ?? internalSection;
+  const setSection = (next: PharmacySectionId) => {
+    setInternalSection(next);
+    onSectionChange?.(next);
+  };
 
   // Pharmacist Review Modal state
   const [reviewOrder, setReviewOrder] = useState<SmartPharmacyOrder | null>(null);
@@ -390,30 +407,32 @@ export const PharmacyDashboardPortal: React.FC = () => {
         </div>
       </div>
 
-      {/* 10-Section Pharmacy Navigation Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-        {sections.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => setSection(s.id)}
-            className={`px-3 py-2.5 text-left rounded-xl border transition-colors ${
-              section === s.id
-                ? 'bg-[#0F7655] text-white border-[#0F7655]'
-                : 'bg-white text-[#10211B] border-[#DCE5E0] hover:bg-[#F6F9F7]'
-            }`}
-          >
-            <div className="text-[11px] font-semibold truncate">{s.label}</div>
-            <div
-              className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
-                section === s.id ? 'text-white' : 'text-[#0F7655]'
+      {/* 10-Section Pharmacy Navigation Grid (shown in Admin embed or when sidebar nav isn't controlling it) */}
+      {!hideInternalNav && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          {sections.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setSection(s.id)}
+              className={`px-3 py-2.5 text-left rounded-xl border transition-colors ${
+                section === s.id
+                  ? 'bg-[#0F7655] text-white border-[#0F7655]'
+                  : 'bg-white text-[#10211B] border-[#DCE5E0] hover:bg-[#F6F9F7]'
               }`}
             >
-              {s.count ?? 0}
-            </div>
-          </button>
-        ))}
-      </div>
+              <div className="text-[11px] font-semibold truncate">{s.label}</div>
+              <div
+                className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${
+                  section === s.id ? 'text-white' : 'text-[#0F7655]'
+                }`}
+              >
+                {s.count ?? 0}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Section Content */}
       {section === 'new-requests' &&

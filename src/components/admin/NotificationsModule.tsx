@@ -50,8 +50,24 @@ const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
 export const NotificationsModule: React.FC<{
   filterPatientId?: string;
   filterDoctorId?: string;
+  filterBranchId?: string;
+  filterCategory?: NotificationCategory;
+  allowedCategories?: NotificationCategory[];
+  filterRecipientRole?: 'pharmacist' | 'receptionist';
+  hideSimulator?: boolean;
+  titleOverride?: string;
   compactHeader?: boolean;
-}> = ({ filterPatientId, filterDoctorId, compactHeader = false }) => {
+}> = ({
+  filterPatientId,
+  filterDoctorId,
+  filterBranchId,
+  filterCategory,
+  allowedCategories,
+  filterRecipientRole,
+  hideSimulator = false,
+  titleOverride,
+  compactHeader = false,
+}) => {
   const {
     state,
     markNotificationRead,
@@ -59,8 +75,21 @@ export const NotificationsModule: React.FC<{
     triggerDemoNotification,
   } = useMediFlow();
 
-  const [category, setCategory] = useState<'all' | NotificationCategory>('all');
+  const [category, setCategory] = useState<'all' | NotificationCategory>(filterCategory ?? 'all');
   const [simType, setSimType] = useState<NotificationType>('three-ahead');
+
+  const visibleCategoryTabs = useMemo(() => {
+    if (filterCategory) {
+      return CATEGORIES.filter((c) => c.id === filterCategory);
+    }
+    if (allowedCategories && allowedCategories.length > 0) {
+      return [
+        { id: 'all' as const, label: `All (${allowedCategories.length} Categories)` },
+        ...CATEGORIES.filter((c) => c.id !== 'all' && allowedCategories.includes(c.id)),
+      ];
+    }
+    return CATEGORIES;
+  }, [filterCategory, allowedCategories]);
 
   const items = useMemo(() => {
     return state.notifications.filter((n) => {
@@ -74,10 +103,29 @@ export const NotificationsModule: React.FC<{
       if (filterDoctorId) {
         if (n.doctorId !== filterDoctorId) return false;
       }
-      if (category !== 'all' && n.category !== category) return false;
+      if (filterBranchId) {
+        if (n.branchId && n.branchId !== filterBranchId) return false;
+      }
+      if (filterRecipientRole) {
+        if (n.recipientRole !== filterRecipientRole && n.recipientRole !== 'all') return false;
+      }
+      if (filterCategory && n.category !== filterCategory) return false;
+      if (allowedCategories && allowedCategories.length > 0 && !allowedCategories.includes(n.category)) {
+        return false;
+      }
+      if (!filterCategory && category !== 'all' && n.category !== category) return false;
       return true;
     });
-  }, [state.notifications, filterPatientId, filterDoctorId, category]);
+  }, [
+    state.notifications,
+    filterPatientId,
+    filterDoctorId,
+    filterBranchId,
+    filterRecipientRole,
+    filterCategory,
+    allowedCategories,
+    category,
+  ]);
 
   const unreadCount = items.filter((n) => !n.read).length;
 
@@ -89,7 +137,7 @@ export const NotificationsModule: React.FC<{
             Simulated SMS / WhatsApp / App Push / Email Stream (DEMO) · Deduplicated automatically · No real external messages dispatched
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-            {compactHeader ? 'Notifications (Simulated)' : 'Notification Centre'}
+            {titleOverride ?? (compactHeader ? 'Notifications (Simulated)' : 'Notification Centre')}
           </h1>
         </div>
 
@@ -99,6 +147,10 @@ export const NotificationsModule: React.FC<{
             markAllNotificationsRead({
               patientId: filterPatientId,
               doctorId: filterDoctorId,
+              branchId: filterBranchId,
+              category: filterCategory,
+              allowedCategories,
+              recipientRole: filterRecipientRole,
             })
           }
           disabled={unreadCount === 0}
@@ -110,50 +162,54 @@ export const NotificationsModule: React.FC<{
       </div>
 
       {/* Category Filter + Simulator */}
-      <div className="bg-white border border-[#E2EAE6] rounded-xl p-4 space-y-3">
-        <div className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setCategory(tab.id)}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                category === tab.id
-                  ? 'bg-[#0F7655] text-white font-semibold'
-                  : 'bg-[#F6F9F7] text-[#546860] hover:text-[#10211B]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {!filterPatientId && (
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#EDF2EF]">
-            <span className="text-xs font-semibold text-[#546860]">Test Alert Trigger:</span>
-            <select
-              value={simType}
-              onChange={(e) => setSimType(e.target.value as NotificationType)}
-              aria-label="Notification type to simulate"
-              className="px-3 py-1.5 text-xs bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-[#10211B]"
-            >
-              {Object.entries(TYPE_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
+      {(visibleCategoryTabs.length > 1 || (!filterPatientId && !hideSimulator)) && (
+        <div className="bg-white border border-[#E2EAE6] rounded-xl p-4 space-y-3">
+          {visibleCategoryTabs.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              {visibleCategoryTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setCategory(tab.id)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    category === tab.id
+                      ? 'bg-[#0F7655] text-white font-semibold'
+                      : 'bg-[#F6F9F7] text-[#546860] hover:text-[#10211B]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => triggerDemoNotification(simType, filterDoctorId)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
-            >
-              <Send className="w-3.5 h-3.5" />
-              Simulate Alert
-            </button>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+
+          {!filterPatientId && !hideSimulator && (
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#EDF2EF]">
+              <span className="text-xs font-semibold text-[#546860]">Test Alert Trigger:</span>
+              <select
+                value={simType}
+                onChange={(e) => setSimType(e.target.value as NotificationType)}
+                aria-label="Notification type to simulate"
+                className="px-3 py-1.5 text-xs bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-[#10211B]"
+              >
+                {Object.entries(TYPE_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => triggerDemoNotification(simType, filterDoctorId)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Simulate Alert
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Notifications Feed */}
       <div className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden divide-y divide-[#ECF2EE]">
