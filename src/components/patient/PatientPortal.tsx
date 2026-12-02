@@ -29,6 +29,7 @@ import { PatientMedicalRecordsModule } from '../records/PatientMedicalRecordsMod
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { PatientLiveQueueTracker } from './PatientLiveQueueTracker';
+import { PatientPromotionsSection } from './PatientPromotionsSection';
 
 interface PatientPortalProps {
   activeTab: PatientTab;
@@ -886,33 +887,34 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-[#DCE5E0] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+      {/* Welcome Header */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
             MediFlow Patient Companion · {activeHospital.name}
           </p>
-          <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
+          <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
             Welcome back, {patient.name}
           </h1>
-          <p className="text-xs text-[#546860] mt-1">
-            MRN <span className="font-mono font-semibold text-[#10211B]">{patient.mrn}</span> · Track your live queue, book appointments, navigate hospital floors, and view reports.
+          <p className="text-xs text-slate-500 mt-1">
+            MRN <span className="font-mono font-semibold text-[#0F172A]">{patient.mrn}</span> · Track your live department queue, book visits, navigate hospital floors, and view reports.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={() => onNavigateTab('booking')}
-            className="px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
+            className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-xs transition-colors"
           >
             Book Appointment
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('navigation')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DCE5E0] text-[#10211B] text-xs font-semibold hover:bg-[#F6F9F7]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-[#0F172A] text-xs font-semibold hover:bg-slate-50 transition-colors"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#0F7655]" />
+            <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />
             Hospital Map
           </button>
         </div>
@@ -920,73 +922,79 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
 
       {/* Live Queue Highlight Banner */}
       {myActiveQueueEntry && myQueuePosition && (
-        <div className="bg-[#0F7655] text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs uppercase tracking-wider text-[#CBEFE1] font-semibold">
+        <div
+          className={`rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 text-white shadow-sm ${
+            myActiveQueueEntry.status === 'called'
+              ? 'bg-gradient-to-r from-[#16A34A] to-[#15803D]'
+              : 'bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#2563EB]'
+          }`}
+        >
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-wider text-blue-100 font-semibold">
               {myActiveQueueEntry.status === 'called'
-                ? 'Doctor Ready — Proceed to Consultation Room'
+                ? "It's Your Turn! — Proceed to Consultation Room"
                 : myActiveQueueEntry.status === 'in-consultation'
                   ? 'Consultation In Progress'
-                  : 'Live Queue Active'}{' '}
+                  : 'Live Department Queue Active'}{' '}
               · {myQueuePosition.department?.name}
             </p>
-            <h2 className="text-xl font-bold mt-1">
-              Queue {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
+            <h2 className="text-xl sm:text-2xl font-display font-bold">
+              Token {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
             </h2>
-            <p className="text-sm text-[#D9F2E7] mt-0.5 tabular-nums">
+            <p className="text-sm text-blue-50 tabular-nums">
               {myActiveQueueEntry.status === 'called'
-                ? `Your doctor is ready. Please proceed to ${myQueuePosition.doctor.roomNumber}.`
-                : `Now Serving: ${myQueuePosition.nowServingToken ?? 'Open'} · Position #${myQueuePosition.queuePosition} · ${myQueuePosition.patientsAhead} patient(s) ahead · Est. wait ~${myQueuePosition.estimatedWaitMinutes} min (estimated)`}
+                ? `Your doctor is ready. Please proceed directly to ${myQueuePosition.doctor.roomNumber}.`
+                : `Now Serving: ${myQueuePosition.nowServingToken ?? 'Open'} · Position #${myQueuePosition.queuePosition} · ${myQueuePosition.patientsAhead} patient(s) ahead · Est. wait ~${myQueuePosition.estimatedWaitMinutes} min`}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('queue')}
-              className="px-4 py-2 rounded-lg bg-white text-[#0F7655] text-xs font-bold"
-            >
-              Open Live Tracker
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('queue')}
+            className="px-4 py-2.5 rounded-xl bg-white text-[#1D4ED8] hover:bg-blue-50 text-xs font-bold shadow-xs transition-colors"
+          >
+            Open Live Queue
+          </button>
         </div>
       )}
 
       {/* Quick Patient Services Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {[
           { tab: 'appointments' as PatientTab, icon: CalendarCheck, label: 'My Appointments', value: `${myAppointments.length} booked` },
-          { tab: 'queue' as PatientTab, icon: Clock, label: 'My Live Queue', value: myActiveQueueEntry ? `Queue ${myActiveQueueEntry.tokenNumber}` : 'Not checked in' },
-          { tab: 'lab-reports' as PatientTab, icon: Stethoscope, label: 'Lab Reports', value: `${state.labOrders.filter((l) => l.patientId === patient.id).length} orders` },
-          { tab: 'packages' as PatientTab, icon: Building2, label: 'Care Packages', value: `${state.packages.filter((p) => p.active).length} available` },
+          { tab: 'queue' as PatientTab, icon: Clock, label: 'My Live Queue', value: myActiveQueueEntry ? `Token ${myActiveQueueEntry.tokenNumber}` : 'Not checked in' },
+          { tab: 'pharmacy' as PatientTab, icon: Building2, label: 'Pharmacy Orders', value: `${state.smartPharmacyOrders.filter((o) => o.patientId === patient.id).length} order(s)` },
+          { tab: 'lab-reports' as PatientTab, icon: Stethoscope, label: 'Lab Reports', value: `${state.labOrders.filter((l) => l.patientId === patient.id).length} order(s)` },
+          { tab: 'packages' as PatientTab, icon: Users, label: 'Care Packages', value: `${state.packages.filter((p) => p.active).length} available` },
           { tab: 'admissions' as PatientTab, icon: BedDouble, label: 'My Admissions', value: `${myAdmissions.length} record(s)` },
-          { tab: 'visit-history' as PatientTab, icon: History, label: 'Visit History', value: `${myVisits.length} visit(s)` },
-          { tab: 'documents' as PatientTab, icon: FileText, label: 'My Documents', value: `${myDocuments.length} files` },
+          { tab: 'documents' as PatientTab, icon: FileText, label: 'Medical Records', value: `${myDocuments.length} files` },
           { tab: 'navigation' as PatientTab, icon: MapPin, label: 'Indoor Map', value: 'Floors G–4' },
         ].map((item) => (
           <button
             key={item.tab}
             type="button"
             onClick={() => onNavigateTab(item.tab)}
-            className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 transition-colors"
+            className="text-left bg-white border border-slate-200 hover:border-[#2563EB] hover:shadow-sm rounded-2xl p-4 transition-all group"
           >
-            <item.icon className="w-5 h-5 text-[#0F7655]" />
-            <p className="text-sm font-bold text-[#10211B] mt-2">{item.label}</p>
-            <p className="text-xs text-[#546860] mt-0.5">{item.value}</p>
+            <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white flex items-center justify-center transition-colors">
+              <item.icon className="w-4 h-4" />
+            </div>
+            <p className="text-sm font-display font-bold text-[#0F172A] mt-3">{item.label}</p>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{item.value}</p>
           </button>
         ))}
       </div>
 
       {/* Upcoming Appointment Summary */}
       {upcomingAppointment && (
-        <div className="bg-white border border-[#DCE5E0] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
               Next Scheduled Visit · {upcomingAppointment.bookingCode}
             </p>
-            <h3 className="text-base font-bold text-[#10211B] mt-1">
+            <h3 className="text-base font-display font-bold text-[#0F172A] mt-1">
               {upcomingDoc?.name} · {upcomingDept?.name}
             </h3>
-            <p className="text-xs text-[#546860] mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               {upcomingAppointment.date} at {upcomingAppointment.timeSlot} · {upcomingDoc?.roomNumber} ·{' '}
               <StatusLabel status={upcomingAppointment.status} />
             </p>
@@ -996,7 +1004,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               <button
                 type="button"
                 onClick={() => navigateWithDestination(upcomingLoc.id)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#0F7655] hover:bg-[#F6F9F7]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
               >
                 <MapPin className="w-3.5 h-3.5" />
                 Get Directions
@@ -1005,13 +1013,21 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             <button
               type="button"
               onClick={() => onNavigateTab('appointments')}
-              className="px-3.5 py-2 rounded-lg bg-[#ECF6F2] text-xs font-semibold text-[#0F7655]"
+              className="px-3.5 py-2 rounded-xl bg-[#EFF6FF] text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE] transition-colors"
             >
               Manage Appointments
             </button>
           </div>
         </div>
       )}
+
+      {/* Clearly Separated Hospital Promotions & Preventive Campaigns */}
+      <PatientPromotionsSection
+        hospitalId={activeHospital.id}
+        branchId={myActiveQueueEntry?.branchId}
+        onNavigateTab={onNavigateTab}
+        compact
+      />
     </div>
   );
 };

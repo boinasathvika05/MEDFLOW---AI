@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, CheckCheck, Send } from 'lucide-react';
+import { Bell, CheckCheck, Megaphone, Send } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { NotificationCategory, NotificationType } from '../../types/mediflow';
 import { formatRelativeTime, formatTimeShort } from '../../utils/queueCalculations';
@@ -14,6 +14,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   'two-ahead': 'Two Patients Ahead',
   'one-ahead': 'One Patient Ahead',
   'your-turn': 'Patient Called / Your Turn',
+  'consultation-started': 'Consultation Started',
   'doctor-delay': 'Doctor Delay',
   'wait-estimate-updated': 'Wait Estimate Updated',
   'appointment-cancellation': 'Appointment Cancellation',
@@ -25,6 +26,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   'lab-report-ready': 'Lab Report Ready',
   'pharmacy-order-update': 'Pharmacy Order Update',
   'package-enquiry': 'Package Enquiry / Booking',
+  'hospital-announcement': 'Hospital Announcement / Promotion',
   'document-access-requested': 'Document Access Requested',
   'document-access-approved': 'Document Access Approved',
   'document-access-rejected': 'Document Access Rejected',
@@ -33,7 +35,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
 };
 
 const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
-  { id: 'all', label: 'All (11 Categories)' },
+  { id: 'all', label: 'All Categories' },
   { id: 'appointment', label: 'Appointments' },
   { id: 'checkin', label: 'Check-in' },
   { id: 'queue', label: 'Queue' },
@@ -45,6 +47,34 @@ const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
   { id: 'pharmacy', label: 'Pharmacy' },
   { id: 'package', label: 'Packages' },
   { id: 'medical-records', label: 'Medical Records' },
+  { id: 'promotion', label: 'Promotions' },
+  { id: 'announcement', label: 'Announcements' },
+];
+
+type PatientFilterGroup = 'all' | 'queue-updates' | 'appointments' | 'promotions' | 'records-orders';
+
+const PATIENT_GROUP_TABS: Array<{
+  id: PatientFilterGroup;
+  label: string;
+  categories?: NotificationCategory[];
+}> = [
+  { id: 'all', label: 'All' },
+  {
+    id: 'queue-updates',
+    label: 'Queue Updates',
+    categories: ['queue', 'checkin', 'delay', 'consultation'],
+  },
+  { id: 'appointments', label: 'Appointments', categories: ['appointment'] },
+  {
+    id: 'promotions',
+    label: 'Promotions & Announcements',
+    categories: ['promotion', 'announcement', 'package'],
+  },
+  {
+    id: 'records-orders',
+    label: 'Records & Orders',
+    categories: ['laboratory', 'pharmacy', 'medical-records', 'admission', 'discharge'],
+  },
 ];
 
 export const NotificationsModule: React.FC<{
@@ -76,7 +106,10 @@ export const NotificationsModule: React.FC<{
   } = useMediFlow();
 
   const [category, setCategory] = useState<'all' | NotificationCategory>(filterCategory ?? 'all');
+  const [patientGroup, setPatientGroup] = useState<PatientFilterGroup>('all');
   const [simType, setSimType] = useState<NotificationType>('three-ahead');
+
+  const isPatientView = Boolean(filterPatientId) && !filterCategory;
 
   const visibleCategoryTabs = useMemo(() => {
     if (filterCategory) {
@@ -92,6 +125,8 @@ export const NotificationsModule: React.FC<{
   }, [filterCategory, allowedCategories]);
 
   const items = useMemo(() => {
+    const activePatientGroupDef = PATIENT_GROUP_TABS.find((g) => g.id === patientGroup);
+
     return state.notifications.filter((n) => {
       if (filterPatientId) {
         // Strict patient isolation: a patient ONLY sees their own patient-targeted notifications
@@ -113,7 +148,16 @@ export const NotificationsModule: React.FC<{
       if (allowedCategories && allowedCategories.length > 0 && !allowedCategories.includes(n.category)) {
         return false;
       }
-      if (!filterCategory && category !== 'all' && n.category !== category) return false;
+      if (isPatientView) {
+        if (
+          activePatientGroupDef?.categories &&
+          !activePatientGroupDef.categories.includes(n.category)
+        ) {
+          return false;
+        }
+      } else if (!filterCategory && category !== 'all' && n.category !== category) {
+        return false;
+      }
       return true;
     });
   }, [
@@ -124,6 +168,8 @@ export const NotificationsModule: React.FC<{
     filterRecipientRole,
     filterCategory,
     allowedCategories,
+    isPatientView,
+    patientGroup,
     category,
   ]);
 
@@ -133,12 +179,15 @@ export const NotificationsModule: React.FC<{
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#546860]">
-            Simulated SMS / WhatsApp / App Push / Email Stream (DEMO) · Deduplicated automatically · No real external messages dispatched
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
+            Real-Time In-App Notification Stream · Automatically Deduplicated
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-            {titleOverride ?? (compactHeader ? 'Notifications (Simulated)' : 'Notification Centre')}
+          <h1 className="text-2xl font-display font-bold tracking-tight text-[#0F172A] mt-0.5">
+            {titleOverride ?? (compactHeader ? 'Notifications' : 'Notification Centre')}
           </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Clinical queue alerts and appointment updates stay strictly separated from promotional hospital announcements.
+          </p>
         </div>
 
         <button
@@ -154,43 +203,62 @@ export const NotificationsModule: React.FC<{
             })
           }
           disabled={unreadCount === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-45 rounded-lg whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] disabled:opacity-45 rounded-xl whitespace-nowrap shrink-0 transition-colors"
         >
           <CheckCheck className="w-4 h-4" />
           Mark All Read ({unreadCount})
         </button>
       </div>
 
-      {/* Category Filter + Simulator */}
-      {(visibleCategoryTabs.length > 1 || (!filterPatientId && !hideSimulator)) && (
-        <div className="bg-white border border-[#E2EAE6] rounded-xl p-4 space-y-3">
-          {visibleCategoryTabs.length > 1 && (
+      {/* Category Filter + Staff Simulator */}
+      {(isPatientView || visibleCategoryTabs.length > 1 || (!filterPatientId && !hideSimulator)) && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-xs">
+          {isPatientView ? (
             <div className="flex flex-wrap gap-1.5">
-              {visibleCategoryTabs.map((tab) => (
+              {PATIENT_GROUP_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setCategory(tab.id)}
-                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                    category === tab.id
-                      ? 'bg-[#0F7655] text-white font-semibold'
-                      : 'bg-[#F6F9F7] text-[#546860] hover:text-[#10211B]'
+                  onClick={() => setPatientGroup(tab.id)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-xl transition-colors whitespace-nowrap ${
+                    patientGroup === tab.id
+                      ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:text-[#0F172A] hover:bg-slate-200/70'
                   }`}
                 >
                   {tab.label}
                 </button>
               ))}
             </div>
+          ) : (
+            visibleCategoryTabs.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {visibleCategoryTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setCategory(tab.id)}
+                    className={`px-2.5 py-1.5 text-xs font-medium rounded-xl transition-colors whitespace-nowrap ${
+                      category === tab.id
+                        ? 'bg-[#2563EB] text-white font-semibold'
+                        : 'bg-slate-100 text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )
           )}
 
           {!filterPatientId && !hideSimulator && (
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#EDF2EF]">
-              <span className="text-xs font-semibold text-[#546860]">Test Alert Trigger:</span>
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+              <span className="text-xs font-semibold text-slate-600">Test Alert Trigger:</span>
               <select
                 value={simType}
                 onChange={(e) => setSimType(e.target.value as NotificationType)}
                 aria-label="Notification type to simulate"
-                className="px-3 py-1.5 text-xs bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-[#10211B]"
+                className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-[#0F172A]"
               >
                 {Object.entries(TYPE_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
@@ -201,7 +269,7 @@ export const NotificationsModule: React.FC<{
               <button
                 type="button"
                 onClick={() => triggerDemoNotification(simType, filterDoctorId)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-xl whitespace-nowrap transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 Simulate Alert
@@ -212,88 +280,102 @@ export const NotificationsModule: React.FC<{
       )}
 
       {/* Notifications Feed */}
-      <div className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden divide-y divide-[#ECF2EE]">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 shadow-xs">
         {items.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#546860]">
-            No simulated notifications in this category yet.
+          <div className="p-10 text-center text-sm text-slate-500">
+            No notifications in this category yet.
           </div>
         ) : (
-          items.map((n) => (
-            <div
-              key={n.id}
-              onClick={() => !n.read && markNotificationRead(n.id)}
-              className={`px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition-colors cursor-pointer ${
-                n.read ? 'bg-white hover:bg-[#FAFDFB]' : 'bg-[#F3FAF7] hover:bg-[#EAF6F1]'
-              }`}
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <Bell
-                  className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    n.category === 'delay'
-                      ? 'text-[#B45309]'
-                      : n.type === 'appointment-cancellation'
-                        ? 'text-[#B91C1C]'
-                        : 'text-[#0F7655]'
-                  }`}
-                />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#546860]">
-                    <span className="font-semibold text-[#10211B] text-sm">{n.title}</span>
-                    <span aria-hidden="true">·</span>
-                    <StatusLabel status={n.category} />
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono text-[#0F7655]">{n.channel}</span>
+          items.map((n) => {
+            const isPromo = n.category === 'promotion' || n.category === 'announcement';
+            const Icon = isPromo ? Megaphone : Bell;
+            return (
+              <div
+                key={n.id}
+                onClick={() => !n.read && markNotificationRead(n.id)}
+                className={`px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition-colors cursor-pointer ${
+                  n.read
+                    ? 'bg-white hover:bg-slate-50/80'
+                    : isPromo
+                      ? 'bg-[#F5F3FF]/60 hover:bg-[#F5F3FF]'
+                      : 'bg-[#EFF6FF]/65 hover:bg-[#EFF6FF]'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                      n.category === 'delay'
+                        ? 'bg-amber-50 text-[#D97706]'
+                        : n.type === 'appointment-cancellation'
+                          ? 'bg-red-50 text-[#DC2626]'
+                          : isPromo
+                            ? 'bg-purple-50 text-[#7C3AED]'
+                            : n.type === 'your-turn'
+                              ? 'bg-emerald-50 text-[#16A34A]'
+                              : 'bg-[#EFF6FF] text-[#2563EB]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <p className="text-sm text-[#3C5048] mt-1 leading-relaxed">{n.message}</p>
-                  {(n.doctorName || n.hospitalName || n.tokenNumber || n.appointmentId || n.visitId) && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#647870]">
-                      {n.doctorName && (
-                        <span className="font-medium text-[#3C5048]">{n.doctorName}</span>
-                      )}
-                      {n.hospitalName && (
-                        <>
-                          {n.doctorName && <span aria-hidden="true">·</span>}
-                          <span>
-                            {n.hospitalName}
-                            {n.branchName ? ` — ${n.branchName}` : ''}
-                          </span>
-                        </>
-                      )}
-                      {n.tokenNumber && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono font-semibold text-[#0F7655]">
-                            Token {n.tokenNumber}
-                          </span>
-                        </>
-                      )}
-                      {(n.appointmentId || n.visitId) && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono">
-                            Ref {n.appointmentId ?? n.visitId}
-                          </span>
-                        </>
-                      )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                      <span className="font-semibold text-[#0F172A] text-sm">{n.title}</span>
+                      <span aria-hidden="true">·</span>
+                      <StatusLabel status={n.category} />
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-[#2563EB]">{n.channel}</span>
                     </div>
-                  )}
+                    <p className="text-sm text-slate-600 mt-1 leading-relaxed">{n.message}</p>
+                    {(n.doctorName || n.hospitalName || n.tokenNumber || n.appointmentId || n.visitId) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                        {n.doctorName && (
+                          <span className="font-medium text-slate-700">{n.doctorName}</span>
+                        )}
+                        {n.hospitalName && (
+                          <>
+                            {n.doctorName && <span aria-hidden="true">·</span>}
+                            <span>
+                              {n.hospitalName}
+                              {n.branchName ? ` — ${n.branchName}` : ''}
+                            </span>
+                          </>
+                        )}
+                        {n.tokenNumber && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono font-semibold text-[#2563EB]">
+                              Token {n.tokenNumber}
+                            </span>
+                          </>
+                        )}
+                        {(n.appointmentId || n.visitId) && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono">
+                              Ref {n.appointmentId ?? n.visitId}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="text-left sm:text-right shrink-0 pl-7 sm:pl-0">
-                <div className="text-xs font-mono text-[#647870] tabular-nums">
-                  {formatTimeShort(n.createdAt)} · {formatRelativeTime(n.createdAt)}
-                </div>
-                <div
-                  className={`text-xs font-medium mt-0.5 ${
-                    n.read ? 'text-[#647870]' : 'text-[#0F7655] font-semibold'
-                  }`}
-                >
-                  {n.read ? 'Read' : 'Unread'}
+                <div className="text-left sm:text-right shrink-0 pl-11 sm:pl-0">
+                  <div className="text-xs font-mono text-slate-500 tabular-nums">
+                    {formatTimeShort(n.createdAt)} · {formatRelativeTime(n.createdAt)}
+                  </div>
+                  <div
+                    className={`text-xs font-medium mt-0.5 ${
+                      n.read ? 'text-slate-400' : 'text-[#2563EB] font-semibold'
+                    }`}
+                  >
+                    {n.read ? 'Read' : 'Unread'}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

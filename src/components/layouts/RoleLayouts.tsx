@@ -14,15 +14,21 @@ import {
   ClipboardList,
   Clock,
   Compass,
+  FileCheck2,
   FileText,
   FlaskConical,
+  GitBranch,
+  HeartPulse,
   History,
   Home,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Package,
   PackageCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pill,
   Receipt,
   Scissors,
@@ -35,11 +41,13 @@ import {
   Truck,
   User,
   UserCheck,
+  UserCog,
   UserPlus,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import {
   AdminTab,
@@ -47,6 +55,7 @@ import {
   PatientTab,
   PharmacistTab,
   ReceptionistTab,
+  SuperAdminTab,
   UserRole,
 } from '../../types/mediflow';
 import {
@@ -54,6 +63,9 @@ import {
   getDefaultTabForRole,
   getPortalPath,
 } from '../../services/rbacPolicy';
+
+// Platform Super Admin View
+import { SuperAdminPortal } from '../superadmin/SuperAdminPortal';
 
 // Admin Views
 import { AdminOverview } from '../admin/AdminOverview';
@@ -72,6 +84,7 @@ import {
 import { LaboratoryModule, PharmacyModule } from '../admin/LabPharmacyModules';
 import { HospitalNavigationModule } from '../navigation/HospitalNavigationModule';
 import { PackagesModule } from '../packages/PackagesModule';
+import { PromotionsModule } from '../admin/PromotionsModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { AnalyticsModule } from '../admin/AnalyticsModule';
 import { SettingsModule } from '../admin/SettingsModule';
@@ -90,6 +103,34 @@ interface NavGroup<T extends string> {
   label: string;
   items: Array<{ id: T; label: string; icon: React.ComponentType<{ className?: string }> }>;
 }
+
+interface MobileBottomNavItem<T extends string> {
+  id: T;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const SUPER_ADMIN_NAV_GROUPS: NavGroup<SuperAdminTab>[] = [
+  {
+    label: 'Platform Governance',
+    items: [
+      { id: 'overview', label: 'Platform Overview', icon: LayoutDashboard },
+      { id: 'hospitals', label: 'Registered Hospitals', icon: Building2 },
+      { id: 'applications', label: 'Hospital Applications', icon: ClipboardCheck },
+      { id: 'documents', label: 'Document Verification', icon: FileCheck2 },
+      { id: 'branches', label: 'Network Branches', icon: GitBranch },
+    ],
+  },
+  {
+    label: 'Access & Oversight',
+    items: [
+      { id: 'hospital-admins', label: 'Hospital Admins', icon: UserCog },
+      { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
+      { id: 'audit-logs', label: 'Audit & Security Logs', icon: History },
+      { id: 'settings', label: 'Platform Settings', icon: Settings },
+    ],
+  },
+];
 
 const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
   {
@@ -122,10 +163,11 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
     ],
   },
   {
-    label: 'Navigation, Services & AI',
+    label: 'Engagement & Insights',
     items: [
       { id: 'navigation', label: 'Hospital Navigation', icon: Compass },
       { id: 'packages', label: 'Packages & Services', icon: Package },
+      { id: 'promotions', label: 'Promotions & Campaigns', icon: Megaphone },
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
       { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
@@ -136,7 +178,7 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
 
 const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
   {
-    label: 'FRONT DESK',
+    label: 'Front Desk',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { id: 'patient-registration', label: 'Patient Registration', icon: UserPlus },
@@ -144,7 +186,7 @@ const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
     ],
   },
   {
-    label: 'APPOINTMENT OPERATIONS',
+    label: 'Appointment Operations',
     items: [
       { id: 'book-appointment', label: 'Book Appointment', icon: CalendarCheck },
       { id: 'manage-appointments', label: 'Manage Appointments', icon: Calendar },
@@ -153,7 +195,7 @@ const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
     ],
   },
   {
-    label: 'QUEUE OPERATIONS',
+    label: 'Queue Operations',
     items: [
       { id: 'live-queues', label: 'Live Queue Overview', icon: Activity },
       { id: 'doctor-availability', label: 'Doctor Availability', icon: Stethoscope },
@@ -161,7 +203,7 @@ const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
     ],
   },
   {
-    label: 'COMMUNICATION',
+    label: 'Communication',
     items: [
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'settings', label: 'Settings', icon: Settings },
@@ -207,7 +249,7 @@ const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
 
 const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
   {
-    label: 'PHARMACY ORDERS',
+    label: 'Pharmacy Orders',
     items: [
       { id: 'new-requests', label: 'New Requests', icon: Pill },
       { id: 'prescription-review', label: 'Prescription Review', icon: ClipboardCheck },
@@ -220,14 +262,14 @@ const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
     ],
   },
   {
-    label: 'INVENTORY & BILLING',
+    label: 'Inventory & Billing',
     items: [
       { id: 'inventory', label: 'Inventory Management', icon: Package },
       { id: 'billing', label: 'Billing', icon: Receipt },
     ],
   },
   {
-    label: 'COMMUNICATION',
+    label: 'Communication',
     items: [{ id: 'notifications', label: 'Pharmacy Alerts', icon: Bell }],
   },
 ];
@@ -266,6 +308,14 @@ const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
       { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
     ],
   },
+];
+
+const PATIENT_MOBILE_BOTTOM_NAV: MobileBottomNavItem<PatientTab>[] = [
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'appointments', label: 'Visits', icon: Calendar },
+  { id: 'queue', label: 'Queue', icon: Clock },
+  { id: 'notifications', label: 'Alerts', icon: Bell },
+  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 /**
@@ -345,6 +395,8 @@ function PortalShell<T extends string>({
   onLogout,
   badgeCounts,
   headerRight,
+  sidebarTheme = 'light',
+  mobileBottomNav,
   children,
 }: {
   portalLabel: string;
@@ -356,68 +408,147 @@ function PortalShell<T extends string>({
   onLogout: () => void;
   badgeCounts?: Partial<Record<T, number>>;
   headerRight?: React.ReactNode;
+  sidebarTheme?: 'light' | 'navy';
+  mobileBottomNav?: MobileBottomNavItem<T>[];
   children: React.ReactNode;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-[#DCE5E0]">
-      {/* Brand Lockup — NO role switcher anywhere */}
-      <div className="px-5 py-4 border-b border-[#E5ECE8] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#0F7655] flex items-center justify-center text-white font-bold text-sm shrink-0">
-            MF
+  const isNavy = sidebarTheme === 'navy';
+
+  const renderSidebar = (collapsed: boolean, isMobileDrawer: boolean) => (
+    <div
+      className={`flex flex-col h-full border-r transition-colors ${
+        isNavy
+          ? 'bg-[#0F172A] border-slate-800 text-slate-100'
+          : 'bg-white border-slate-200 text-[#0F172A]'
+      }`}
+    >
+      {/* Brand Lockup — STRICTLY NO role switcher anywhere */}
+      <div
+        className={`px-4 py-4 border-b flex items-center justify-between gap-2 ${
+          isNavy ? 'border-slate-800' : 'border-slate-100'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 ${
+              isNavy ? 'bg-[#2563EB]' : 'bg-[#2563EB]'
+            }`}
+          >
+            <HeartPulse className="w-4 h-4" />
           </div>
-          <div>
-            <p className="text-sm font-bold text-[#10211B] leading-tight">MediFlow AI</p>
-            <p className="text-[11px] font-semibold text-[#0F7655] leading-tight">{portalLabel}</p>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0">
+              <p
+                className={`text-sm font-display font-bold leading-tight truncate ${
+                  isNavy ? 'text-white' : 'text-[#0F172A]'
+                }`}
+              >
+                MediFlow AI
+              </p>
+              <p
+                className={`text-[11px] font-semibold leading-tight truncate ${
+                  isNavy ? 'text-blue-400' : 'text-[#2563EB]'
+                }`}
+              >
+                {portalLabel}
+              </p>
+            </div>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-[#546860] hover:bg-[#F1F6F3]"
-          aria-label="Close navigation"
-        >
-          <X className="w-4 h-4" />
-        </button>
+
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            className={`p-1.5 rounded-lg ${
+              isNavy ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-100'
+            }`}
+            aria-label="Close navigation"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setDesktopCollapsed((c) => !c)}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`hidden lg:flex p-1.5 rounded-lg transition-colors shrink-0 ${
+              isNavy
+                ? 'text-slate-400 hover:text-white hover:bg-slate-800'
+                : 'text-slate-400 hover:text-[#0F172A] hover:bg-slate-100'
+            }`}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        )}
       </div>
 
       {/* Role-Scoped Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
         {groups.map((group) => (
           <div key={group.label}>
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#7A8F86] mb-1.5">
-              {group.label}
-            </p>
+            {!collapsed && (
+              <p
+                className={`px-3 text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
+                  isNavy ? 'text-slate-400' : 'text-slate-400'
+                }`}
+              >
+                {group.label}
+              </p>
+            )}
             <div className="space-y-0.5">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
+                const count = badgeCounts?.[item.id] ?? 0;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    title={collapsed ? `${item.label}${count > 0 ? ` (${count})` : ''}` : undefined}
                     onClick={() => {
                       onSelectTab(item.id);
                       setMobileNavOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left ${
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                    } py-2.5 rounded-xl text-xs font-medium transition-colors text-left relative ${
                       active
-                        ? 'bg-[#0F7655] text-white font-semibold'
-                        : 'text-[#3C5048] hover:bg-[#F1F6F3] hover:text-[#10211B]'
+                        ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
+                        : isNavy
+                          ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          : 'text-slate-600 hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#546860]'}`} />
-                    <span className="truncate flex-1">{item.label}</span>
-                    {(badgeCounts?.[item.id] ?? 0) > 0 && (
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-white' : isNavy ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate flex-1">{item.label}</span>}
+                    {!collapsed && count > 0 && (
                       <span
                         className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                          active ? 'text-[#CBEFE1]' : 'text-[#0F7655]'
+                          active ? 'text-blue-100' : isNavy ? 'text-blue-400' : 'text-[#2563EB]'
                         }`}
                       >
-                        {badgeCounts![item.id]}
+                        {count}
                       </span>
+                    )}
+                    {collapsed && count > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#2563EB] ring-2 ring-white"
+                      />
                     )}
                   </button>
                 );
@@ -427,40 +558,67 @@ function PortalShell<T extends string>({
         ))}
       </nav>
 
-      {/* Signed-in Session Footer + Logout ONLY (No Role Switcher) */}
-      <div className="p-3.5 border-t border-[#E5ECE8] bg-[#FAFDFB] space-y-2.5">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-[#0F7655] shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#10211B] truncate">{userName}</p>
-            <p className="text-[11px] text-[#546860] truncate">{userSubtitle}</p>
+      {/* Signed-in Session Footer + Logout ONLY */}
+      <div
+        className={`p-3 border-t space-y-2.5 ${
+          isNavy ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-[#F8FAFC]'
+        }`}
+      >
+        {!collapsed && (
+          <div className="flex items-start gap-2.5 px-0.5">
+            <ShieldCheck
+              className={`w-4 h-4 shrink-0 mt-0.5 ${isNavy ? 'text-blue-400' : 'text-[#2563EB]'}`}
+            />
+            <div className="min-w-0">
+              <p
+                className={`text-xs font-semibold truncate ${
+                  isNavy ? 'text-white' : 'text-[#0F172A]'
+                }`}
+              >
+                {userName}
+              </p>
+              <p className={`text-[11px] truncate ${isNavy ? 'text-slate-400' : 'text-slate-500'}`}>
+                {userSubtitle}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
         <button
           type="button"
           onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#DCE5E0] bg-white hover:bg-[#FEF2F2] hover:border-[#FECACA] hover:text-[#B91C1C] text-xs font-semibold text-[#3C5048] transition-colors"
+          title={collapsed ? 'Sign Out' : undefined}
+          className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+            isNavy
+              ? 'border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-red-950/60 hover:border-red-800 hover:text-red-200'
+              : 'border-slate-200 bg-white text-slate-600 hover:bg-red-50 hover:border-red-200 hover:text-[#DC2626]'
+          }`}
         >
-          <LogOut className="w-3.5 h-3.5" />
-          Sign Out
+          <LogOut className="w-3.5 h-3.5 shrink-0" />
+          {!collapsed && <span>Sign Out</span>}
         </button>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F9F7] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-        {sidebarContent}
+    <div className="min-h-screen bg-[#F8FAFC] flex">
+      {/* Collapsible Desktop Sidebar */}
+      <aside
+        className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
+          desktopCollapsed ? 'w-[72px]' : 'w-64'
+        }`}
+      >
+        {renderSidebar(desktopCollapsed, false)}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-72 max-w-[85vw] h-full shadow-2xl">{sidebarContent}</div>
+          <div className="w-72 max-w-[85vw] h-full shadow-2xl">
+            {renderSidebar(false, true)}
+          </div>
           <div
-            className="flex-1 bg-[#0C1914]/40"
+            className="flex-1 bg-[#0F172A]/45 backdrop-blur-xs"
             onClick={() => setMobileNavOpen(false)}
           />
         </div>
@@ -468,28 +626,125 @@ function PortalShell<T extends string>({
 
       {/* Main Content Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E5ECE8] px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg text-[#10211B] hover:bg-[#F1F6F3]"
+              className="lg:hidden p-2 rounded-xl text-[#0F172A] hover:bg-slate-100"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-xs font-semibold text-[#0F7655] truncate">{portalLabel}</span>
+            <span className="text-xs font-display font-bold text-[#2563EB] truncate">
+              {portalLabel}
+            </span>
           </div>
           <div className="flex items-center gap-3">{headerRight}</div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {children}
+        <main
+          className={`flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto ${
+            mobileBottomNav ? 'pb-24 lg:pb-8' : ''
+          }`}
+        >
+          <motion.div
+            key={activeTab}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            {children}
+          </motion.div>
         </main>
+
+        {/* Mobile Bottom Navigation Bar (Patient Portal) */}
+        {mobileBottomNav && mobileBottomNav.length > 0 && (
+          <nav
+            aria-label="Mobile quick navigation"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+          >
+            <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+              {mobileBottomNav.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                const count = badgeCounts?.[item.id] ?? 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTab(item.id)}
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[11px] font-medium relative transition-colors ${
+                      active ? 'text-[#2563EB] font-semibold' : 'text-slate-500 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <span className="relative">
+                      <Icon className="w-5 h-5" />
+                      {count > 0 && (
+                        <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#2563EB] text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
+                          {count > 9 ? '9+' : count}
+                        </span>
+                      )}
+                    </span>
+                    <span className="leading-none">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );
 }
+
+export const SuperAdminLayout: React.FC = () => {
+  const { state, session, logout } = useMediFlow();
+  const [activeTab, setActiveTab] = usePortalTabUrlSync<SuperAdminTab>('super-admin');
+
+  const pendingApplicationsCount = state.hospitalApplications.filter((a) =>
+    ['SUBMITTED', 'PENDING_REVIEW', 'RESUBMITTED', 'ADDITIONAL_DOCUMENTS_REQUIRED'].includes(
+      a.status
+    )
+  ).length;
+  const pendingDocsCount = state.hospitalDocuments.filter(
+    (d) => d.verificationStatus === 'PENDING'
+  ).length;
+
+  return (
+    <PortalShell
+      portalLabel="Platform Super Admin"
+      userName={session?.name ?? 'Platform Owner'}
+      userSubtitle={session?.email ?? 'Platform Governance'}
+      groups={SUPER_ADMIN_NAV_GROUPS}
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      onLogout={logout}
+      sidebarTheme="navy"
+      badgeCounts={{
+        applications: pendingApplicationsCount,
+        documents: pendingDocsCount,
+      }}
+      headerRight={
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span className="hidden sm:inline font-medium text-[#0F172A]">
+            MediFlow SaaS Owner Console
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveTab('applications')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            Applications ({pendingApplicationsCount})
+          </button>
+        </div>
+      }
+    >
+      <SuperAdminPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
+    </PortalShell>
+  );
+};
 
 export const AdminLayout: React.FC = () => {
   const { state, session, activeHospital, activeBranch, logout } = useMediFlow();
@@ -531,6 +786,8 @@ export const AdminLayout: React.FC = () => {
         return <HospitalNavigationModule isPatientMode={false} />;
       case 'packages':
         return <PackagesModule mode="admin" />;
+      case 'promotions':
+        return <PromotionsModule />;
       case 'notifications':
         return <NotificationsModule />;
       case 'analytics':
@@ -555,14 +812,14 @@ export const AdminLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadAdminCount }}
       headerRight={
-        <div className="flex items-center gap-3 text-xs text-[#546860]">
-          <span className="hidden sm:inline font-medium text-[#10211B]">
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span className="hidden sm:inline font-medium text-[#0F172A]">
             {activeHospital.name} · {activeBranch.name}
           </span>
           <button
             type="button"
             onClick={() => setActiveTab('queues')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] font-semibold hover:bg-[#DDF0E8]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <Activity className="w-3.5 h-3.5" />
             Live Queues
@@ -603,14 +860,14 @@ export const ReceptionistLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadBranchAlerts }}
       headerRight={
-        <div className="flex items-center gap-3 text-xs text-[#546860]">
-          <span className="hidden sm:inline font-medium text-[#10211B]">
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span className="hidden sm:inline font-medium text-[#0F172A]">
             {assignedHospital.name} · {assignedBranch.name}
           </span>
           <button
             type="button"
             onClick={() => setActiveTab('patient-checkin')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] font-semibold hover:bg-[#DDF0E8]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <UserCheck className="w-3.5 h-3.5" />
             Check-In Desk
@@ -643,7 +900,7 @@ export const DoctorLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadDoctorCount }}
       headerRight={
-        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
+        <span className="text-xs font-medium text-slate-500 hidden sm:inline">
           {activeHospital.name} · Doctor Workspace
         </span>
       }
@@ -697,7 +954,7 @@ export const PharmacistLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={badgeCounts}
       headerRight={
-        <span className="text-xs font-medium text-[#546860] hidden sm:inline">
+        <span className="text-xs font-medium text-slate-500 hidden sm:inline">
           {activeHospital.name} · {assignedStore?.name ?? 'Branch Pharmacy'}
         </span>
       }
@@ -743,18 +1000,19 @@ export const PatientLayout: React.FC = () => {
       onSelectTab={setActiveTab}
       onLogout={logout}
       badgeCounts={{ notifications: unreadPatientCount }}
+      mobileBottomNav={PATIENT_MOBILE_BOTTOM_NAV}
       headerRight={
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('notifications')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5E0] bg-white text-[#10211B] text-xs font-semibold hover:border-[#0F7655]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[#0F172A] text-xs font-semibold hover:border-[#2563EB] transition-colors"
             aria-label={`View notifications (${unreadPatientCount} unread)`}
           >
-            <Bell className="w-3.5 h-3.5 text-[#0F7655]" />
+            <Bell className="w-3.5 h-3.5 text-[#2563EB]" />
             <span className="hidden sm:inline">Alerts</span>
             {unreadPatientCount > 0 && (
-              <span className="font-mono text-[#0F7655] font-bold tabular-nums">
+              <span className="font-mono text-[#2563EB] font-bold tabular-nums">
                 ({unreadPatientCount})
               </span>
             )}
@@ -762,10 +1020,10 @@ export const PatientLayout: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('queue')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-[#0F7655] text-xs font-semibold hover:bg-[#DDF0E8]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <Clock className="w-3.5 h-3.5" />
-            My Live Queue
+            Live Queue
           </button>
         </div>
       }
@@ -774,4 +1032,3 @@ export const PatientLayout: React.FC = () => {
     </PortalShell>
   );
 };
-

@@ -1,4 +1,5 @@
 import {
+  AnonymizedQueueTokenItem,
   AuthSession,
   AuthorizedPatientQueueView,
   Department,
@@ -663,9 +664,77 @@ export function getAuthorizedPatientQueueView(
     return { authorized: true, view: null, pendingBookedCount };
   }
 
+  if (
+    session.role === 'admin' &&
+    session.hospitalId &&
+    activeEntry.hospitalId !== session.hospitalId
+  ) {
+    return {
+      authorized: false,
+      error: 'Cross-hospital access denied: Hospital Admins may only view queues within their assigned hospital.',
+      view: null,
+      pendingBookedCount: 0,
+    };
+  }
+
   const calc = calculateQueuePositionFromEngine(state, activeEntry.id, nowMs);
   if (!calc) {
     return { authorized: true, view: null, pendingBookedCount };
+  }
+
+  const scopedSnapshot = getScopedDoctorQueueSnapshot(state, activeEntry.doctorId, {
+    branchId: activeEntry.branchId,
+    sessionId: activeEntry.sessionId || DEFAULT_QUEUE_SESSION_ID,
+    sessionDate: activeEntry.sessionDate,
+    nowMs,
+  });
+
+  // Build strictly anonymized active waiting sequence (token numbers only, ZERO other patient PII).
+  // Completed, cancelled, skipped, and no-show entries are automatically excluded.
+  const activeQueueTokens: AnonymizedQueueTokenItem[] = [];
+  if (scopedSnapshot) {
+    let seqPos = 0;
+    if (scopedSnapshot.currentEntry) {
+      seqPos += 1;
+      activeQueueTokens.push({
+        tokenNumber: scopedSnapshot.currentEntry.tokenNumber,
+        position: seqPos,
+        status: 'in-consultation',
+        isCurrentPatient: scopedSnapshot.currentEntry.id === activeEntry.id,
+        estimatedMinutesFromNow: 0,
+      });
+    }
+    if (scopedSnapshot.calledEntry) {
+      seqPos += 1;
+      activeQueueTokens.push({
+        tokenNumber: scopedSnapshot.calledEntry.tokenNumber,
+        position: seqPos,
+        status: 'called',
+        isCurrentPatient: scopedSnapshot.calledEntry.id === activeEntry.id,
+        estimatedMinutesFromNow: scopedSnapshot.currentEntry
+          ? scopedSnapshot.currentRemainingMinutes
+          : 0,
+      });
+    }
+    scopedSnapshot.waitingEntries.forEach((entry, idx) => {
+      seqPos += 1;
+      const isNext = !scopedSnapshot.calledEntry && idx === 0;
+      const estMins = Math.max(
+        0,
+        (scopedSnapshot.currentEntry ? scopedSnapshot.currentRemainingMinutes : 0) +
+          (scopedSnapshot.calledEntry ? scopedSnapshot.effectiveConsultationMinutes : 0) +
+          idx * scopedSnapshot.effectiveConsultationMinutes +
+          scopedSnapshot.meta.delayMinutes +
+          scopedSnapshot.pauseBufferMinutes
+      );
+      activeQueueTokens.push({
+        tokenNumber: entry.tokenNumber,
+        position: seqPos,
+        status: isNext ? 'next' : 'waiting',
+        isCurrentPatient: entry.id === activeEntry.id,
+        estimatedMinutesFromNow: estMins,
+      });
+    });
   }
 
   const linkedAppt = activeEntry.appointmentId
@@ -727,11 +796,14 @@ export function getAuthorizedPatientQueueView(
       doctorId: calc.doctor.id,
       doctorName: calc.doctor.name,
       doctorSpecialization: calc.doctor.specialization,
+      doctorAvatarUrl: calc.doctor.photoUrl,
+      doctorMonogramBg: calc.doctor.monogramBg,
       roomNumber: calc.doctor.roomNumber,
       sessionId: activeEntry.sessionId || DEFAULT_QUEUE_SESSION_ID,
       sessionLabel: calc.meta.sessionLabel,
       queueNumber: activeEntry.tokenNumber,
       visitType: activeEntry.type,
+      appointmentDate: linkedAppt?.date ?? activeEntry.sessionDate,
       appointmentTimeLabel: linkedAppt
         ? `${linkedAppt.date} · ${linkedAppt.timeSlot}`
         : undefined,
@@ -755,6 +827,7 @@ export function getAuthorizedPatientQueueView(
       lastUpdated: calc.meta.lastUpdated,
       calloutType,
       calloutMessage,
+      activeQueueTokens,
     },
   };
 }
@@ -1633,6 +1706,7 @@ export function engineStartConsultation(
   };
 
   const patient = state.patients.find((p) => p.id === target.patientId);
+  const ctx = buildNotificationContext(state, doctor, snapshot.meta.branchId);
 
   const intermediateState: MediFlowState = {
     ...state,
@@ -1658,6 +1732,32 @@ export function engineStartConsultation(
         revision: nextRevision,
       },
     },
+    notifications: canNotifyPatient(state, target.patientId)
+      ? appendDeduplicatedNotification(
+          state.notifications,
+          {
+            category: 'consultation',
+            type: 'consultation-started',
+            title: `Consultation Started — Queue ${target.tokenNumber}`,
+            message: `Your consultation with ${ctx.doctorName} is now in progress in ${doctor.roomNumber}.`,
+            recipientRole: 'patient',
+            patientId: target.patientId,
+            doctorId: doctor.id,
+            doctorName: ctx.doctorName,
+            hospitalId: ctx.hospitalId,
+            hospitalName: ctx.hospitalName,
+            branchId: ctx.branchId,
+            branchName: ctx.branchName,
+            appointmentId: target.appointmentId,
+            queueEntryId: target.id,
+            visitId: target.visitId,
+            tokenNumber: target.tokenNumber,
+            dedupeKey: `${target.id}-consultation-started`,
+            channel: 'App Push (Simulated)',
+          },
+          nowISO
+        )
+      : state.notifications,
     lastUpdated: nowISO,
   };
 

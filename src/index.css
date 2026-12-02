@@ -4,23 +4,45 @@
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* MediFlow AI — Commercial Healthcare SaaS Design System */
+  --color-mf-primary: #2563EB;
+  --color-mf-primary-hover: #1D4ED8;
+  --color-mf-primary-soft: #EFF6FF;
+  --color-mf-primary-border: #BFDBFE;
+  --color-mf-navy: #0F172A;
+  --color-mf-slate: #475569;
+  --color-mf-muted: #64748B;
+  --color-mf-canvas: #F8FAFC;
+  --color-mf-border: #E2E8F0;
+  --color-mf-success: #16A34A;
+  --color-mf-warning: #D97706;
+  --color-mf-danger: #DC2626;
+  --color-mf-ai: #7C3AED;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #10211B;
-    background-color: #F6F9F7;
+    color: var(--color-mf-navy);
+    background-color: var(--color-mf-canvas);
+    scroll-behavior: smooth;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+    letter-spacing: -0.015em;
   }
 
   button:not(:disabled),
   select:not(:disabled) {
     cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-mf-primary);
+    outline-offset: 2px;
   }
 }
 
@@ -28,10 +50,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

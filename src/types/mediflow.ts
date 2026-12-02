@@ -1,4 +1,21 @@
-export type UserRole = 'admin' | 'receptionist' | 'doctor' | 'pharmacist' | 'patient';
+export type UserRole =
+  | 'super-admin'
+  | 'admin'
+  | 'receptionist'
+  | 'doctor'
+  | 'pharmacist'
+  | 'patient';
+
+export type SuperAdminTab =
+  | 'overview'
+  | 'hospitals'
+  | 'applications'
+  | 'documents'
+  | 'branches'
+  | 'hospital-admins'
+  | 'analytics'
+  | 'audit-logs'
+  | 'settings';
 
 export type ReceptionistTab =
   | 'dashboard'
@@ -44,6 +61,7 @@ export type AdminTab =
   | 'pharmacy'
   | 'navigation'
   | 'packages'
+  | 'promotions'
   | 'notifications'
   | 'analytics'
   | 'ai-assistant'
@@ -132,7 +150,9 @@ export type NotificationCategory =
   | 'laboratory'
   | 'pharmacy'
   | 'package'
-  | 'medical-records';
+  | 'medical-records'
+  | 'promotion'
+  | 'announcement';
 
 export type NotificationType =
   | 'appointment-confirmation'
@@ -143,6 +163,7 @@ export type NotificationType =
   | 'two-ahead'
   | 'one-ahead'
   | 'your-turn'
+  | 'consultation-started'
   | 'doctor-delay'
   | 'wait-estimate-updated'
   | 'appointment-cancellation'
@@ -158,7 +179,163 @@ export type NotificationType =
   | 'document-access-approved'
   | 'document-access-rejected'
   | 'document-access-revoked'
-  | 'document-uploaded';
+  | 'document-uploaded'
+  | 'hospital-announcement';
+
+export type HospitalApplicationStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'PENDING_REVIEW'
+  | 'ADDITIONAL_DOCUMENTS_REQUIRED'
+  | 'RESUBMITTED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'SUSPENDED';
+
+export type HospitalDocumentType =
+  | 'HOSPITAL_REGISTRATION_CERTIFICATE'
+  | 'CLINICAL_ESTABLISHMENT_LICENCE'
+  | 'ACCREDITATION_CERTIFICATE'
+  | 'PAN_LEGAL_ENTITY_DOCUMENT'
+  | 'GST_CERTIFICATE'
+  | 'REPRESENTATIVE_ID_PROOF'
+  | 'AUTHORIZATION_LETTER'
+  | 'HOSPITAL_ADDRESS_PROOF'
+  | 'REGULATORY_LICENCE';
+
+export type HospitalDocumentVerificationStatus =
+  | 'PENDING_VERIFICATION'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'REPLACEMENT_REQUESTED'
+  | 'REPLACED';
+
+export interface HospitalVerificationDocument {
+  id: string;
+  applicationId: string;
+  hospitalId?: string;
+  documentType: HospitalDocumentType;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  storageBucket: string;
+  storageKey: string;
+  /** Only served via short-lived signed URLs from trusted backend or in-memory preview for demo */
+  privatePreviewDataUrl?: string;
+  uploadedAt: string;
+  expiryDate?: string;
+  verificationStatus: HospitalDocumentVerificationStatus;
+  reviewerNotes?: string;
+  versionNumber: number;
+  replacedByDocumentId?: string;
+  verifiedAt?: string;
+  verifiedByEmail?: string;
+}
+
+export interface HospitalApplication {
+  id: string;
+  hospitalId?: string;
+  mediflowRegNumber?: string;
+  legalName: string;
+  displayName: string;
+  hospitalType: string;
+  governmentRegNumber: string;
+  registrationAuthority: string;
+  address: string;
+  state: string;
+  district: string;
+  pinCode: string;
+  officialEmail: string;
+  officialPhone: string;
+  representativeName: string;
+  representativeDesignation: string;
+  representativeEmail: string;
+  representativePhone: string;
+  branchCount: number;
+  status: HospitalApplicationStatus;
+  reviewerNotes?: string;
+  rejectionReason?: string;
+  additionalDocsRequestNote?: string;
+  checklist: {
+    legalEntityVerified: boolean;
+    registrationNumberVerified: boolean;
+    addressVerified: boolean;
+    representativeAuthorized: boolean;
+    licencesValid: boolean;
+  };
+  createdAt: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  reviewedByEmail?: string;
+  updatedAt: string;
+}
+
+export interface HospitalAdminInvitation {
+  id: string;
+  hospitalId: string;
+  hospitalName: string;
+  mediflowRegNumber?: string;
+  email: string;
+  inviteeName: string;
+  inviteToken: string;
+  requiresEmailVerification: boolean;
+  requiresMfa: boolean;
+  emailVerified: boolean;
+  mfaEnrolled: boolean;
+  status: 'PENDING' | 'ACTIVE' | 'REVOKED' | 'EXPIRED';
+  invitedByEmail: string;
+  invitedAt: string;
+  expiresAt: string;
+  activatedAt?: string;
+  revokedAt?: string;
+}
+
+export interface HospitalApprovalHistoryEntry {
+  id: string;
+  applicationId: string;
+  hospitalId?: string;
+  fromStatus: HospitalApplicationStatus | null;
+  toStatus: HospitalApplicationStatus;
+  actorEmail: string;
+  actorRole: UserRole;
+  notes: string;
+  createdAt: string;
+}
+
+export interface PlatformAuditLog {
+  id: string;
+  actorEmail: string;
+  actorRole: UserRole | 'anonymous';
+  action: string;
+  targetType: 'hospital' | 'application' | 'document' | 'hospital_admin' | 'branch' | 'promotion' | 'security';
+  targetId: string;
+  hospitalId?: string;
+  summary: string;
+  createdAt: string;
+}
+
+export type PromotionCategory =
+  | 'preventive-campaign'
+  | 'health-package'
+  | 'department-awareness'
+  | 'hospital-announcement';
+
+export interface HospitalPromotion {
+  id: string;
+  hospitalId: string;
+  branchId?: string; // undefined means all branches of this hospital
+  title: string;
+  description: string;
+  category: PromotionCategory;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaTargetTab?: PatientTab;
+  validFrom: string;
+  validUntil: string;
+  active: boolean;
+  createdByEmail: string;
+  createdAt: string;
+}
 
 export interface AuthSession {
   role: UserRole;
@@ -168,7 +345,10 @@ export interface AuthSession {
   hospitalId?: string;
   branchId?: string;
   loggedInAt: string;
-  mode: 'simulated-demo';
+  emailVerified?: boolean;
+  mfaVerified?: boolean;
+  firebaseUid?: string;
+  mode: 'simulated-demo' | 'firebase-auth';
 }
 
 export interface HospitalBranch {
@@ -191,10 +371,18 @@ export interface HospitalBranch {
 
 export interface Hospital {
   id: string;
+  mediflowRegNumber?: string;
+  legalName?: string;
   name: string;
+  hospitalType?: string;
+  governmentRegNumber?: string;
+  registrationAuthority?: string;
   tagline: string;
   address: string;
   city: string;
+  state?: string;
+  district?: string;
+  pinCode?: string;
   phone: string;
   email: string;
   website: string;
@@ -205,6 +393,11 @@ export interface Hospital {
   imageUrl: string;
   facilities: string[];
   branches: HospitalBranch[];
+  onboardingStatus?: HospitalApplicationStatus;
+  operationalActive?: boolean;
+  approvedAt?: string;
+  approvedByEmail?: string;
+  primaryAdminEmail?: string;
 }
 
 export interface Department {
@@ -602,6 +795,14 @@ export interface DoctorQueueMeta {
   revision?: number;
 }
 
+export interface AnonymizedQueueTokenItem {
+  tokenNumber: string;
+  position: number;
+  status: 'in-consultation' | 'called' | 'next' | 'waiting';
+  isCurrentPatient: boolean;
+  estimatedMinutesFromNow: number;
+}
+
 /**
  * Privacy-safe patient queue view model.
  * Explicitly omits any personal details of other patients in the queue.
@@ -621,11 +822,14 @@ export interface AuthorizedPatientQueueView {
   doctorId: string;
   doctorName: string;
   doctorSpecialization: string;
+  doctorAvatarUrl?: string;
+  doctorMonogramBg?: string;
   roomNumber: string;
   sessionId: string;
   sessionLabel: string;
   queueNumber: string;
   visitType: 'appointment' | 'walk-in';
+  appointmentDate?: string;
   appointmentTimeLabel?: string;
   status: QueueEntryStatus;
   extendedStatus: ExtendedQueueStatus;
@@ -647,6 +851,8 @@ export interface AuthorizedPatientQueueView {
   lastUpdated: string;
   calloutType: 'none' | 'approaching' | 'called' | 'in-consultation' | 'paused' | 'completed';
   calloutMessage?: string;
+  /** Strictly anonymized active queue sequence (token numbers only, zero other patient PII; excludes completed/cancelled/skipped/no-show). */
+  activeQueueTokens: AnonymizedQueueTokenItem[];
 }
 
 export interface QueuePolicy {
@@ -1181,6 +1387,13 @@ export interface MediFlowState {
   campusLocations: CampusLocation[];
   notifications: NotificationItem[];
   historicalMetrics: HistoricalDayMetric[];
+  hospitalApplications: HospitalApplication[];
+  hospitalDocuments: HospitalVerificationDocument[];
+  hospitalAdminInvitations: HospitalAdminInvitation[];
+  hospitalApprovalHistory: HospitalApprovalHistoryEntry[];
+  platformAuditLogs: PlatformAuditLog[];
+  hospitalPromotions: HospitalPromotion[];
+  mediflowIdSequence: number;
   selectedDoctorId: string;
   selectedPatientId: string;
   lastUpdated: string;

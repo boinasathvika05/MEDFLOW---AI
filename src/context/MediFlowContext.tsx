@@ -14,8 +14,14 @@ import {
   DocumentAccessRequest,
   DocumentAccessSession,
   Hospital,
+  HospitalAdminInvitation,
+  HospitalApplication,
   HospitalBranch,
+  HospitalDocumentType,
+  HospitalDocumentVerificationStatus,
   HospitalPackage,
+  HospitalPromotion,
+  HospitalVerificationDocument,
   LabOrder,
   LabOrderStatus,
   MediFlowState,
@@ -26,12 +32,14 @@ import {
   PackageEnquiry,
   Patient,
   PatientDocument,
+  PatientTab,
   PharmacyBillRecord,
   PharmacyFulfilmentMode,
   PharmacyInventoryItem,
   PharmacyOrder,
   PharmacyOrderStatus,
   PharmacyPaymentRecord,
+  PromotionCategory,
   QueueEntry,
   QueuePolicy,
   SmartPharmacyOrder,
@@ -101,10 +109,36 @@ import {
 } from '../services/pharmacyEngine';
 import {
   checkActionPermission,
+  checkHospitalOperationalAccess,
+  isPlatformSuperAdminEmail,
   PermissionScope,
+  PLATFORM_SUPER_ADMIN_EMAIL,
+  PLATFORM_SUPER_ADMIN_USER_ID,
   ProtectedAction,
   validateSessionAgainstState,
 } from '../services/rbacPolicy';
+import {
+  BackendIssuedHospitalIds,
+  engineActivateHospitalAdminInvitation,
+  engineApproveHospitalApplication,
+  engineAssignHospitalAdmin,
+  engineAttemptPromoteSuperAdmin,
+  engineAuthorizeHospitalDocumentAccess,
+  engineCreateHospitalDirect,
+  engineCreateHospitalPromotion,
+  engineDeleteHospitalPromotion,
+  engineRejectHospitalApplication,
+  engineRequestAdditionalDocuments,
+  engineRevokeHospitalAdmin,
+  engineSaveOrSubmitHospitalApplication,
+  engineSetHospitalOperationalStatus,
+  engineToggleHospitalPromotion,
+  engineUpdateApplicationReview,
+  engineUploadHospitalDocument,
+  engineVerifyHospitalDocument,
+  HospitalApplicationInput,
+} from '../services/onboardingEngine';
+import { signOutFirebaseClient } from '../lib/firebaseClient';
 
 export interface ToastMessage {
   id: string;
@@ -128,7 +162,15 @@ interface MediFlowContextValue {
   dismissToast: (id: string) => void;
   notifyToast: (title: string, tone?: ToastMessage['tone']) => void;
 
-  // Separate Role Authentication (Simulated Demo Auth)
+  // Separate Role Authentication
+  loginAsSuperAdmin: (input: {
+    email: string;
+    name?: string;
+    firebaseUid?: string;
+    emailVerified?: boolean;
+    mode?: 'simulated-demo' | 'firebase-auth';
+    passphrase?: string;
+  }) => ActionResult<AuthSession>;
   loginAsAdmin: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsReceptionist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsPharmacist: (email: string, password: string) => ActionResult<AuthSession>;
@@ -144,6 +186,102 @@ interface MediFlowContextValue {
     gender: Patient['gender'];
   }) => ActionResult<AuthSession>;
   logout: () => void;
+
+  // Platform Super Admin & Hospital Onboarding (Admin Phase 1)
+  saveOrSubmitHospitalApplication: (
+    input: HospitalApplicationInput
+  ) => ActionResult<{ application: HospitalApplication }>;
+  uploadHospitalVerificationDocument: (input: {
+    applicationId: string;
+    documentType: HospitalDocumentType;
+    fileName: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    storageKey?: string;
+    privatePreviewDataUrl?: string;
+    expiryDate?: string;
+    replacesDocumentId?: string;
+    actorEmail?: string;
+  }) => ActionResult<{ document: HospitalVerificationDocument }>;
+  authorizeHospitalDocumentPreview: (
+    documentId: string,
+    applicantVerificationEmail?: string
+  ) => { allowed: boolean; reason?: string; document?: HospitalVerificationDocument };
+  updateHospitalApplicationReview: (
+    applicationId: string,
+    updates: {
+      status?: 'PENDING_REVIEW';
+      reviewerNotes?: string;
+      checklist?: Partial<HospitalApplication['checklist']>;
+    }
+  ) => ActionResult<{ application: HospitalApplication }>;
+  verifyHospitalDocument: (
+    documentId: string,
+    status: HospitalDocumentVerificationStatus,
+    reviewerNotes?: string
+  ) => ActionResult<{ document: HospitalVerificationDocument }>;
+  requestAdditionalHospitalDocuments: (
+    applicationId: string,
+    note: string
+  ) => ActionResult<{ application: HospitalApplication }>;
+  approveHospitalApplication: (
+    applicationId: string,
+    reviewerNotes?: string
+  ) => Promise<ActionResult<{ hospital: Hospital; application: HospitalApplication }>>;
+  rejectHospitalApplication: (
+    applicationId: string,
+    rejectionReason: string
+  ) => ActionResult<{ application: HospitalApplication }>;
+  createHospitalDirect: (input: {
+    legalName: string;
+    displayName: string;
+    hospitalType: string;
+    governmentRegNumber: string;
+    registrationAuthority: string;
+    address: string;
+    state: string;
+    district: string;
+    pinCode: string;
+    officialEmail: string;
+    officialPhone: string;
+    bedCount?: number;
+  }) => Promise<ActionResult<{ hospital: Hospital }>>;
+  setHospitalOperationalStatus: (
+    hospitalId: string,
+    action: 'ACTIVATE' | 'SUSPEND' | 'DEACTIVATE',
+    reason: string
+  ) => ActionResult<{ hospital: Hospital }>;
+  assignHospitalAdmin: (input: {
+    hospitalId: string;
+    inviteeName: string;
+    email: string;
+  }) => ActionResult<{ invitation: HospitalAdminInvitation }>;
+  activateHospitalAdminInvitation: (input: {
+    inviteToken: string;
+    emailVerified: boolean;
+    mfaEnrolled: boolean;
+  }) => ActionResult<{ invitation: HospitalAdminInvitation }>;
+  revokeHospitalAdmin: (
+    invitationId: string,
+    reason: string
+  ) => ActionResult<{ invitation: HospitalAdminInvitation }>;
+  attemptPromoteSuperAdmin: (targetEmail: string) => ActionResult;
+
+  // Hospital Promotions & Announcements
+  createHospitalPromotion: (input: {
+    hospitalId: string;
+    branchId?: string;
+    title: string;
+    description: string;
+    category: PromotionCategory;
+    imageUrl?: string;
+    ctaLabel?: string;
+    ctaTargetTab?: PatientTab;
+    validFrom: string;
+    validUntil: string;
+  }) => ActionResult<{ promotion: HospitalPromotion }>;
+  toggleHospitalPromotion: (promotionId: string, active: boolean) => ActionResult;
+  deleteHospitalPromotion: (promotionId: string) => ActionResult;
 
   // Context selectors (within authorized portal)
   setActiveHospitalBranch: (hospitalId: string, branchId: string) => void;
@@ -598,9 +736,94 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
-  // --- SEPARATE ROLE AUTHENTICATION (SIMULATED DEMO) ---
+  // --- SEPARATE ROLE AUTHENTICATION ---
+  const loginAsSuperAdmin: MediFlowContextValue['loginAsSuperAdmin'] = (input) => {
+    const cleanEmail = input.email.trim().toLowerCase();
+    if (!isPlatformSuperAdminEmail(cleanEmail)) {
+      const msg =
+        'Access denied: Platform Super Admin is exclusively restricted to the single application creator account.';
+      notifyToast(msg, 'error');
+      return { ok: false, message: msg };
+    }
+    if (input.emailVerified === false) {
+      return {
+        ok: false,
+        message: 'Verified email authentication is required for Platform Super Admin access.',
+      };
+    }
+    if (input.mode !== 'firebase-auth' && (!input.passphrase || input.passphrase.trim().length < 4)) {
+      return {
+        ok: false,
+        message: 'Enter your Platform Super Admin access credential or sign in with Google (Firebase Auth).',
+      };
+    }
+
+    const nextSession: AuthSession = {
+      role: 'super-admin',
+      userId: PLATFORM_SUPER_ADMIN_USER_ID,
+      name: input.name?.trim() || 'Platform Super Admin (Owner)',
+      email: PLATFORM_SUPER_ADMIN_EMAIL,
+      loggedInAt: new Date().toISOString(),
+      emailVerified: true,
+      mfaVerified: input.mode === 'firebase-auth',
+      firebaseUid: input.firebaseUid,
+      mode: input.mode === 'firebase-auth' ? 'firebase-auth' : 'simulated-demo',
+    };
+    setSession(nextSession);
+    notifyToast('Signed in to MediFlow AI Platform Super Admin Console');
+    return { ok: true, message: 'Signed in as Platform Super Admin.', data: nextSession };
+  };
+
   const loginAsAdmin = (email: string, password: string): ActionResult<AuthSession> => {
     const cleanEmail = email.trim().toLowerCase();
+
+    // First check active invited Hospital Admins (requires verified email + MFA + approved active hospital)
+    const invitedAdmin = (stateRef.current.hospitalAdminInvitations ?? []).find(
+      (inv) => inv.email.toLowerCase() === cleanEmail
+    );
+    if (invitedAdmin) {
+      if (invitedAdmin.status === 'REVOKED') {
+        return {
+          ok: false,
+          message: 'This Hospital Admin account was revoked by the Platform Super Admin.',
+        };
+      }
+      if (invitedAdmin.status !== 'ACTIVE' || !invitedAdmin.emailVerified || !invitedAdmin.mfaEnrolled) {
+        return {
+          ok: false,
+          message: 'Complete email verification and MFA setup on your invitation before signing in.',
+        };
+      }
+      if (password.trim().length < 4) {
+        return { ok: false, message: 'Enter your Hospital Admin password.' };
+      }
+      const opAccess = checkHospitalOperationalAccess(stateRef.current, invitedAdmin.hospitalId);
+      if (!opAccess.allowed) {
+        return { ok: false, message: opAccess.reason || 'Hospital is not operationally active.' };
+      }
+      const hosp = stateRef.current.hospitals.find((h) => h.id === invitedAdmin.hospitalId)!;
+      const nextSession: AuthSession = {
+        role: 'admin',
+        userId: invitedAdmin.id,
+        name: `${invitedAdmin.inviteeName} (Hospital Admin)`,
+        email: invitedAdmin.email,
+        hospitalId: hosp.id,
+        branchId: hosp.branches[0]?.id,
+        loggedInAt: new Date().toISOString(),
+        emailVerified: true,
+        mfaVerified: true,
+        mode: 'simulated-demo',
+      };
+      setState((prev) => ({
+        ...prev,
+        activeHospitalId: hosp.id,
+        activeBranchId: hosp.branches[0]?.id ?? prev.activeBranchId,
+      }));
+      setSession(nextSession);
+      notifyToast(`Signed in to ${hosp.name} — Hospital Admin Portal`);
+      return { ok: true, message: 'Signed in.', data: nextSession };
+    }
+
     const validAdmins = [
       'admin@verdantvalley-demo.org',
       'operations@verdantvalley-demo.org',
@@ -609,21 +832,34 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!validAdmins.includes(cleanEmail) || password.trim().length < 4) {
       return {
         ok: false,
-        message: 'Invalid demo administrator credentials. Use admin@verdantvalley-demo.org / AdminDemo2026.',
+        message: 'Invalid hospital administrator credentials. Use admin@verdantvalley-demo.org / AdminDemo2026.',
       };
     }
+    const targetHospId = 'hosp-verdant-01';
+    const opAccess = checkHospitalOperationalAccess(stateRef.current, targetHospId);
+    if (!opAccess.allowed) {
+      return { ok: false, message: opAccess.reason || 'Hospital is currently suspended or not approved.' };
+    }
+    const hosp = stateRef.current.hospitals.find((h) => h.id === targetHospId) ?? activeHospital;
     const nextSession: AuthSession = {
       role: 'admin',
       userId: 'admin-01',
       name: 'Elena Rostova (Hospital Admin)',
       email: cleanEmail,
-      hospitalId: activeHospital.id,
-      branchId: activeBranch.id,
+      hospitalId: hosp.id,
+      branchId: hosp.branches[0]?.id ?? activeBranch.id,
       loggedInAt: new Date().toISOString(),
+      emailVerified: true,
+      mfaVerified: true,
       mode: 'simulated-demo',
     };
+    setState((prev) => ({
+      ...prev,
+      activeHospitalId: hosp.id,
+      activeBranchId: hosp.branches[0]?.id ?? prev.activeBranchId,
+    }));
     setSession(nextSession);
-    notifyToast('Signed in to Hospital Administrator Command Center');
+    notifyToast(`Signed in to ${hosp.name} — Hospital Administrator Portal`);
     return { ok: true, message: 'Signed in.', data: nextSession };
   };
 
@@ -2806,6 +3042,236 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true, message: res.message, data: res.data };
   };
 
+  // ========================================================================
+  // PLATFORM SUPER ADMIN, HOSPITAL ONBOARDING & PROMOTIONS ACTIONS
+  // ========================================================================
+
+  const requestBackendHospitalIds = async (): Promise<Partial<BackendIssuedHospitalIds> | undefined> => {
+    if (!session || session.role !== 'super-admin') return undefined;
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-mediflow-role': 'super-admin',
+        'x-mediflow-owner-email': session.email,
+      };
+      const res = await fetch('/api/platform/hospitals/generate-id', {
+        method: 'POST',
+        headers,
+      });
+      if (!res.ok) return undefined;
+      return (await res.json()) as Partial<BackendIssuedHospitalIds>;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const saveOrSubmitHospitalApplication: MediFlowContextValue['saveOrSubmitHospitalApplication'] = (input) => {
+    const res = engineSaveOrSubmitHospitalApplication(stateRef.current, input);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const uploadHospitalVerificationDocument: MediFlowContextValue['uploadHospitalVerificationDocument'] = (input) => {
+    const res = engineUploadHospitalDocument(stateRef.current, input);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const authorizeHospitalDocumentPreview: MediFlowContextValue['authorizeHospitalDocumentPreview'] = (
+    documentId,
+    applicantVerificationEmail
+  ) => engineAuthorizeHospitalDocumentAccess(stateRef.current, session, documentId, applicantVerificationEmail);
+
+  const updateHospitalApplicationReview: MediFlowContextValue['updateHospitalApplicationReview'] = (
+    applicationId,
+    updates
+  ) => {
+    const res = engineUpdateApplicationReview(stateRef.current, session, applicationId, updates);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const verifyHospitalDocument: MediFlowContextValue['verifyHospitalDocument'] = (
+    documentId,
+    status,
+    reviewerNotes
+  ) => {
+    const res = engineVerifyHospitalDocument(stateRef.current, session, documentId, status, reviewerNotes);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const requestAdditionalHospitalDocuments: MediFlowContextValue['requestAdditionalHospitalDocuments'] = (
+    applicationId,
+    note
+  ) => {
+    const res = engineRequestAdditionalDocuments(stateRef.current, session, applicationId, note);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const approveHospitalApplication: MediFlowContextValue['approveHospitalApplication'] = async (
+    applicationId,
+    reviewerNotes
+  ) => {
+    const backendIssuedIds = await requestBackendHospitalIds();
+    const res = engineApproveHospitalApplication(stateRef.current, session, applicationId, {
+      reviewerNotes,
+      backendIssuedIds,
+    });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const rejectHospitalApplication: MediFlowContextValue['rejectHospitalApplication'] = (
+    applicationId,
+    rejectionReason
+  ) => {
+    const res = engineRejectHospitalApplication(stateRef.current, session, applicationId, rejectionReason);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const createHospitalDirect: MediFlowContextValue['createHospitalDirect'] = async (input) => {
+    const backendIssuedIds = await requestBackendHospitalIds();
+    const res = engineCreateHospitalDirect(stateRef.current, session, input, { backendIssuedIds });
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const setHospitalOperationalStatus: MediFlowContextValue['setHospitalOperationalStatus'] = (
+    hospitalId,
+    action,
+    reason
+  ) => {
+    const res = engineSetHospitalOperationalStatus(stateRef.current, session, hospitalId, action, reason);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, action === 'ACTIVATE' ? 'success' : 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const assignHospitalAdmin: MediFlowContextValue['assignHospitalAdmin'] = (input) => {
+    const res = engineAssignHospitalAdmin(stateRef.current, session, input);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const activateHospitalAdminInvitation: MediFlowContextValue['activateHospitalAdminInvitation'] = (input) => {
+    const res = engineActivateHospitalAdminInvitation(stateRef.current, input);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const revokeHospitalAdmin: MediFlowContextValue['revokeHospitalAdmin'] = (invitationId, reason) => {
+    const res = engineRevokeHospitalAdmin(stateRef.current, session, invitationId, reason);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'warning');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const attemptPromoteSuperAdmin: MediFlowContextValue['attemptPromoteSuperAdmin'] = (targetEmail) => {
+    const res = engineAttemptPromoteSuperAdmin(stateRef.current, session, targetEmail);
+    commitState(res.nextState);
+    notifyToast(res.message, 'error');
+    return { ok: false, message: res.message };
+  };
+
+  const createHospitalPromotion: MediFlowContextValue['createHospitalPromotion'] = (input) => {
+    const res = engineCreateHospitalPromotion(stateRef.current, session, input);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'success');
+    return { ok: true, message: res.message, data: res.data };
+  };
+
+  const toggleHospitalPromotion: MediFlowContextValue['toggleHospitalPromotion'] = (promotionId, active) => {
+    const res = engineToggleHospitalPromotion(stateRef.current, session, promotionId, active);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message };
+  };
+
+  const deleteHospitalPromotion: MediFlowContextValue['deleteHospitalPromotion'] = (promotionId) => {
+    const res = engineDeleteHospitalPromotion(stateRef.current, session, promotionId);
+    if (!res.ok) {
+      notifyToast(res.message, 'error');
+      return { ok: false, message: res.message };
+    }
+    commitState(res.nextState);
+    notifyToast(res.message, 'info');
+    return { ok: true, message: res.message };
+  };
+
+  const logoutWithCleanup = () => {
+    void signOutFirebaseClient();
+    logout();
+  };
+
   return (
     <MediFlowContext.Provider
       value={{
@@ -2817,6 +3283,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         toasts,
         dismissToast,
         notifyToast,
+        loginAsSuperAdmin,
         loginAsAdmin,
         loginAsReceptionist,
         loginAsPharmacist,
@@ -2825,7 +3292,24 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         requestPatientOtp,
         verifyPatientOtp,
         registerAndLoginPatient,
-        logout,
+        logout: logoutWithCleanup,
+        saveOrSubmitHospitalApplication,
+        uploadHospitalVerificationDocument,
+        authorizeHospitalDocumentPreview,
+        updateHospitalApplicationReview,
+        verifyHospitalDocument,
+        requestAdditionalHospitalDocuments,
+        approveHospitalApplication,
+        rejectHospitalApplication,
+        createHospitalDirect,
+        setHospitalOperationalStatus,
+        assignHospitalAdmin,
+        activateHospitalAdminInvitation,
+        revokeHospitalAdmin,
+        attemptPromoteSuperAdmin,
+        createHospitalPromotion,
+        toggleHospitalPromotion,
+        deleteHospitalPromotion,
         setActiveHospitalBranch,
         setSelectedDoctorId,
         setSelectedPatientId,

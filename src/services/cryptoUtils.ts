@@ -192,12 +192,17 @@ export const ALL_MEDICAL_DOCUMENT_CATEGORIES: MedicalDocumentCategory[] = [
 /**
  * Generates a realistic safe PNG/PDF demo placeholder data URL for seeded records or synthetic uploads.
  */
-export function buildSafeDemoPdfDataUrl(title: string, subtitle: string): string {
+export function buildSafeDemoPdfDataUrl(title: string, subtitle: string | string[]): string {
   // Minimal valid single-page PDF 1.4 binary encoded as base64 (safe application/pdf MIME)
-  const sanitize = (s: string) => s.replace(/[()\\]/g, '').slice(0, 68);
+  const sanitize = (s: unknown) => String(s ?? '').replace(/[()\\]/g, '').slice(0, 72);
   const textLine1 = sanitize(title);
-  const textLine2 = sanitize(subtitle);
-  const stream = `BT /F1 14 Tf 50 740 Td (${textLine1}) Tj 0 -24 Td /F1 10 Tf (${textLine2}) Tj 0 -20 Td (MediFlow AI Private Medical Record - Confidential) Tj ET`;
+  const subtitleLines = Array.isArray(subtitle)
+    ? subtitle.slice(0, 5).map((line) => sanitize(line))
+    : [sanitize(subtitle)];
+  const subtitleOps = subtitleLines
+    .map((line) => `0 -18 Td /F1 10 Tf (${line}) Tj`)
+    .join(' ');
+  const stream = `BT /F1 14 Tf 50 740 Td (${textLine1}) Tj ${subtitleOps} 0 -22 Td (MediFlow AI Private Record - Confidential) Tj ET`;
   const pdf = [
     '%PDF-1.4',
     '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',

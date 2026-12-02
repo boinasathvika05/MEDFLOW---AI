@@ -6,17 +6,43 @@ import {
   PatientTab,
   PharmacistTab,
   ReceptionistTab,
+  SuperAdminTab,
   UserRole,
 } from '../types/mediflow';
 
+/**
+ * Single immutable Platform Super Admin account (application creator).
+ * No other user may create, invite, or promote a Super Admin.
+ */
+export const PLATFORM_SUPER_ADMIN_EMAIL = 'boinasathvika05@gmail.com';
+export const PLATFORM_SUPER_ADMIN_USER_ID = 'platform-super-admin-owner';
+
+export function isPlatformSuperAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === PLATFORM_SUPER_ADMIN_EMAIL.toLowerCase();
+}
+
+export function isPlatformSuperAdmin(session: AuthSession | null): boolean {
+  if (!session) return false;
+  return (
+    session.role === 'super-admin' &&
+    session.userId === PLATFORM_SUPER_ADMIN_USER_ID &&
+    isPlatformSuperAdminEmail(session.email) &&
+    session.emailVerified !== false
+  );
+}
+
 export type PortalLoginTarget =
+  | 'super-admin-login'
   | 'admin-login'
   | 'receptionist-login'
   | 'doctor-login'
   | 'pharmacist-login'
-  | 'patient-login';
+  | 'patient-login'
+  | 'hospital-register';
 
 export const PORTAL_BASE_PATHS: Record<UserRole, string> = {
+  'super-admin': '/super-admin',
   admin: '/admin',
   receptionist: '/receptionist',
   doctor: '/doctor',
@@ -25,20 +51,35 @@ export const PORTAL_BASE_PATHS: Record<UserRole, string> = {
 };
 
 export const LOGIN_PATHS: Record<PortalLoginTarget, string> = {
+  'super-admin-login': '/super-admin/login',
   'admin-login': '/admin/login',
   'receptionist-login': '/receptionist/login',
   'doctor-login': '/doctor/login',
   'pharmacist-login': '/pharmacist/login',
   'patient-login': '/patient/login',
+  'hospital-register': '/hospital/register',
 };
 
 export const ROLE_TO_LOGIN_TARGET: Record<UserRole, PortalLoginTarget> = {
+  'super-admin': 'super-admin-login',
   admin: 'admin-login',
   receptionist: 'receptionist-login',
   doctor: 'doctor-login',
   pharmacist: 'pharmacist-login',
   patient: 'patient-login',
 };
+
+const VALID_SUPER_ADMIN_TABS: ReadonlySet<string> = new Set<SuperAdminTab>([
+  'overview',
+  'hospitals',
+  'applications',
+  'documents',
+  'branches',
+  'hospital-admins',
+  'analytics',
+  'audit-logs',
+  'settings',
+]);
 
 const VALID_ADMIN_TABS: ReadonlySet<string> = new Set<AdminTab>([
   'overview',
@@ -57,6 +98,7 @@ const VALID_ADMIN_TABS: ReadonlySet<string> = new Set<AdminTab>([
   'pharmacy',
   'navigation',
   'packages',
+  'promotions',
   'notifications',
   'analytics',
   'ai-assistant',
@@ -131,6 +173,8 @@ const VALID_PATIENT_TABS: ReadonlySet<string> = new Set<PatientTab>([
 
 export function getDefaultTabForRole(role: UserRole): string {
   switch (role) {
+    case 'super-admin':
+      return 'overview';
     case 'admin':
       return 'overview';
     case 'receptionist':
@@ -151,6 +195,8 @@ export function getPortalPath(role: UserRole, tab?: string): string {
 
 export function isValidTabForRole(role: UserRole, tab: string): boolean {
   switch (role) {
+    case 'super-admin':
+      return VALID_SUPER_ADMIN_TABS.has(tab);
     case 'admin':
       return VALID_ADMIN_TABS.has(tab);
     case 'receptionist':
@@ -178,11 +224,12 @@ export interface RouteAccessDecision {
   resolvedTab?: string;
   redirectPath?: string;
   deniedReason?: string;
+  publicRegistration?: boolean;
 }
 
 /**
  * Evaluates a direct URL pathname against the current authenticated session.
- * Prevents direct URL bypass across Admin, Receptionist, Doctor, Pharmacist, and Patient portals.
+ * Prevents direct URL bypass across Super Admin, Admin, Receptionist, Doctor, Pharmacist, and Patient portals.
  */
 export function evaluatePortalRouteAccess(
   session: AuthSession | null,
@@ -190,6 +237,10 @@ export function evaluatePortalRouteAccess(
 ): RouteAccessDecision {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const segments = clean.split('/').filter(Boolean);
+
+  if (clean.toLowerCase() === '/hospital/register') {
+    return { allowed: true, publicRegistration: true };
+  }
 
   if (segments.length === 0) {
     if (!session) return { allowed: true };
@@ -206,6 +257,7 @@ export function evaluatePortalRouteAccess(
   const second = segments[1]?.toLowerCase();
 
   const roleMap: Record<string, UserRole> = {
+    'super-admin': 'super-admin',
     admin: 'admin',
     receptionist: 'receptionist',
     doctor: 'doctor',
@@ -256,6 +308,13 @@ export function evaluatePortalRouteAccess(
 
   // Authenticated user on their own portal prefix
   if (matchedRole === session.role) {
+    if (session.role === 'super-admin' && !isPlatformSuperAdmin(session)) {
+      return {
+        allowed: false,
+        redirectPath: '/super-admin/login',
+        deniedReason: 'Platform Super Admin access is restricted exclusively to the single application owner account.',
+      };
+    }
     const requestedTab = second || getDefaultTabForRole(session.role);
     if (!isValidTabForRole(session.role, requestedTab)) {
       const defaultTab = getDefaultTabForRole(session.role);
@@ -285,6 +344,16 @@ export function evaluatePortalRouteAccess(
 }
 
 export type ProtectedAction =
+  | 'approve_hospital_application'
+  | 'reject_hospital_application'
+  | 'request_hospital_documents'
+  | 'create_hospital_direct'
+  | 'manage_hospital_status'
+  | 'assign_revoke_hospital_admin'
+  | 'view_platform_audit_logs'
+  | 'view_hospital_documents'
+  | 'promote_super_admin'
+  | 'manage_hospital_promotions'
   | 'manage_hospital_config'
   | 'manage_branches'
   | 'manage_departments'
@@ -324,6 +393,17 @@ export interface PermissionCheckResult {
   reason?: string;
 }
 
+const SUPER_ADMIN_ONLY_ACTIONS: ReadonlySet<ProtectedAction> = new Set<ProtectedAction>([
+  'approve_hospital_application',
+  'reject_hospital_application',
+  'request_hospital_documents',
+  'create_hospital_direct',
+  'manage_hospital_status',
+  'assign_revoke_hospital_admin',
+  'view_platform_audit_logs',
+  'view_hospital_documents',
+]);
+
 const ADMIN_ONLY_ACTIONS: ReadonlySet<ProtectedAction> = new Set<ProtectedAction>([
   'manage_hospital_config',
   'manage_branches',
@@ -336,9 +416,42 @@ const ADMIN_ONLY_ACTIONS: ReadonlySet<ProtectedAction> = new Set<ProtectedAction
   'manage_surgery',
   'manage_lab',
   'manage_packages',
+  'manage_hospital_promotions',
   'manage_doc_policy',
   'reset_demo_data',
 ]);
+
+/**
+ * Verifies that a hospital has been explicitly APPROVED by the Platform Super Admin
+ * and is currently operationally active (not suspended or deactivated).
+ * Blocks unapproved or suspended hospitals from operational modules.
+ */
+export function checkHospitalOperationalAccess(
+  state: MediFlowState,
+  hospitalId?: string
+): PermissionCheckResult {
+  if (!hospitalId) {
+    return { allowed: false, reason: 'Hospital context is required for operational access.' };
+  }
+  const hospital = state.hospitals.find((h) => h.id === hospitalId);
+  if (!hospital) {
+    return { allowed: false, reason: 'Hospital record not found or not yet approved by MediFlow Platform Super Admin.' };
+  }
+  const status = hospital.onboardingStatus ?? 'APPROVED';
+  if (status !== 'APPROVED') {
+    return {
+      allowed: false,
+      reason: `Operational modules locked: hospital status is ${status}. Only APPROVED hospitals can access operational portals.`,
+    };
+  }
+  if (hospital.operationalActive === false) {
+    return {
+      allowed: false,
+      reason: 'Operational modules locked: this hospital is currently suspended or deactivated by the Platform Super Admin.',
+    };
+  }
+  return { allowed: true };
+}
 
 /**
  * Authoritative action-level permission enforcement.
@@ -349,9 +462,36 @@ export function checkActionPermission(
   action: ProtectedAction,
   scope: PermissionScope = {}
 ): PermissionCheckResult {
-  // Allow public patient self-registration during unauthenticated onboarding only when explicitly handled via registerAndLoginPatient
   if (!session) {
     return { allowed: false, reason: 'Authentication required to perform this action.' };
+  }
+
+  // HARD SECURITY INVARIANT: No user (not even Super Admin via UI/API) can create or promote another Super Admin
+  if (action === 'promote_super_admin') {
+    return {
+      allowed: false,
+      reason: 'Security policy violation: Platform Super Admin is strictly limited to the single creator account. Promotion is permanently disabled.',
+    };
+  }
+
+  // Platform Super Admin-only governance operations
+  if (SUPER_ADMIN_ONLY_ACTIONS.has(action)) {
+    if (!isPlatformSuperAdmin(session)) {
+      return {
+        allowed: false,
+        reason: `Permission denied: only the Platform Super Admin owner may perform ${action.replace(/_/g, ' ')}.`,
+      };
+    }
+    return { allowed: true };
+  }
+
+  // Platform Super Admin does not mutate day-to-day clinical notes or single-patient clinical queues directly
+  if (session.role === 'super-admin') {
+    if (action === 'reset_demo_data') return { allowed: true };
+    return {
+      allowed: false,
+      reason: 'Platform Super Admin operates at the platform governance layer; operational hospital tasks belong to Hospital Admin and licensed clinical staff.',
+    };
   }
 
   // Enforce hospital scope whenever both session and target specify a hospitalId
@@ -367,7 +507,7 @@ export function checkActionPermission(
     };
   }
 
-  // Strictly Admin-only operations
+  // Strictly Hospital Admin-only operations
   if (ADMIN_ONLY_ACTIONS.has(action)) {
     if (session.role !== 'admin') {
       return {
@@ -541,7 +681,7 @@ export function checkActionPermission(
   }
 }
 
-const VALID_DEMO_ADMIN_EMAILS = new Set([
+export const VALID_DEMO_ADMIN_EMAILS = new Set([
   'admin@verdantvalley-demo.org',
   'operations@verdantvalley-demo.org',
   'director@mediflow-demo.org',
@@ -549,7 +689,7 @@ const VALID_DEMO_ADMIN_EMAILS = new Set([
 
 /**
  * Re-validates a persisted client session against authoritative state records
- * so tampering with localStorage (e.g., changing role to 'admin' or spoofing branchId) is rejected.
+ * so tampering with localStorage (e.g., changing role to 'super-admin', 'admin', or spoofing hospitalId/branchId) is rejected.
  */
 export function validateSessionAgainstState(
   session: AuthSession | null,
@@ -559,12 +699,59 @@ export function validateSessionAgainstState(
   const email = session.email.trim().toLowerCase();
 
   switch (session.role) {
+    case 'super-admin': {
+      if (
+        !isPlatformSuperAdminEmail(email) ||
+        session.userId !== PLATFORM_SUPER_ADMIN_USER_ID ||
+        session.emailVerified === false
+      ) {
+        return null;
+      }
+      return {
+        ...session,
+        role: 'super-admin',
+        userId: PLATFORM_SUPER_ADMIN_USER_ID,
+        email: PLATFORM_SUPER_ADMIN_EMAIL,
+        emailVerified: true,
+      };
+    }
     case 'admin': {
+      // Check active invited Hospital Admin account first
+      const activeInvite = (state.hospitalAdminInvitations ?? []).find(
+        (inv) =>
+          inv.email.toLowerCase() === email &&
+          inv.status === 'ACTIVE' &&
+          inv.emailVerified &&
+          inv.mfaEnrolled
+      );
+      if (activeInvite) {
+        const hosp = state.hospitals.find((h) => h.id === activeInvite.hospitalId);
+        if (!hosp || !checkHospitalOperationalAccess(state, hosp.id).allowed) {
+          return null;
+        }
+        return {
+          ...session,
+          name: activeInvite.inviteeName,
+          email: activeInvite.email,
+          hospitalId: hosp.id,
+          branchId: hosp.branches.some((b) => b.id === session.branchId)
+            ? session.branchId
+            : hosp.branches[0]?.id,
+          emailVerified: true,
+          mfaVerified: true,
+        };
+      }
+
+      // Fallback to seeded demo Hospital Admin for Verdant Valley Medical Center (must remain APPROVED & active)
       if (!VALID_DEMO_ADMIN_EMAILS.has(email) || session.userId !== 'admin-01') {
         return null;
       }
-      const hosp = state.hospitals.find((h) => h.id === session.hospitalId) ?? state.hospitals[0];
-      if (!hosp) return null;
+      const hosp =
+        state.hospitals.find((h) => h.id === (session.hospitalId || 'hosp-verdant-01')) ??
+        state.hospitals.find((h) => h.onboardingStatus === 'APPROVED' && h.operationalActive !== false);
+      if (!hosp || !checkHospitalOperationalAccess(state, hosp.id).allowed) {
+        return null;
+      }
       return {
         ...session,
         hospitalId: hosp.id,
@@ -581,8 +768,7 @@ export function validateSessionAgainstState(
           s.staffRole === 'Receptionist' &&
           s.active
       );
-      if (!staff) return null;
-      // Enforce authoritative hospitalId & branchId from staff directory (never trust tampered storage)
+      if (!staff || !checkHospitalOperationalAccess(state, staff.hospitalId).allowed) return null;
       return {
         ...session,
         name: staff.name,
@@ -595,7 +781,7 @@ export function validateSessionAgainstState(
       const doc = state.doctors.find(
         (d) => d.id === session.userId && d.email.toLowerCase() === email && d.active
       );
-      if (!doc) return null;
+      if (!doc || !checkHospitalOperationalAccess(state, doc.hospitalId).allowed) return null;
       return {
         ...session,
         name: doc.name,
@@ -608,7 +794,7 @@ export function validateSessionAgainstState(
       const store = state.pharmacyStores.find(
         (s) => s.pharmacistEmail.toLowerCase() === email && `pharm-user-${s.branchId}` === session.userId
       );
-      if (!store) return null;
+      if (!store || !checkHospitalOperationalAccess(state, store.hospitalId).allowed) return null;
       return {
         ...session,
         name: store.pharmacistName,

@@ -8,6 +8,7 @@ import {
   PatientLayout,
   PharmacistLayout,
   ReceptionistLayout,
+  SuperAdminLayout,
 } from './components/layouts/RoleLayouts';
 import {
   evaluatePortalRouteAccess,
@@ -22,7 +23,7 @@ const ToastStack: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+      className="fixed bottom-20 lg:bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] sm:w-full pointer-events-none"
       aria-live="polite"
     >
       {toasts.map((t) => (
@@ -30,27 +31,27 @@ const ToastStack: React.FC = () => {
           key={t.id}
           className={`pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium bg-white ${
             t.tone === 'error'
-              ? 'border-[#FECACA] text-[#991B1B]'
+              ? 'border-red-200 text-[#991B1B]'
               : t.tone === 'warning'
-                ? 'border-[#FDE68A] text-[#92400E]'
+                ? 'border-amber-200 text-[#92400E]'
                 : t.tone === 'info'
-                  ? 'border-[#DCE5E0] text-[#10211B]'
-                  : 'border-[#CFE5DA] text-[#0B5D43]'
+                  ? 'border-blue-200 text-[#0F172A]'
+                  : 'border-emerald-200 text-[#166534]'
           }`}
         >
           {t.tone === 'error' || t.tone === 'warning' ? (
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           ) : t.tone === 'info' ? (
-            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#0F7655]" />
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#0F7655]" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#16A34A]" />
           )}
           <span className="flex-1 leading-snug">{t.title}</span>
           <button
             type="button"
             onClick={() => dismissToast(t.id)}
             aria-label="Dismiss notification"
-            className="text-[#7A8F86] hover:text-[#10211B]"
+            className="text-slate-400 hover:text-[#0F172A]"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -77,6 +78,12 @@ const MediFlowRouter: React.FC = () => {
 
     const evaluateUnauthPath = () => {
       const pathname = window.location.pathname;
+      const directLogin = parseLoginTargetFromPath(pathname);
+      if (directLogin) {
+        setUnauthRedirect({ portal: directLogin });
+        return;
+      }
+
       const decision = evaluatePortalRouteAccess(null, pathname);
       if (!decision.allowed && decision.targetRole) {
         const loginTarget = ROLE_TO_LOGIN_TARGET[decision.targetRole];
@@ -88,12 +95,7 @@ const MediFlowRouter: React.FC = () => {
           window.history.replaceState({}, '', decision.redirectPath);
         }
       } else {
-        const directLogin = parseLoginTargetFromPath(pathname);
-        if (directLogin) {
-          setUnauthRedirect({ portal: directLogin });
-        } else {
-          setUnauthRedirect({});
-        }
+        setUnauthRedirect({});
       }
     };
 
@@ -109,6 +111,10 @@ const MediFlowRouter: React.FC = () => {
         authNotice={unauthRedirect.notice}
       />
     );
+  }
+
+  if (session.role === 'super-admin') {
+    return <SuperAdminLayout />;
   }
 
   if (session.role === 'admin') {

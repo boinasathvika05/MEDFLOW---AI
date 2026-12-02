@@ -29,6 +29,12 @@ interface MediFlowAssistantProps {
 }
 
 const ROLE_PROMPTS: Record<UserRole, string[]> = {
+  'super-admin': [
+    'Summarize pending hospital applications and verification status',
+    'List active MediFlow registered hospitals and operational statuses',
+    'Review recent platform security and approval audit entries',
+    'Show Hospital Admin invitation and MFA activation coverage',
+  ],
   patient: [
     'What is my current live queue position and estimated wait?',
     'How do I get from the Main Entrance to Cardiology OPD?',

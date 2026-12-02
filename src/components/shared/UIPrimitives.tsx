@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronRight, Search, X } from 'lucide-react';
 
 export const DoctorAvatar: React.FC<{
   name: string;
   avatarUrl?: string;
   monogramBg?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
-}> = ({ name, avatarUrl, monogramBg = '#0F7655', size = 'md' }) => {
+}> = ({ name, avatarUrl, monogramBg = '#2563EB', size = 'md' }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
   const initials = name
@@ -31,7 +31,7 @@ export const DoctorAvatar: React.FC<{
         alt={name}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className={`${sizeClass} rounded-lg object-cover shrink-0 border border-[#DCE5E0] bg-[#ECF3EF]`}
+        className={`${sizeClass} rounded-xl object-cover shrink-0 border border-[#E2E8F0] bg-[#EFF6FF] shadow-xs`}
       />
     );
   }
@@ -39,10 +39,83 @@ export const DoctorAvatar: React.FC<{
   return (
     <div
       style={{ backgroundColor: monogramBg }}
-      className={`${sizeClass} rounded-lg shrink-0 flex items-center justify-center text-white font-semibold tracking-tight select-none`}
+      className={`${sizeClass} rounded-xl shrink-0 flex items-center justify-center text-white font-semibold tracking-tight select-none shadow-xs`}
       aria-label={name}
     >
       {initials || 'MD'}
+    </div>
+  );
+};
+
+export const Button: React.FC<
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'success';
+    size?: 'sm' | 'md' | 'lg';
+  }
+> = ({ variant = 'primary', size = 'md', className = '', type = 'button', ...props }) => {
+  const variantStyles: Record<string, string> = {
+    primary: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border border-transparent shadow-xs',
+    secondary: 'bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE]',
+    outline: 'bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#CBD5E1]',
+    ghost: 'bg-transparent hover:bg-[#F1F5F9] text-[#475569] border border-transparent',
+    danger: 'bg-[#DC2626] hover:bg-[#B91C1C] text-white border border-transparent shadow-xs',
+    success: 'bg-[#16A34A] hover:bg-[#15803D] text-white border border-transparent shadow-xs',
+  };
+  const sizeStyles: Record<string, string> = {
+    sm: 'px-3 py-1.5 text-xs min-h-[34px]',
+    md: 'px-4 py-2 text-sm min-h-[40px]',
+    lg: 'px-5 py-2.5 text-sm min-h-[44px]',
+  };
+  return (
+    <button
+      type={type}
+      className={`inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      {...props}
+    />
+  );
+};
+
+export const Card: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+  padded?: boolean;
+}> = ({ children, className = '', padded = true }) => (
+  <div
+    className={`bg-white border border-[#E2E8F0] rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+      padded ? 'p-5' : ''
+    } ${className}`}
+  >
+    {children}
+  </div>
+);
+
+export const StatCard: React.FC<{
+  label: string;
+  value: string | number;
+  helper?: string;
+  icon?: React.ReactNode;
+  tone?: 'blue' | 'green' | 'amber' | 'red' | 'slate' | 'purple';
+}> = ({ label, value, helper, icon, tone = 'blue' }) => {
+  const iconTone: Record<string, string> = {
+    blue: 'bg-[#EFF6FF] text-[#2563EB]',
+    green: 'bg-[#F0FDF4] text-[#16A34A]',
+    amber: 'bg-[#FFFBEB] text-[#D97706]',
+    red: 'bg-[#FEF2F2] text-[#DC2626]',
+    slate: 'bg-[#F1F5F9] text-[#334155]',
+    purple: 'bg-[#F5F3FF] text-[#7C3AED]',
+  };
+  return (
+    <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-[#64748B] truncate">{label}</p>
+        <p className="text-2xl font-bold text-[#0F172A] tabular-nums mt-1 tracking-tight">{value}</p>
+        {helper && <p className="text-xs text-[#64748B] mt-1 truncate">{helper}</p>}
+      </div>
+      {icon && (
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconTone[tone]}`}>
+          {icon}
+        </div>
+      )}
     </div>
   );
 };
@@ -65,7 +138,7 @@ export const Modal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0C1914]/45 backdrop-blur-[2px] p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 backdrop-blur-[2px] p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
@@ -74,20 +147,20 @@ export const Modal: React.FC<{
       }}
     >
       <div
-        className={`w-full ${widthClass} bg-white border border-[#DCE5E0] rounded-xl shadow-xl overflow-hidden my-auto`}
+        className={`w-full ${widthClass} bg-white border border-[#E2E8F0] rounded-2xl shadow-xl overflow-hidden my-auto`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E5ECE8]">
+        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0]">
           <div>
-            <h2 id="modal-title" className="text-lg font-semibold text-[#10211B]">
+            <h2 id="modal-title" className="text-lg font-semibold text-[#0F172A]">
               {title}
             </h2>
-            {subtitle && <p className="text-sm text-[#546860] mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-sm text-[#64748B] mt-0.5">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 rounded-lg text-[#546860] hover:text-[#10211B] hover:bg-[#F1F6F3] transition-colors shrink-0"
+            className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -98,6 +171,162 @@ export const Modal: React.FC<{
   );
 };
 
+export const ConfirmDialog: React.FC<{
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}> = ({
+  open,
+  title,
+  description,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  destructive = false,
+  onConfirm,
+  onCancel,
+}) => (
+  <Modal open={open} onClose={onCancel} title={title} maxWidth="md">
+    <p className="text-sm text-[#475569] leading-relaxed">{description}</p>
+    <div className="mt-5 flex items-center justify-end gap-2">
+      <Button variant="outline" onClick={onCancel}>
+        {cancelLabel}
+      </Button>
+      <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
+        {confirmLabel}
+      </Button>
+    </div>
+  </Modal>
+);
+
+export const Drawer: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}> = ({ open, onClose, title, subtitle, children }) => {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div
+        className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[1px]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside className="relative z-10 w-full max-w-xl bg-white border-l border-[#E2E8F0] shadow-2xl flex flex-col h-full">
+        <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#0F172A]">{title}</h2>
+            {subtitle && <p className="text-xs text-[#64748B] mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close drawer"
+            className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+      </aside>
+    </div>
+  );
+};
+
+export const Breadcrumbs: React.FC<{
+  items: Array<{ label: string; onClick?: () => void }>;
+}> = ({ items }) => (
+  <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
+    {items.map((item, idx) => {
+      const isLast = idx === items.length - 1;
+      return (
+        <React.Fragment key={`${item.label}-${idx}`}>
+          {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />}
+          {item.onClick && !isLast ? (
+            <button
+              type="button"
+              onClick={item.onClick}
+              className="hover:text-[#2563EB] transition-colors truncate"
+            >
+              {item.label}
+            </button>
+          ) : (
+            <span className={isLast ? 'font-semibold text-[#0F172A] truncate' : 'truncate'}>
+              {item.label}
+            </span>
+          )}
+        </React.Fragment>
+      );
+    })}
+  </nav>
+);
+
+export const SearchFilterBar: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  children?: React.ReactNode;
+}> = ({ value, onChange, placeholder = 'Search...', children }) => (
+  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+    <div className="relative flex-1 min-w-[200px]">
+      <Search className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#CBD5E1] rounded-xl text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
+      />
+    </div>
+    {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+  </div>
+);
+
+export const SegmentedTabs: React.FC<{
+  options: Array<{ id: string; label: string; count?: number }>;
+  activeId: string;
+  onChange: (id: string) => void;
+}> = ({ options, activeId, onChange }) => (
+  <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl">
+    {options.map((opt) => {
+      const active = opt.id === activeId;
+      return (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => onChange(opt.id)}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+            active
+              ? 'bg-white text-[#2563EB] shadow-xs'
+              : 'text-[#475569] hover:text-[#0F172A]'
+          }`}
+        >
+          {opt.label}
+          {typeof opt.count === 'number' && (
+            <span className={`ml-1.5 tabular-nums ${active ? 'text-[#2563EB]' : 'text-[#94A3B8]'}`}>
+              {opt.count}
+            </span>
+          )}
+        </button>
+      );
+    })}
+  </div>
+);
+
+export const LoadingSkeleton: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
+  <div className="space-y-3" aria-busy="true" aria-label="Loading">
+    {Array.from({ length: rows }).map((_, i) => (
+      <div key={i} className="h-14 rounded-xl bg-[#E2E8F0]/60 animate-pulse" />
+    ))}
+  </div>
+);
+
 /**
  * Clean unboxed semantic status text (strict zero-pill discipline — color + explicit text label)
  */
@@ -107,7 +336,7 @@ export const StatusLabel: React.FC<{
 }> = ({ status, className = '' }) => {
   const normalized = status.toLowerCase().replace(/_/g, '-');
 
-  let colorClass = 'text-[#4C6058]';
+  let colorClass = 'text-[#475569]';
   if (
     [
       'available',
@@ -130,7 +359,7 @@ export const StatusLabel: React.FC<{
       'discharged',
     ].includes(normalized)
   ) {
-    colorClass = 'text-[#0F7655]';
+    colorClass = 'text-[#16A34A]';
   } else if (
     [
       'in-consultation',
@@ -143,6 +372,8 @@ export const StatusLabel: React.FC<{
       'processing',
       'verifying',
       'under-review',
+      'pending-review',
+      'resubmitted',
       'preparing',
       'out-for-delivery',
       'code-generated',
@@ -151,9 +382,10 @@ export const StatusLabel: React.FC<{
       'recovery',
       'booked',
       'scheduled',
+      'next',
     ].includes(normalized)
   ) {
-    colorClass = 'text-[#0B5D43]';
+    colorClass = 'text-[#2563EB]';
   } else if (
     [
       'waiting',
@@ -167,6 +399,9 @@ export const StatusLabel: React.FC<{
       'pre-op-prep',
       'requested',
       'pending-patient-approval',
+      'pending-verification',
+      'additional-documents-required',
+      'replacement-requested',
       'partially-approved',
       'awaiting-payment',
       'unpaid',
@@ -175,9 +410,10 @@ export const StatusLabel: React.FC<{
       'low-stock',
       'submitted',
       'received',
+      'draft',
     ].includes(normalized)
   ) {
-    colorClass = 'text-[#B45309]';
+    colorClass = 'text-[#D97706]';
   } else if (
     [
       'cancelled',
@@ -195,9 +431,10 @@ export const StatusLabel: React.FC<{
       'maintenance',
       'postponed',
       'out-of-stock',
+      'suspended',
     ].includes(normalized)
   ) {
-    colorClass = 'text-[#B91C1C]';
+    colorClass = 'text-[#DC2626]';
   }
 
   const label = normalized
@@ -218,14 +455,14 @@ export const EmptyState: React.FC<{
   actionLabel?: string;
   onAction?: () => void;
 }> = ({ title, description, actionLabel, onAction }) => (
-  <div className="py-12 px-6 text-center bg-white border border-[#E2EAE6] rounded-xl">
-    <h3 className="text-base font-semibold text-[#10211B]">{title}</h3>
-    <p className="text-sm text-[#546860] mt-1 max-w-md mx-auto">{description}</p>
+  <div className="py-12 px-6 text-center bg-white border border-[#E2E8F0] rounded-2xl">
+    <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
+    <p className="text-sm text-[#64748B] mt-1 max-w-md mx-auto">{description}</p>
     {actionLabel && onAction && (
       <button
         type="button"
         onClick={onAction}
-        className="mt-4 inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap"
+        className="mt-4 inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap"
       >
         {actionLabel}
       </button>
