@@ -40,7 +40,7 @@ import {
   StatusLabel,
 } from '../shared/UIPrimitives';
 import { PLATFORM_SUPER_ADMIN_EMAIL } from '../../services/rbacPolicy';
-import { checkSupabaseReadOnlyHealth, SupabaseHealthCheckResult } from '../../lib/supabase';
+import { checkSupabaseReadOnlyHealth, SupabaseConnectivityReport } from '../../lib/supabase';
 
 interface SuperAdminPortalProps {
   activeTab: SuperAdminTab;
@@ -105,7 +105,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   });
 
   // Supabase health status
-  const [supabaseHealth, setSupabaseHealth] = useState<SupabaseHealthCheckResult | null>(null);
+  const [supabaseHealth, setSupabaseHealth] = useState<SupabaseConnectivityReport | null>(null);
   const [serverSupabaseStatus, setServerSupabaseStatus] = useState<{
     configured: boolean;
     connected: boolean;

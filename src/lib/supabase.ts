@@ -66,6 +66,8 @@ export interface SupabaseConnectivityReport {
   checkedAt: string;
 }
 
+export type SupabaseHealthCheckResult = SupabaseConnectivityReport;
+
 /**
  * Performs a safe, read-only connectivity check without exposing credentials.
  */

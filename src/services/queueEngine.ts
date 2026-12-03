@@ -796,7 +796,7 @@ export function getAuthorizedPatientQueueView(
       doctorId: calc.doctor.id,
       doctorName: calc.doctor.name,
       doctorSpecialization: calc.doctor.specialization,
-      doctorAvatarUrl: calc.doctor.photoUrl,
+      doctorAvatarUrl: calc.doctor.avatarUrl,
       doctorMonogramBg: calc.doctor.monogramBg,
       roomNumber: calc.doctor.roomNumber,
       sessionId: activeEntry.sessionId || DEFAULT_QUEUE_SESSION_ID,

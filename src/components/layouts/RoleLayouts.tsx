@@ -708,7 +708,7 @@ export const SuperAdminLayout: React.FC = () => {
     )
   ).length;
   const pendingDocsCount = state.hospitalDocuments.filter(
-    (d) => d.verificationStatus === 'PENDING'
+    (d) => d.verificationStatus === 'PENDING_VERIFICATION'
   ).length;
 
   return (
