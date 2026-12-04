@@ -1,9 +1,129 @@
-import { MediFlowState } from '../types/mediflow';
+import { Hospital, HospitalBranch, MediFlowState } from '../types/mediflow';
 import { buildSafeDemoPdfDataUrl } from '../services/cryptoUtils';
 
-export const STORAGE_KEY = 'mediflow_ai_enterprise_state_v8';
+export const IS_DEMO_MODE =
+  typeof import.meta !== 'undefined' &&
+  (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ENABLE_DEMO_MODE === 'true';
+
+export const STORAGE_KEY = IS_DEMO_MODE
+  ? 'mediflow_ai_demo_state_v8'
+  : 'mediflow_ai_live_state_v9';
 export const AUTH_STORAGE_KEY = 'mediflow_ai_auth_session_v2';
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
+
+export const EMPTY_BRANCH_PLACEHOLDER: HospitalBranch = {
+  id: '',
+  hospitalId: '',
+  name: 'No Active Branch Yet',
+  code: 'UNASSIGNED',
+  address: 'Onboard and approve a hospital to activate live branches',
+  city: '',
+  phone: '',
+  opdHours: 'Not configured',
+  emergencyHours: 'Not configured',
+  floors: [],
+  entrances: [],
+  exits: [],
+  parkingInfo: '',
+  buildings: [],
+  active: false,
+};
+
+export const EMPTY_HOSPITAL_PLACEHOLDER: Hospital = {
+  id: '',
+  mediflowRegNumber: '',
+  legalName: 'No Hospital Configured Yet',
+  name: 'MediFlow AI Live Network',
+  hospitalType: 'Multi-Specialty Network',
+  governmentRegNumber: '',
+  registrationAuthority: '',
+  tagline: 'Real-time clinical operations platform — register & approve a hospital to begin.',
+  address: '',
+  city: '',
+  state: '',
+  district: '',
+  pinCode: '',
+  phone: '',
+  email: '',
+  website: '',
+  onboardingStatus: 'DRAFT',
+  operationalActive: false,
+  opdHours: 'Not configured',
+  emergencyHours: 'Not configured',
+  bedCount: 0,
+  accreditation: 'Real-Time Live Mode',
+  imageUrl: '/src/assets/images/hospital_exterior_1795874484160.jpg',
+  facilities: [],
+  branches: [],
+};
+
+export function createEmptyLiveState(): MediFlowState {
+  const nowISO = new Date().toISOString();
+  return {
+    version: STATE_VERSION,
+    activeHospitalId: '',
+    activeBranchId: '',
+    hospitals: [],
+    departments: [],
+    doctors: [],
+    doctorInvitations: [],
+    staff: [],
+    patients: [],
+    documents: [],
+    documentAccessPolicy: {
+      codeTtlMinutes: 5,
+      sessionTtlMinutes: 60,
+      allowDoctorDownload: true,
+      maxVerifyAttemptsPerWindow: 5,
+      rateLimitWindowMinutes: 10,
+    },
+    documentAccessRequests: [],
+    documentAccessApprovals: [],
+    documentAuthCodes: [],
+    documentAccessSessions: [],
+    documentAccessEvents: [],
+    documentVerifyRateLimits: {},
+    appointments: [],
+    visits: [],
+    queueEntries: [],
+    queueMeta: {},
+    queuePolicy: {
+      appointmentWindowMinutes: 15,
+      walkInInsertionNote: '1 walk-in interleaved per 2 scheduled check-ins when OPD is active',
+      lateArrivalGraceMinutes: 10,
+      allowEmergencyOverride: true,
+      congestionThresholdWaiting: 4,
+    },
+    beds: [],
+    admissions: [],
+    surgeries: [],
+    labCatalog: [],
+    labOrders: [],
+    medicineCatalog: [],
+    pharmacyOrders: [],
+    pharmacyStores: [],
+    pharmacyInventory: [],
+    inventoryChangeLogs: [],
+    smartPharmacyOrders: [],
+    pharmacyBills: [],
+    pharmacyPayments: [],
+    packages: [],
+    packageEnquiries: [],
+    campusLocations: [],
+    notifications: [],
+    historicalMetrics: [],
+    hospitalApplications: [],
+    hospitalDocuments: [],
+    hospitalAdminInvitations: [],
+    hospitalApprovalHistory: [],
+    platformAuditLogs: [],
+    hospitalPromotions: [],
+    mediflowIdSequence: 100,
+    selectedDoctorId: '',
+    selectedPatientId: '',
+    lastUpdated: nowISO,
+  };
+}
 
 export function getTodayISO(): string {
   const now = new Date();

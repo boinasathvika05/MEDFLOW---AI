@@ -62,7 +62,7 @@ const ToastStack: React.FC = () => {
 };
 
 const MediFlowRouter: React.FC = () => {
-  const { session } = useMediFlow();
+  const { session, authInitializing } = useMediFlow();
   const [unauthRedirect, setUnauthRedirect] = useState<{
     portal?: PortalLoginTarget;
     notice?: string;
@@ -71,7 +71,7 @@ const MediFlowRouter: React.FC = () => {
   // Direct URL protection for unauthenticated visits to protected portal paths
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (session) {
+    if (authInitializing || session) {
       setUnauthRedirect({});
       return;
     }
@@ -102,7 +102,18 @@ const MediFlowRouter: React.FC = () => {
     evaluateUnauthPath();
     window.addEventListener('popstate', evaluateUnauthPath);
     return () => window.removeEventListener('popstate', evaluateUnauthPath);
-  }, [session]);
+  }, [session, authInitializing]);
+
+  if (authInitializing) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="text-center space-y-2">
+          <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-medium text-[#64748B]">Verifying Firebase session…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!session) {
     return (

@@ -12,6 +12,7 @@ import {
 import { useMediFlow } from '../../context/MediFlowContext';
 import { HospitalDocumentType } from '../../types/mediflow';
 import { Button, Card, StatusLabel } from '../shared/UIPrimitives';
+import { uploadPrivateVerificationDocApi } from '../../services/apiClient';
 
 interface HospitalRegistrationPageProps {
   onBack: () => void;
@@ -128,25 +129,20 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
         reader.readAsDataURL(file);
       });
 
-      // Attempt trusted backend private file storage first; fall back cleanly to local state preview
+      // Upload via authenticated private storage API (magic-byte validated server-side)
       let storageKey: string | undefined;
       try {
-        const resp = await fetch('/api/platform/documents/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            applicationId: appId,
-            fileName: file.name,
-            mimeType: file.type,
-            base64Data: dataUrl,
-          }),
+        const resp = await uploadPrivateVerificationDocApi({
+          applicationId: appId,
+          fileName: file.name,
+          mimeType: file.type,
+          base64Data: dataUrl,
         });
-        if (resp.ok) {
-          const json = (await resp.json()) as { storageKey?: string };
-          storageKey = json.storageKey;
+        if (resp.ok && resp.data?.storageKey) {
+          storageKey = resp.data.storageKey;
         }
       } catch {
-        // offline/local fallback
+        // local state fallback when unauthenticated applicant saves draft before sign-in
       }
 
       uploadHospitalVerificationDocument({

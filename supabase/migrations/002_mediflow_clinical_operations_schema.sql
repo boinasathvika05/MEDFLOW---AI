@@ -3,18 +3,25 @@
 -- Patients, Appointments, Dynamic Queues & Deduplicated Notifications
 -- ============================================================================
 -- Non-destructive, idempotent PostgreSQL migration.
--- Builds on 001_mediflow_phase1_schema.sql.
+-- Builds on 001_mediflow_phase1_schema.sql (without modifying 001).
 --
--- Design invariants:
--- 1. UUID primary keys, strict foreign keys, check constraints, timestamps.
--- 2. Every hospital-owned record carries hospital_id; branch-scoped records
---    carry both hospital_id and branch_id.
--- 3. Global patient identity (`patients`) is strictly separated from
---    hospital-specific registrations (`patient_hospital_registrations`) and
---    hospital-scoped clinical records so one patient can register at multiple
---    hospitals without cross-hospital clinical leakage.
--- 4. Row Level Security (RLS) is enabled on every table (default-deny until
---    Phase C role policies are deployed and tested).
+-- Relational Integrity & Security Invariants:
+-- 1. UUID primary keys, composite unique keys, composite foreign keys,
+--    check constraints, indexes, and updated_at triggers.
+-- 2. Every branch_id is guaranteed to belong to its specified hospital_id via
+--    composite FK (hospital_id, branch_id) -> hospital_branches(hospital_id, id).
+-- 3. Every department belongs to the same (hospital_id, branch_id) referenced
+--    by its doctors, staff, appointments, visits, and queue sessions.
+-- 4. Appointments enforce that hospital, branch, department, doctor, and
+--    patient hospital registration all belong to the same tenant hierarchy.
+-- 5. Queue entries enforce that queue session, doctor, department, branch,
+--    and hospital all belong together (and optional appointment/visit links
+--    belong to the same tenant, doctor, and patient).
+-- 6. Visits and queue events enforce equivalent composite relational integrity.
+-- 7. Global patient identity (`patients`) stays separated from hospital-scoped
+--    registrations (`patient_hospital_registrations`) and clinical records.
+-- 8. Row Level Security (RLS) is enabled on every table (default-deny;
+--    role-specific policies are authored in Phase C migration 004).
 -- ============================================================================
 
 -- Shared updated_at trigger helper (fixed search_path)
@@ -30,12 +37,23 @@ end;
 $$;
 
 -- ----------------------------------------------------------------------------
+-- 0. PREREQUISITE COMPOSITE UNIQUE KEY ON hospital_branches (without modifying 001)
+-- Enables composite FK (hospital_id, branch_id) -> hospital_branches(hospital_id, id)
+-- so a branch from Hospital A can NEVER be linked to Hospital B records.
+-- ----------------------------------------------------------------------------
+do $$ begin
+  alter table public.hospital_branches
+    add constraint uq_hospital_branches_hospital_id_id unique (hospital_id, id);
+exception when duplicate_object then null;
+end $$;
+
+-- ----------------------------------------------------------------------------
 -- 1. DEPARTMENTS (Hospital + Branch Scoped)
 -- ----------------------------------------------------------------------------
 create table if not exists public.departments (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
+  branch_id uuid not null,
   code text not null,
   name text not null,
   description text,
@@ -44,6 +62,12 @@ create table if not exists public.departments (
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_departments_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  constraint uq_departments_hospital_branch_id
+    unique (hospital_id, branch_id, id),
   unique (hospital_id, branch_id, code),
   unique (hospital_id, branch_id, name)
 );
@@ -62,8 +86,8 @@ create trigger trg_departments_updated_at
 create table if not exists public.doctors (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid not null references public.departments(id) on delete restrict,
+  branch_id uuid not null,
+  department_id uuid not null,
   user_uid text references public.user_profiles(firebase_uid) on delete set null,
   full_name text not null,
   email text not null,
@@ -81,6 +105,16 @@ create table if not exists public.doctors (
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_doctors_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  constraint fk_doctors_hospital_branch_department
+    foreign key (hospital_id, branch_id, department_id)
+    references public.departments(hospital_id, branch_id, id)
+    on delete restrict,
+  constraint uq_doctors_tenant_scope_id
+    unique (hospital_id, branch_id, department_id, id),
   unique (hospital_id, email),
   unique (hospital_id, license_number)
 );
@@ -101,8 +135,8 @@ create trigger trg_doctors_updated_at
 create table if not exists public.staff (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid references public.departments(id) on delete set null,
+  branch_id uuid not null,
+  department_id uuid,
   user_uid text references public.user_profiles(firebase_uid) on delete set null,
   full_name text not null,
   email text not null,
@@ -114,6 +148,15 @@ create table if not exists public.staff (
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_staff_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  -- MATCH SIMPLE (PostgreSQL default): enforced whenever department_id IS NOT NULL
+  constraint fk_staff_hospital_branch_department
+    foreign key (hospital_id, branch_id, department_id)
+    references public.departments(hospital_id, branch_id, id)
+    on delete restrict,
   unique (hospital_id, email)
 );
 
@@ -163,13 +206,21 @@ create table if not exists public.patient_hospital_registrations (
   id uuid primary key default gen_random_uuid(),
   patient_id uuid not null references public.patients(id) on delete cascade,
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  primary_branch_id uuid not null references public.hospital_branches(id) on delete restrict,
+  primary_branch_id uuid not null,
   hospital_mrn text not null,
   registration_status text not null default 'ACTIVE'
     check (registration_status in ('ACTIVE', 'INACTIVE', 'MERGED')),
   registered_by_uid text references public.user_profiles(firebase_uid) on delete set null,
   registered_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_patient_hosp_reg_hospital_branch
+    foreign key (hospital_id, primary_branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete restrict,
+  constraint uq_patient_hosp_reg_hospital_patient
+    unique (hospital_id, patient_id),
+  constraint uq_patient_hosp_reg_hospital_patient_id
+    unique (hospital_id, patient_id, id),
   unique (patient_id, hospital_id),
   unique (hospital_id, hospital_mrn)
 );
@@ -185,16 +236,18 @@ create trigger trg_patient_hosp_reg_updated_at
   for each row execute function public.set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 6. APPOINTMENTS (Hospital + Branch + Doctor + Patient Scoped)
+-- 6. APPOINTMENTS (Hospital + Branch + Department + Doctor + Patient Scoped)
+-- Enforces that branch, department, doctor, and patient registration all belong
+-- to the exact same hospital (and branch/department for doctor).
 -- ----------------------------------------------------------------------------
 create table if not exists public.appointments (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid not null references public.departments(id) on delete restrict,
-  doctor_id uuid not null references public.doctors(id) on delete restrict,
+  branch_id uuid not null,
+  department_id uuid not null,
+  doctor_id uuid not null,
   patient_id uuid not null references public.patients(id) on delete restrict,
-  patient_registration_id uuid references public.patient_hospital_registrations(id) on delete set null,
+  patient_registration_id uuid,
   booking_code text not null,
   appointment_date date not null,
   time_slot text not null,
@@ -206,6 +259,30 @@ create table if not exists public.appointments (
   cancel_reason text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_appointments_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  constraint fk_appointments_hospital_branch_department
+    foreign key (hospital_id, branch_id, department_id)
+    references public.departments(hospital_id, branch_id, id)
+    on delete restrict,
+  constraint fk_appointments_doctor_scope
+    foreign key (hospital_id, branch_id, department_id, doctor_id)
+    references public.doctors(hospital_id, branch_id, department_id, id)
+    on delete restrict,
+  -- Guarantees patient is registered at this exact hospital
+  constraint fk_appointments_patient_hospital_registration_pair
+    foreign key (hospital_id, patient_id)
+    references public.patient_hospital_registrations(hospital_id, patient_id)
+    on delete restrict,
+  -- When patient_registration_id is provided, guarantees it matches (hospital_id, patient_id)
+  constraint fk_appointments_patient_registration_exact
+    foreign key (hospital_id, patient_id, patient_registration_id)
+    references public.patient_hospital_registrations(hospital_id, patient_id, id)
+    on delete restrict,
+  constraint uq_appointments_full_scope_id
+    unique (hospital_id, branch_id, department_id, doctor_id, patient_id, id),
   unique (hospital_id, booking_code)
 );
 
@@ -228,15 +305,17 @@ create trigger trg_appointments_updated_at
 
 -- ----------------------------------------------------------------------------
 -- 7. VISITS (Unified Clinical Encounter Record)
+-- Enforces hospital/branch/department/doctor/patient registration consistency
+-- and ensures optional appointment_id belongs to the exact same tenant & patient.
 -- ----------------------------------------------------------------------------
 create table if not exists public.visits (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid not null references public.departments(id) on delete restrict,
-  doctor_id uuid not null references public.doctors(id) on delete restrict,
+  branch_id uuid not null,
+  department_id uuid not null,
+  doctor_id uuid not null,
   patient_id uuid not null references public.patients(id) on delete restrict,
-  appointment_id uuid references public.appointments(id) on delete set null,
+  appointment_id uuid,
   visit_code text not null,
   visit_type text not null check (visit_type in ('appointment', 'walk-in', 'emergency')),
   visit_status text not null default 'BOOKED'
@@ -248,6 +327,29 @@ create table if not exists public.visits (
   total_duration_minutes integer check (total_duration_minutes is null or total_duration_minutes >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_visits_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  constraint fk_visits_hospital_branch_department
+    foreign key (hospital_id, branch_id, department_id)
+    references public.departments(hospital_id, branch_id, id)
+    on delete restrict,
+  constraint fk_visits_doctor_scope
+    foreign key (hospital_id, branch_id, department_id, doctor_id)
+    references public.doctors(hospital_id, branch_id, department_id, id)
+    on delete restrict,
+  constraint fk_visits_patient_hospital_registration
+    foreign key (hospital_id, patient_id)
+    references public.patient_hospital_registrations(hospital_id, patient_id)
+    on delete restrict,
+  -- MATCH SIMPLE: enforced whenever appointment_id IS NOT NULL
+  constraint fk_visits_appointment_exact
+    foreign key (hospital_id, branch_id, department_id, doctor_id, patient_id, appointment_id)
+    references public.appointments(hospital_id, branch_id, department_id, doctor_id, patient_id, id)
+    on delete restrict,
+  constraint uq_visits_full_scope_id
+    unique (hospital_id, branch_id, department_id, doctor_id, patient_id, id),
   unique (hospital_id, visit_code)
 );
 
@@ -262,14 +364,14 @@ create trigger trg_visits_updated_at
   for each row execute function public.set_updated_at();
 
 -- ----------------------------------------------------------------------------
--- 8. QUEUE SESSIONS (Doctor + Department + Branch + Date Scoped)
+-- 8. QUEUE SESSIONS (Doctor + Department + Branch + Hospital + Date Scoped)
 -- ----------------------------------------------------------------------------
 create table if not exists public.queue_sessions (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid not null references public.departments(id) on delete restrict,
-  doctor_id uuid not null references public.doctors(id) on delete restrict,
+  branch_id uuid not null,
+  department_id uuid not null,
+  doctor_id uuid not null,
   session_date date not null,
   session_label text not null default 'OPD Session',
   is_paused boolean not null default false,
@@ -281,6 +383,22 @@ create table if not exists public.queue_sessions (
   revision bigint not null default 1 check (revision >= 1),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_queue_sessions_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete cascade,
+  constraint fk_queue_sessions_hospital_branch_department
+    foreign key (hospital_id, branch_id, department_id)
+    references public.departments(hospital_id, branch_id, id)
+    on delete restrict,
+  constraint fk_queue_sessions_doctor_scope
+    foreign key (hospital_id, branch_id, department_id, doctor_id)
+    references public.doctors(hospital_id, branch_id, department_id, id)
+    on delete restrict,
+  constraint uq_queue_sessions_full_scope_id
+    unique (hospital_id, branch_id, department_id, doctor_id, id),
+  constraint uq_queue_sessions_hospital_branch_doctor_id
+    unique (hospital_id, branch_id, doctor_id, id),
   unique (hospital_id, branch_id, department_id, doctor_id, session_date, session_label)
 );
 
@@ -294,17 +412,19 @@ create trigger trg_queue_sessions_updated_at
 
 -- ----------------------------------------------------------------------------
 -- 9. QUEUE ENTRIES (Authoritative Ordered Tokens per Queue Session)
+-- Enforces that session, hospital, branch, department, doctor, patient
+-- registration, and optional appointment/visit all belong together.
 -- ----------------------------------------------------------------------------
 create table if not exists public.queue_entries (
   id uuid primary key default gen_random_uuid(),
-  session_id uuid not null references public.queue_sessions(id) on delete cascade,
+  session_id uuid not null,
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  department_id uuid not null references public.departments(id) on delete restrict,
-  doctor_id uuid not null references public.doctors(id) on delete restrict,
+  branch_id uuid not null,
+  department_id uuid not null,
+  doctor_id uuid not null,
   patient_id uuid not null references public.patients(id) on delete restrict,
-  appointment_id uuid references public.appointments(id) on delete set null,
-  visit_id uuid references public.visits(id) on delete set null,
+  appointment_id uuid,
+  visit_id uuid,
   token_number text not null,
   token_sequence integer not null check (token_sequence > 0),
   entry_type text not null check (entry_type in ('appointment', 'walk-in')),
@@ -323,6 +443,24 @@ create table if not exists public.queue_entries (
   last_notified_ahead integer,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint fk_queue_entries_session_full_scope
+    foreign key (hospital_id, branch_id, department_id, doctor_id, session_id)
+    references public.queue_sessions(hospital_id, branch_id, department_id, doctor_id, id)
+    on delete cascade,
+  constraint fk_queue_entries_patient_hospital_registration
+    foreign key (hospital_id, patient_id)
+    references public.patient_hospital_registrations(hospital_id, patient_id)
+    on delete restrict,
+  constraint fk_queue_entries_appointment_exact
+    foreign key (hospital_id, branch_id, department_id, doctor_id, patient_id, appointment_id)
+    references public.appointments(hospital_id, branch_id, department_id, doctor_id, patient_id, id)
+    on delete restrict,
+  constraint fk_queue_entries_visit_exact
+    foreign key (hospital_id, branch_id, department_id, doctor_id, patient_id, visit_id)
+    references public.visits(hospital_id, branch_id, department_id, doctor_id, patient_id, id)
+    on delete restrict,
+  constraint uq_queue_entries_session_scope_id
+    unique (hospital_id, branch_id, doctor_id, session_id, id),
   unique (session_id, token_sequence),
   unique (session_id, token_number)
 );
@@ -346,14 +484,16 @@ create trigger trg_queue_entries_updated_at
 
 -- ----------------------------------------------------------------------------
 -- 10. QUEUE EVENTS (Immutable Audit Trail of All Queue Transitions)
+-- Enforces that session, optional queue_entry, hospital, branch, and doctor
+-- all belong to the exact same queue session scope.
 -- ----------------------------------------------------------------------------
 create table if not exists public.queue_events (
   id uuid primary key default gen_random_uuid(),
-  session_id uuid not null references public.queue_sessions(id) on delete cascade,
-  queue_entry_id uuid references public.queue_entries(id) on delete set null,
+  session_id uuid not null,
+  queue_entry_id uuid,
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid not null references public.hospital_branches(id) on delete cascade,
-  doctor_id uuid not null references public.doctors(id) on delete restrict,
+  branch_id uuid not null,
+  doctor_id uuid not null,
   event_type text not null
     check (event_type in (
       'CHECK_IN',
@@ -374,7 +514,16 @@ create table if not exists public.queue_events (
   actor_uid text references public.user_profiles(firebase_uid) on delete set null,
   actor_role public.platform_role not null,
   payload jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint fk_queue_events_session_scope
+    foreign key (hospital_id, branch_id, doctor_id, session_id)
+    references public.queue_sessions(hospital_id, branch_id, doctor_id, id)
+    on delete cascade,
+  -- MATCH SIMPLE: enforced whenever queue_entry_id IS NOT NULL
+  constraint fk_queue_events_entry_scope
+    foreign key (hospital_id, branch_id, doctor_id, session_id, queue_entry_id)
+    references public.queue_entries(hospital_id, branch_id, doctor_id, session_id, id)
+    on delete restrict
 );
 
 create index if not exists idx_queue_events_session_created
@@ -384,11 +533,12 @@ create index if not exists idx_queue_events_hospital_branch
 
 -- ----------------------------------------------------------------------------
 -- 11. NOTIFICATIONS (Deduplicated, Hospital/Branch/Recipient Scoped)
+-- Enforces branch ownership whenever branch_id is specified.
 -- ----------------------------------------------------------------------------
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   hospital_id uuid not null references public.hospitals(id) on delete cascade,
-  branch_id uuid references public.hospital_branches(id) on delete set null,
+  branch_id uuid,
   patient_id uuid references public.patients(id) on delete cascade,
   doctor_id uuid references public.doctors(id) on delete set null,
   recipient_uid text references public.user_profiles(firebase_uid) on delete set null,
@@ -412,7 +562,12 @@ create table if not exists public.notifications (
     check (channel in ('in-app', 'push', 'sms', 'whatsapp', 'email')),
   is_read boolean not null default false,
   read_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- MATCH SIMPLE: enforced whenever branch_id IS NOT NULL
+  constraint fk_notifications_hospital_branch
+    foreign key (hospital_id, branch_id)
+    references public.hospital_branches(hospital_id, id)
+    on delete restrict
 );
 
 -- Enforce notification deduplication at the database level

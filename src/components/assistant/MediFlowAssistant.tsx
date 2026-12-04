@@ -10,9 +10,8 @@ import {
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { UserRole } from '../../types/mediflow';
-import { MCP_TOOL_CATALOG, buildMcpToolSnapshot } from '../../mcp/toolRegistry';
-import { getDoctorQueueSnapshot, getPatientQueuePosition } from '../../utils/queueCalculations';
-import { getTodayISO } from '../../data/seedData';
+import { MCP_TOOL_CATALOG } from '../../mcp/toolRegistry';
+import { sendAiChatApi } from '../../services/apiClient';
 
 interface ChatMessage {
   id: string;
@@ -73,26 +72,26 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
   open = true,
   onClose,
 }) => {
-  const { state, session, activeHospital } = useMediFlow();
+  const { session, activeHospital } = useMediFlow();
   const [language, setLanguage] = useState<'English' | 'Spanish' | 'Hindi' | 'French'>('English');
   const [showTools, setShowTools] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [aiMode, setAiMode] = useState<'gemini' | 'simulated-demo'>('simulated-demo');
+  const [aiMode, setAiMode] = useState<'gemini' | 'unconfigured'>('unconfigured');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
       content:
         role === 'admin'
-          ? `MediFlow Admin Operations Assistant ready for ${activeHospital.name}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages. (Text-only · Prototype MCP tool schema active locally.)`
+          ? `MediFlow Admin Operations Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages.`
           : role === 'receptionist'
-            ? `MediFlow Front Desk Assistant ready for ${activeHospital.name}. Ask about patient check-ins, branch doctor availability, or live waiting room counts.`
+            ? `MediFlow Front Desk Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about patient check-ins, branch doctor availability, or live waiting room counts.`
             : role === 'doctor'
               ? `MediFlow Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
               : role === 'pharmacist'
-                ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital.name}. Ask about dispensing workflows, branch hours, or inventory procedures.`
-                : `Welcome to MediFlow Patient Assistant for ${activeHospital.name}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
+                ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about dispensing workflows, branch hours, or inventory procedures.`
+                : `Welcome to MediFlow Patient Assistant for ${activeHospital?.name || 'MediFlow AI'}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
     },
   ]);
 
@@ -102,9 +101,9 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
     fetch('/api/ai/status')
       .then((r) => r.json())
       .then((data) => {
-        if (data?.mode === 'gemini') setAiMode('gemini');
+        setAiMode(data?.mode === 'gemini' ? 'gemini' : 'unconfigured');
       })
-      .catch(() => {});
+      .catch(() => setAiMode('unconfigured'));
   }, []);
 
   useEffect(() => {
@@ -117,97 +116,6 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
     () => MCP_TOOL_CATALOG.filter((t) => t.allowedRoles.includes(role)),
     [role]
   );
-
-  const buildRequestContext = () => {
-    const baseSnapshot = buildMcpToolSnapshot(state, role);
-    const today = getTodayISO();
-
-    if (role === 'patient') {
-      const patientId = session?.userId ?? state.selectedPatientId;
-      const patient = state.patients.find((p) => p.id === patientId);
-      const activeEntry = state.queueEntries.find(
-        (q) =>
-          q.patientId === patientId &&
-          (q.status === 'waiting' || q.status === 'in-consultation')
-      );
-      const pos = activeEntry ? getPatientQueuePosition(state, activeEntry.id) : null;
-      const activeVisit = activeEntry?.visitId
-        ? state.visits.find((v) => v.id === activeEntry.visitId)
-        : state.visits.find((v) => v.patientId === patientId && (v.visitStatus === 'CHECKED_IN' || v.visitStatus === 'SCHEDULED'));
-
-      const myAppts = state.appointments
-        .filter((a) => a.patientId === patientId && a.status !== 'cancelled')
-        .map((a) => ({
-          bookingCode: a.bookingCode,
-          doctorName: state.doctors.find((d) => d.id === a.doctorId)?.name ?? 'Doctor',
-          departmentName: state.departments.find((dp) => dp.id === a.departmentId)?.name ?? 'OPD',
-          date: a.date,
-          timeSlot: a.timeSlot,
-          status: a.status,
-        }));
-
-      return {
-        ...baseSnapshot,
-        userRole: role,
-        language,
-        todayDate: today,
-        activePatient: {
-          name: patient?.name ?? 'Patient',
-          activeToken:
-            activeEntry && pos
-              ? {
-                  tokenNumber: activeEntry.tokenNumber,
-                  doctorName: pos.doctor.name,
-                  departmentName: pos.department?.name ?? 'OPD',
-                  nowServing: pos.nowServingToken,
-                  patientsAhead: pos.patientsAhead,
-                  estimatedWaitMinutes: pos.estimatedWaitMinutes,
-                  status: activeEntry.status,
-                  visitCode: activeVisit?.visitCode,
-                  visitStatus: activeVisit?.visitStatus,
-                }
-              : null,
-          appointments: myAppts,
-        },
-      };
-    }
-
-    if (role === 'doctor') {
-      const docId = session?.userId ?? state.selectedDoctorId;
-      const doc = state.doctors.find((d) => d.id === docId);
-      const snap = doc ? getDoctorQueueSnapshot(state, doc.id) : null;
-      const dept = doc ? state.departments.find((d) => d.id === doc.departmentId) : null;
-      const todayAppts = doc
-        ? state.appointments.filter(
-            (a) => a.doctorId === doc.id && a.date === today && a.status !== 'cancelled'
-          ).length
-        : 0;
-
-      return {
-        ...baseSnapshot,
-        userRole: role,
-        language,
-        todayDate: today,
-        activeDoctor: doc
-          ? {
-              name: doc.name,
-              departmentName: dept?.name ?? 'OPD',
-              waitingCount: snap?.waitingEntries.length ?? 0,
-              nowServingToken: snap?.currentEntry?.tokenNumber ?? null,
-              delayMinutes: snap?.meta.delayMinutes ?? 0,
-              todayAppointmentsCount: todayAppts,
-            }
-          : undefined,
-      };
-    }
-
-    return {
-      ...baseSnapshot,
-      userRole: role,
-      language,
-      todayDate: today,
-    };
-  };
 
   const sendPrompt = async (text: string) => {
     const trimmed = text.trim();
@@ -224,27 +132,25 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          history: nextHistory.slice(-8).map((m) => ({ role: m.role, content: m.content })),
-          context: buildRequestContext(),
-        }),
+      const res = await sendAiChatApi({
+        message: trimmed,
+        history: nextHistory.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+        language,
       });
-      const data = await res.json();
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: data?.reply || 'Unable to generate a response right now.',
-          mode: data?.mode,
+          content:
+            res.data?.reply ||
+            res.error ||
+            'AI assistant is currently unavailable. Please configure GEMINI_API_KEY and sign in with Firebase.',
+          mode: res.data?.mode === 'gemini' ? 'gemini' : undefined,
         },
       ]);
-      if (data?.mode === 'gemini' || data?.mode === 'simulated-demo') {
-        setAiMode(data.mode);
+      if (res.data?.mode === 'gemini') {
+        setAiMode('gemini');
       }
     } catch {
       setMessages((prev) => [
@@ -253,7 +159,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           id: `err-${Date.now()}`,
           role: 'assistant',
           content:
-            'The local MediFlow AI service could not be reached. Please try again in a moment.',
+            'The MediFlow AI service could not be reached. Please try again in a moment.',
         },
       ]);
     } finally {
@@ -281,7 +187,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
             </h2>
             <p className="text-[11px] text-[#546860]">
               Text-only assistant ·{' '}
-              {aiMode === 'gemini' ? 'Live Gemini API' : 'Grounded Prototype Mode'} · Local MCP tool schema ({authorizedTools.length} authorized)
+              {aiMode === 'gemini' ? 'Live Gemini API' : 'Gemini API Key Not Configured'} · Scoped Tools ({authorizedTools.length})
             </p>
           </div>
         </div>

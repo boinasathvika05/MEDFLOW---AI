@@ -50,8 +50,12 @@ import {
 } from '../types/mediflow';
 import {
   AUTH_STORAGE_KEY,
+  createEmptyLiveState,
   createSeedData,
+  EMPTY_BRANCH_PLACEHOLDER,
+  EMPTY_HOSPITAL_PLACEHOLDER,
   getTodayISO,
+  IS_DEMO_MODE,
   STATE_VERSION,
   STORAGE_KEY,
 } from '../data/seedData';
@@ -138,7 +142,17 @@ import {
   engineVerifyHospitalDocument,
   HospitalApplicationInput,
 } from '../services/onboardingEngine';
-import { signOutFirebaseClient } from '../lib/firebaseClient';
+import {
+  signOutFirebaseClient,
+  subscribeToFirebaseAuth,
+} from '../lib/firebaseClient';
+import {
+  auditLogoutApi,
+  fetchAuthenticatedProfile,
+  generateHospitalIdsApi,
+  type ServerAuthProfile,
+} from '../services/apiClient';
+import { UserRole } from '../types/mediflow';
 
 export interface ToastMessage {
   id: string;
@@ -162,7 +176,17 @@ interface MediFlowContextValue {
   dismissToast: (id: string) => void;
   notifyToast: (title: string, tone?: ToastMessage['tone']) => void;
 
-  // Separate Role Authentication
+  // Separate Role Authentication (Real-Time Firebase Auth + optional dev demo fallback)
+  authInitializing: boolean;
+  isDemoMode: boolean;
+  authenticateWithFirebase: (input: {
+    expectedRole: UserRole;
+    idToken?: string;
+    displayName?: string;
+    phone?: string;
+    age?: number;
+    gender?: Patient['gender'];
+  }) => Promise<ActionResult<AuthSession>>;
   loginAsSuperAdmin: (input: {
     email: string;
     name?: string;
@@ -588,20 +612,30 @@ function makeId(prefix: string): string {
 }
 
 function loadInitialState(): MediFlowState {
+  const defaultFactory = IS_DEMO_MODE ? createSeedData : createEmptyLiveState;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSeedData();
+    if (!raw) return defaultFactory();
     const parsed = JSON.parse(raw) as MediFlowState;
     if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.hospitals)) {
-      return createSeedData();
+      return defaultFactory();
     }
     return parsed;
   } catch {
-    return createSeedData();
+    return defaultFactory();
   }
 }
 
 function loadInitialSession(): AuthSession | null {
+  // Never trust localStorage as production authentication truth — only restore cached sessions in explicit demo mode.
+  if (!IS_DEMO_MODE) {
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    return null;
+  }
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
@@ -641,9 +675,11 @@ function appendUniqueNotifications(
 export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<MediFlowState>(() => loadInitialState());
   const [session, setSession] = useState<AuthSession | null>(() => {
+    if (!IS_DEMO_MODE) return null;
     const initialState = loadInitialState();
     return validateSessionAgainstState(loadInitialSession(), initialState);
   });
+  const [authInitializing, setAuthInitializing] = useState<boolean>(!IS_DEMO_MODE);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [pendingOtps, setPendingOtps] = useState<Record<string, { otp: string; patientId?: string }>>({});
 
@@ -661,16 +697,26 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [state]);
 
-  // Subscribe to cross-tab realtime queue updates (Supabase Realtime seam)
+  // Subscribe to realtime updates (Supabase Realtime postgres_changes when configured, BroadcastChannel fallback)
   useEffect(() => {
-    return realtimeAdapter.subscribe(() => {
-      const remote = readPersistedQueueState(STORAGE_KEY, STATE_VERSION);
-      if (remote && remote.lastUpdated !== stateRef.current.lastUpdated) {
-        stateRef.current = remote;
-        setState(remote);
+    return realtimeAdapter.subscribe(
+      (msg) => {
+        if (msg.type === 'QUEUE_STATE_SYNC') {
+          const remote = readPersistedQueueState(STORAGE_KEY, STATE_VERSION);
+          if (remote && remote.lastUpdated !== stateRef.current.lastUpdated) {
+            stateRef.current = remote;
+            setState(remote);
+          }
+        }
+      },
+      {
+        hospitalId: session?.hospitalId,
+        branchId: session?.branchId,
+        doctorId: session?.role === 'doctor' ? session.userId : undefined,
+        patientId: session?.role === 'patient' ? session.userId : undefined,
       }
-    });
-  }, [realtimeAdapter]);
+    );
+  }, [realtimeAdapter, session?.hospitalId, session?.branchId, session?.role, session?.userId]);
 
   // Periodic expiry sweep for document authorization codes (5m) and access sessions (60m)
   useEffect(() => {
@@ -685,6 +731,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
+    if (!IS_DEMO_MODE) return;
     try {
       if (session) {
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
@@ -697,14 +744,18 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [session]);
 
   const activeHospital = useMemo(
-    () => state.hospitals.find((h) => h.id === state.activeHospitalId) ?? state.hospitals[0],
+    () =>
+      state.hospitals.find((h) => h.id === state.activeHospitalId) ??
+      state.hospitals[0] ??
+      EMPTY_HOSPITAL_PLACEHOLDER,
     [state.hospitals, state.activeHospitalId]
   );
 
   const activeBranch = useMemo(
     () =>
-      activeHospital?.branches.find((b) => b.id === state.activeBranchId) ??
-      activeHospital?.branches[0],
+      activeHospital.branches.find((b) => b.id === state.activeBranchId) ??
+      activeHospital.branches[0] ??
+      EMPTY_BRANCH_PLACEHOLDER,
     [activeHospital, state.activeBranchId]
   );
 
@@ -736,6 +787,388 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
+  // --- REAL-TIME FIREBASE AUTH VERIFICATION & SESSION RESTORATION ---
+  const mapServerRoleToUiRole = (role: ServerAuthProfile['platformRole']): UserRole => {
+    switch (role) {
+      case 'platform_super_admin':
+        return 'super-admin';
+      case 'hospital_admin':
+        return 'admin';
+      default:
+        return role;
+    }
+  };
+
+  const resolveFirebaseProfileToSession = (
+    profile: ServerAuthProfile,
+    expectedRole?: UserRole,
+    hints?: { displayName?: string; phone?: string; age?: number; gender?: Patient['gender'] }
+  ): ActionResult<AuthSession> => {
+    const cleanEmail = (profile.email || '').trim().toLowerCase();
+    const serverUiRole = mapServerRoleToUiRole(profile.platformRole);
+
+    // 1. Platform Super Admin (strictly single creator account, verified email)
+    if (expectedRole === 'super-admin' || (!expectedRole && serverUiRole === 'super-admin')) {
+      if (!isPlatformSuperAdminEmail(cleanEmail) || !profile.emailVerified) {
+        return {
+          ok: false,
+          message:
+            'Access denied: Platform Super Admin is strictly restricted to the verified platform creator account.',
+        };
+      }
+      const nextSession: AuthSession = {
+        role: 'super-admin',
+        userId: PLATFORM_SUPER_ADMIN_USER_ID,
+        name: profile.fullName || 'Platform Super Admin (Owner)',
+        email: PLATFORM_SUPER_ADMIN_EMAIL,
+        loggedInAt: new Date().toISOString(),
+        emailVerified: true,
+        mfaVerified: true,
+        firebaseUid: profile.uid,
+        mode: 'firebase-auth',
+      };
+      return { ok: true, message: 'Verified Platform Super Admin session.', data: nextSession };
+    }
+
+    // 2. Staff portals (Admin, Receptionist, Doctor, Pharmacist): check server memberships first,
+    // then active onboarded records in live state when Supabase DB is not yet provisioned.
+    const targetRole = expectedRole || serverUiRole;
+
+    if (targetRole === 'admin') {
+      const serverMem = profile.memberships.find(
+        (m) => m.role === 'hospital_admin' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+      );
+      if (serverMem) {
+        return {
+          ok: true,
+          message: 'Signed in as Hospital Admin.',
+          data: {
+            role: 'admin',
+            userId: profile.uid,
+            name: profile.fullName || cleanEmail,
+            email: cleanEmail,
+            hospitalId: serverMem.hospitalId,
+            branchId: serverMem.branchId ?? undefined,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            mfaVerified: true,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      const inv = (stateRef.current.hospitalAdminInvitations ?? []).find(
+        (i) => i.email.toLowerCase() === cleanEmail && i.status === 'ACTIVE'
+      );
+      if (inv && checkHospitalOperationalAccess(stateRef.current, inv.hospitalId).allowed) {
+        const hosp = stateRef.current.hospitals.find((h) => h.id === inv.hospitalId);
+        return {
+          ok: true,
+          message: 'Signed in as Hospital Admin.',
+          data: {
+            role: 'admin',
+            userId: inv.id,
+            name: inv.inviteeName,
+            email: inv.email,
+            hospitalId: inv.hospitalId,
+            branchId: hosp?.branches[0]?.id,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            mfaVerified: true,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      return {
+        ok: false,
+        message:
+          'No active Hospital Admin assignment found for this Firebase account. Ask the Platform Super Admin to approve your hospital and assign your email.',
+      };
+    }
+
+    if (targetRole === 'receptionist') {
+      const serverMem = profile.memberships.find(
+        (m) => m.role === 'receptionist' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+      );
+      if (serverMem) {
+        return {
+          ok: true,
+          message: 'Signed in as Receptionist.',
+          data: {
+            role: 'receptionist',
+            userId: profile.uid,
+            name: profile.fullName || cleanEmail,
+            email: cleanEmail,
+            hospitalId: serverMem.hospitalId,
+            branchId: serverMem.branchId ?? undefined,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      const staff = stateRef.current.staff.find(
+        (s) => s.email.toLowerCase() === cleanEmail && s.staffRole === 'Receptionist' && s.active
+      );
+      if (staff && checkHospitalOperationalAccess(stateRef.current, staff.hospitalId).allowed) {
+        return {
+          ok: true,
+          message: 'Signed in as Receptionist.',
+          data: {
+            role: 'receptionist',
+            userId: staff.id,
+            name: staff.name,
+            email: staff.email,
+            hospitalId: staff.hospitalId,
+            branchId: staff.branchId,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      return {
+        ok: false,
+        message:
+          'No active Receptionist staff assignment found for this email. Your Hospital Admin must add your email to a branch first.',
+      };
+    }
+
+    if (targetRole === 'doctor') {
+      const serverMem = profile.memberships.find(
+        (m) => m.role === 'doctor' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+      );
+      if (serverMem) {
+        return {
+          ok: true,
+          message: 'Signed in as Doctor.',
+          data: {
+            role: 'doctor',
+            userId: profile.doctorId || profile.uid,
+            name: profile.fullName || cleanEmail,
+            email: cleanEmail,
+            hospitalId: serverMem.hospitalId,
+            branchId: serverMem.branchId ?? undefined,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      const doc = stateRef.current.doctors.find(
+        (d) => d.email.toLowerCase() === cleanEmail && d.active
+      );
+      if (doc && checkHospitalOperationalAccess(stateRef.current, doc.hospitalId).allowed) {
+        return {
+          ok: true,
+          message: 'Signed in as Doctor.',
+          data: {
+            role: 'doctor',
+            userId: doc.id,
+            name: doc.name,
+            email: doc.email,
+            hospitalId: doc.hospitalId,
+            branchId: doc.branchId,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      return {
+        ok: false,
+        message:
+          'No active Doctor profile found for this email. Activate your hospital invitation or contact your Hospital Admin.',
+      };
+    }
+
+    if (targetRole === 'pharmacist') {
+      const serverMem = profile.memberships.find(
+        (m) => m.role === 'pharmacist' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+      );
+      if (serverMem) {
+        return {
+          ok: true,
+          message: 'Signed in as Pharmacist.',
+          data: {
+            role: 'pharmacist',
+            userId: profile.uid,
+            name: profile.fullName || cleanEmail,
+            email: cleanEmail,
+            hospitalId: serverMem.hospitalId,
+            branchId: serverMem.branchId ?? undefined,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      const store = stateRef.current.pharmacyStores.find(
+        (s) => s.pharmacistEmail.toLowerCase() === cleanEmail
+      );
+      if (store && checkHospitalOperationalAccess(stateRef.current, store.hospitalId).allowed) {
+        return {
+          ok: true,
+          message: 'Signed in as Pharmacist.',
+          data: {
+            role: 'pharmacist',
+            userId: `pharm-user-${store.branchId}`,
+            name: store.pharmacistName,
+            email: store.pharmacistEmail,
+            hospitalId: store.hospitalId,
+            branchId: store.branchId,
+            loggedInAt: new Date().toISOString(),
+            emailVerified: profile.emailVerified,
+            firebaseUid: profile.uid,
+            mode: 'firebase-auth',
+          },
+        };
+      }
+      return {
+        ok: false,
+        message:
+          'No active Branch Pharmacist assignment found for this email. Your Hospital Admin must assign you to a hospital pharmacy.',
+      };
+    }
+
+    // 3. Patient portal (any verified Firebase Google, Email, or real Phone SMS OTP user)
+    let matchedPatient = stateRef.current.patients.find(
+      (p) =>
+        p.id === (profile.patientId || profile.uid) ||
+        (cleanEmail && p.email.toLowerCase() === cleanEmail) ||
+        (profile.phone && p.phone.replace(/\D/g, '') === profile.phone.replace(/\D/g, ''))
+    );
+
+    if (!matchedPatient) {
+      const nowDate = getTodayISO();
+      const newPatient: Patient = {
+        id: profile.patientId || profile.uid,
+        mrn: `MRN-${profile.uid.slice(0, 6).toUpperCase()}`,
+        name: hints?.displayName?.trim() || profile.fullName || 'Verified Patient',
+        age: hints?.age || 30,
+        gender: hints?.gender || 'Female',
+        phone: hints?.phone?.trim() || profile.phone || '',
+        email: cleanEmail,
+        bloodGroup: 'Unknown',
+        dateOfBirth: '',
+        address: '',
+        emergencyContact: '',
+        preferredLanguage: 'English',
+        consentDataSharing: true,
+        consentNotifications: true,
+        caregivers: [],
+        createdAt: nowDate,
+      };
+      const nextState: MediFlowState = {
+        ...stateRef.current,
+        patients: [newPatient, ...stateRef.current.patients],
+        selectedPatientId: newPatient.id,
+        lastUpdated: new Date().toISOString(),
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+      matchedPatient = newPatient;
+    }
+
+    const nextSession: AuthSession = {
+      role: 'patient',
+      userId: matchedPatient.id,
+      name: matchedPatient.name,
+      email: matchedPatient.email,
+      hospitalId: stateRef.current.activeHospitalId || undefined,
+      branchId: stateRef.current.activeBranchId || undefined,
+      loggedInAt: new Date().toISOString(),
+      emailVerified: profile.emailVerified,
+      firebaseUid: profile.uid,
+      mode: 'firebase-auth',
+    };
+    return { ok: true, message: `Welcome, ${matchedPatient.name}`, data: nextSession };
+  };
+
+  const authenticateWithFirebase: MediFlowContextValue['authenticateWithFirebase'] = async ({
+    expectedRole,
+    idToken,
+    displayName,
+    phone,
+    age,
+    gender,
+  }) => {
+    const res = await fetchAuthenticatedProfile(idToken);
+    if (!res.ok || !res.data) {
+      const msg = res.error || 'Unable to verify Firebase authentication token with MediFlow server.';
+      notifyToast(msg, 'error');
+      return { ok: false, message: msg };
+    }
+    const resolved = resolveFirebaseProfileToSession(res.data, expectedRole, {
+      displayName,
+      phone,
+      age,
+      gender,
+    });
+    if (!resolved.ok || !resolved.data) {
+      notifyToast(resolved.message, 'error');
+      return resolved;
+    }
+    const nextSession = resolved.data;
+    if (nextSession.hospitalId) {
+      setState((prev) => ({
+        ...prev,
+        activeHospitalId: nextSession.hospitalId || prev.activeHospitalId,
+        activeBranchId: nextSession.branchId || prev.activeBranchId,
+        ...(nextSession.role === 'doctor' ? { selectedDoctorId: nextSession.userId } : {}),
+        ...(nextSession.role === 'patient' ? { selectedPatientId: nextSession.userId } : {}),
+      }));
+    } else if (nextSession.role === 'patient') {
+      setState((prev) => ({ ...prev, selectedPatientId: nextSession.userId }));
+    }
+    setSession(nextSession);
+    notifyToast(resolved.message, 'success');
+    return resolved;
+  };
+
+  // Restore verified Firebase Auth session automatically on page load (never trusting localStorage)
+  useEffect(() => {
+    if (IS_DEMO_MODE) {
+      setAuthInitializing(false);
+      return;
+    }
+    let cancelled = false;
+    const unsub = subscribeToFirebaseAuth(async (fbUser) => {
+      if (cancelled) return;
+      if (!fbUser) {
+        setSession(null);
+        setAuthInitializing(false);
+        return;
+      }
+      try {
+        const token = await fbUser.getIdToken();
+        const res = await fetchAuthenticatedProfile(token);
+        if (!cancelled && res.ok && res.data) {
+          const resolved = resolveFirebaseProfileToSession(res.data);
+          if (resolved.ok && resolved.data) {
+            setSession(resolved.data);
+          } else {
+            setSession(null);
+          }
+        }
+      } catch {
+        if (!cancelled) setSession(null);
+      } finally {
+        if (!cancelled) setAuthInitializing(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, []);
+
   // --- SEPARATE ROLE AUTHENTICATION ---
   const loginAsSuperAdmin: MediFlowContextValue['loginAsSuperAdmin'] = (input) => {
     const cleanEmail = input.email.trim().toLowerCase();
@@ -751,11 +1184,19 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         message: 'Verified email authentication is required for Platform Super Admin access.',
       };
     }
-    if (input.mode !== 'firebase-auth' && (!input.passphrase || input.passphrase.trim().length < 4)) {
-      return {
-        ok: false,
-        message: 'Enter your Platform Super Admin access credential or sign in with Google (Firebase Auth).',
-      };
+    if (input.mode !== 'firebase-auth') {
+      if (!IS_DEMO_MODE) {
+        return {
+          ok: false,
+          message: 'Real-time Firebase Authentication is required. Simulated local login is disabled.',
+        };
+      }
+      if (!input.passphrase || input.passphrase.trim().length < 4) {
+        return {
+          ok: false,
+          message: 'Enter your Platform Super Admin access credential or sign in with Google (Firebase Auth).',
+        };
+      }
     }
 
     const nextSession: AuthSession = {
@@ -775,6 +1216,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const loginAsAdmin = (email: string, password: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Demo login is disabled. Sign in with your verified Firebase credentials.',
+      };
+    }
     const cleanEmail = email.trim().toLowerCase();
 
     // First check active invited Hospital Admins (requires verified email + MFA + approved active hospital)
@@ -864,6 +1311,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const loginAsReceptionist = (email: string, password: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Demo login is disabled. Sign in with your verified Firebase credentials.',
+      };
+    }
     const cleanEmail = email.trim().toLowerCase();
     const staff = stateRef.current.staff.find(
       (s) => s.email.toLowerCase() === cleanEmail && s.staffRole === 'Receptionist'
@@ -917,6 +1370,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const loginAsPharmacist = (email: string, password: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Demo login is disabled. Sign in with your verified Firebase credentials.',
+      };
+    }
     const cleanEmail = email.trim().toLowerCase();
     const store = state.pharmacyStores.find(
       (s) => s.pharmacistEmail.toLowerCase() === cleanEmail
@@ -949,6 +1408,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const loginAsDoctor = (identifier: string, password: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Demo login is disabled. Sign in with your verified Firebase credentials.',
+      };
+    }
     const clean = identifier.trim().toLowerCase();
     const doc = state.doctors.find(
       (d) =>
@@ -1066,6 +1531,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const requestPatientOtp = (
     identifier: string
   ): ActionResult<{ otp: string; patientName?: string }> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Simulated OTP is disabled. Use real Firebase Phone SMS OTP verification.',
+      };
+    }
     const clean = identifier.trim().toLowerCase();
     if (!clean) return { ok: false, message: 'Enter your registered mobile number or email.' };
     const cleanDigits = clean.replace(/\D/g, '');
@@ -1077,19 +1548,25 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!match) {
       return {
         ok: false,
-        message: 'Account not found. Try Demo Login (maya.patel@demo-mail.org) or Register a new patient account.',
+        message: 'Account not found. Register a new patient account.',
       };
     }
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     setPendingOtps((prev) => ({ ...prev, [clean]: { otp, patientId: match.id } }));
     return {
       ok: true,
-      message: `Simulated DEMO OTP generated for ${match.name}.`,
+      message: `Demo OTP generated for ${match.name}.`,
       data: { otp, patientName: match.name },
     };
   };
 
   const verifyPatientOtp = (identifier: string, otp: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Simulated OTP verification is disabled. Verify via real Firebase Phone SMS OTP.',
+      };
+    }
     const clean = identifier.trim().toLowerCase();
     const record = pendingOtps[clean];
     const cleanDigits = clean.replace(/\D/g, '');
@@ -1102,8 +1579,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
 
     if (!match) return { ok: false, message: 'Patient account not found.' };
-    if (otp.trim() !== '482910' && (!record || record.otp !== otp.trim())) {
-      return { ok: false, message: 'Invalid OTP code. Enter the simulated OTP displayed above.' };
+    if (!record || record.otp !== otp.trim()) {
+      return { ok: false, message: 'Invalid OTP code.' };
     }
 
     const nextSession: AuthSession = {
@@ -2615,7 +3092,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetDemoData = () => {
     const auth = guardAction('reset_demo_data');
     if (!auth.ok) return;
-    const fresh = createSeedData();
+    const fresh = IS_DEMO_MODE ? createSeedData() : createEmptyLiveState();
     stateRef.current = fresh;
     setState(fresh);
     try {
@@ -2624,7 +3101,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       // ignore
     }
-    notifyToast('All demo hospital data reset to initial seed', 'info');
+    notifyToast(
+      IS_DEMO_MODE ? 'All demo hospital data reset to initial seed' : 'Live local cache cleared',
+      'info'
+    );
   };
 
   // --- HELPER: CURRENT SESSION ACTOR & ATOMIC COMMIT ---
@@ -3051,17 +3531,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const requestBackendHospitalIds = async (): Promise<Partial<BackendIssuedHospitalIds> | undefined> => {
     if (!session || session.role !== 'super-admin') return undefined;
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-mediflow-role': 'super-admin',
-        'x-mediflow-owner-email': session.email,
-      };
-      const res = await fetch('/api/platform/hospitals/generate-id', {
-        method: 'POST',
-        headers,
-      });
-      if (!res.ok) return undefined;
-      return (await res.json()) as Partial<BackendIssuedHospitalIds>;
+      const res = await generateHospitalIdsApi();
+      if (!res.ok || !res.data) return undefined;
+      return res.data;
     } catch {
       return undefined;
     }
@@ -3270,7 +3742,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logoutWithCleanup = () => {
-    void signOutFirebaseClient();
+    void auditLogoutApi().finally(() => {
+      void signOutFirebaseClient();
+    });
     logout();
   };
 
@@ -3282,9 +3756,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeBranch,
         metrics,
         session,
+        authInitializing,
+        isDemoMode: IS_DEMO_MODE,
         toasts,
         dismissToast,
         notifyToast,
+        authenticateWithFirebase,
         loginAsSuperAdmin,
         loginAsAdmin,
         loginAsReceptionist,
