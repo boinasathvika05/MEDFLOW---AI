@@ -765,6 +765,7 @@ async function main() {
         ['POST', '/api/platform/admins/assign', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['POST', '/api/platform/hospitals/generate-id', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['GET', '/api/platform/audit-logs', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', '/api/platform/audit-logs/verify', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['GET', '/api/health/details', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         // staff-only clinical routes
         ['POST', `${AB}/queues/${uuid}/enqueue`, ['patient']],

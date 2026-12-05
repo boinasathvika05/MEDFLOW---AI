@@ -903,6 +903,41 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
+  // Tamper check for the audit log hash chain (Super Admin ONLY; requires migration 009)
+  router.get(
+    '/api/platform/audit-logs/verify',
+    auth.authenticateFirebaseUser,
+    auth.requirePlatformSuperAdmin,
+    async (req: Request, res: Response) => {
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+      const { data, error } = await sb.rpc('verify_audit_log_chain');
+      if (error || !Array.isArray(data) || data.length === 0) {
+        res.status(502).json({ error: 'Audit chain verification is unavailable. Apply migration 009.' });
+        return;
+      }
+      const row = data[0] as { ok: boolean; rows_checked: number | string; first_broken_seq: number | string | null };
+      await recordAuditLog({
+        actorUid: req.authUser!.uid,
+        actorEmail: req.authUser!.email,
+        actorRole: req.authUser!.platformRole,
+        action: 'AUDIT_CHAIN_VERIFIED',
+        targetType: 'audit_logs',
+        targetId: 'hash_chain',
+        outcome: row.ok ? 'SUCCESS' : 'DENIED',
+        requestId: req.requestId,
+      });
+      res.json({
+        intact: Boolean(row.ok),
+        rowsChecked: Number(row.rows_checked),
+        firstBrokenSequence: row.first_broken_seq === null ? null : Number(row.first_broken_seq),
+      });
+    }
+  );
+
   // Paginated platform audit logs (Super Admin ONLY — strictly from PostgreSQL, zero in-memory fallback)
   router.get(
     '/api/platform/audit-logs',
