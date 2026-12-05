@@ -385,12 +385,28 @@ async function applyMigrationsAndVerifyLegacy006(client: SqlClient, applyMigrati
     );
     await client.exec(sql007);
 
-    // Re-apply 004, 005, 006, 007 once more to verify strict idempotency!
+    // Apply Migration 008 (anon/PUBLIC privilege lockdown)
+    const sql008 = await fs.readFile(
+      path.resolve('supabase/migrations', '008_mediflow_anon_lockdown.sql'),
+      'utf8'
+    );
+    await client.exec(sql008);
+
+    // Apply Migration 009 (audit_logs SHA-256 hash chain, encrypted columns & soft-delete/retention)
+    const sql009 = await fs.readFile(
+      path.resolve('supabase/migrations', '009_mediflow_audit_hash_chain_encryption_and_retention.sql'),
+      'utf8'
+    );
+    await client.exec(sql009);
+
+    // Re-apply 004..009 once more to verify strict idempotency!
     for (const file of [
       '004_mediflow_rls_and_transactional_ops.sql',
       '005_mediflow_enterprise_expansion.sql',
       '006_mediflow_patient_registration_approval.sql',
       '007_mediflow_rls_fk_and_schema_hardening.sql',
+      '008_mediflow_anon_lockdown.sql',
+      '009_mediflow_audit_hash_chain_encryption_and_retention.sql',
     ]) {
       const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
       await client.exec(sql);
@@ -2279,6 +2295,146 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
       (c) => c.query(`truncate table public.audit_logs`),
       /append-only.*TRUNCATE/i
     );
+  });
+
+  // -----------------------------------------------------------------------
+  // 20. MIGRATION 008 & SECURITY_AUDIT.SQL: ZERO ANON / PUBLIC PRIVILEGES
+  // -----------------------------------------------------------------------
+  await runTest('Lockdown/008 SecurityAudit: anon/PUBLIC hold zero privileges; security_audit.sql checks 1-3 and 5-7 return zero rows', async () => {
+    const tablesWithoutRls = await client.query<{ table_without_rls: string }>(
+      `select c.relname as table_without_rls
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`
+    );
+    assert.deepEqual(tablesWithoutRls.rows, [], 'Every public table MUST have RLS enabled');
+
+    const anonPublicTableGrants = await client.query<{
+      table_name: string;
+      grantee: string;
+      privilege_type: string;
+    }>(
+      `select table_name, grantee, privilege_type
+       from information_schema.role_table_grants
+       where table_schema = 'public' and grantee in ('anon', 'PUBLIC')`
+    );
+    assert.deepEqual(anonPublicTableGrants.rows, [], 'anon and PUBLIC must hold ZERO table grants');
+
+    const allowAllPolicies = await client.query<{ tablename: string; policyname: string }>(
+      `select tablename, policyname
+       from pg_policies
+       where schemaname = 'public'
+         and (trim(coalesce(qual, '')) = 'true' or trim(coalesce(with_check, '')) = 'true')`
+    );
+    assert.deepEqual(allowAllPolicies.rows, [], 'No public RLS policy may use bare true');
+
+    const unsafeSecDef = await client.query<{ proname: string }>(
+      `select p.proname
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.prosecdef
+         and not exists (
+           select 1 from unnest(coalesce(p.proconfig, '{}')) cfg where cfg like 'search_path=%'
+         )`
+    );
+    assert.deepEqual(unsafeSecDef.rows, [], 'Every SECURITY DEFINER function must fix search_path');
+
+    const anonExecFns = await client.query<{ proname: string }>(
+      `select p.proname
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')`
+    );
+    assert.deepEqual(anonExecFns.rows, [], 'anon must NOT have EXECUTE on any public function');
+
+    const publicBuckets = await client.query<{ id: string }>(
+      `select id from storage.buckets where public`
+    );
+    assert.deepEqual(publicBuckets.rows, [], 'All storage buckets must be private (public = false)');
+
+    // Runtime check under actual anon role
+    await asRole(client, 'anon', async (c) => {
+      await expectSqlError(c, () => c.query(`select id from public.hospitals limit 1`), /permission denied/i);
+      await expectSqlError(c, () => c.query(`select id from public.patients limit 1`), /permission denied/i);
+      await expectSqlError(c, () => c.query(`select id from public.audit_logs limit 1`), /permission denied/i);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 21. MIGRATION 009: AUDIT LOG HASH CHAIN, ENCRYPTED COLS & RETENTION CHECK
+  // -----------------------------------------------------------------------
+  await runTest('AuditChain/009 RetentionAndEncryption: audit_logs SHA-256 chain links sequentially, non-super-admin verifier rejected, and retention CHECK enforced', async () => {
+    await client.query(
+      `insert into public.audit_logs (actor_uid, actor_role, action, target_type, target_id, hospital_id, outcome, details)
+       values
+         ($1, 'hospital_admin', 'PHASE5_CHAIN_EVT_1', 'hospitals', $2::text, $2::uuid, 'SUCCESS', '{"step":1}'::jsonb),
+         ($1, 'hospital_admin', 'PHASE5_CHAIN_EVT_2', 'hospitals', $2::text, $2::uuid, 'SUCCESS', '{"step":2}'::jsonb)`,
+      [UIDS.adminA, IDS.hospA]
+    );
+
+    const chained = await client.query<{
+      chain_seq: string;
+      prev_hash: string;
+      entry_hash: string;
+    }>(
+      `select chain_seq::text, prev_hash, entry_hash
+       from public.audit_logs
+       where action in ('PHASE5_CHAIN_EVT_1', 'PHASE5_CHAIN_EVT_2')
+       order by chain_seq asc`
+    );
+    assert.equal(chained.rows.length, 2);
+    assert.match(chained.rows[0].entry_hash, /^[0-9a-f]{64}$/);
+    assert.match(chained.rows[1].entry_hash, /^[0-9a-f]{64}$/);
+    assert.equal(chained.rows[1].prev_hash, chained.rows[0].entry_hash, 'Second audit entry prev_hash must link to first entry_hash');
+
+    // Super Admin can verify chain integrity
+    await asAuthenticatedUser(client, UIDS.superAdmin, 'rls-super@mediflow.test', async (c) => {
+      const verify = await c.query<{
+        chain_valid: boolean;
+        checked_rows: number;
+        broken_id: string | null;
+      }>(`select chain_valid, checked_rows, broken_id from public.verify_audit_log_chain(500)`);
+      assert.equal(verify.rows[0]?.chain_valid, true);
+      assert.ok((verify.rows[0]?.checked_rows ?? 0) >= 2);
+      assert.equal(verify.rows[0]?.broken_id, null);
+    });
+
+    // Non-super-admin authenticated caller (patient / doctor) MUST be rejected inside SECURITY DEFINER verifier
+    await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+      await expectSqlError(
+        c,
+        () => c.query(`select * from public.verify_audit_log_chain(50)`),
+        /Forbidden: only Platform Super Admin/i
+      );
+    });
+
+    // Soft-delete retention CHECK constraint rejects retention_until earlier than deleted_at
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `update public.patients
+           set deleted_at = '2026-06-01T00:00:00Z', retention_until = '2026-05-01T00:00:00Z'
+           where id = $1`,
+          [IDS.pat1]
+        ),
+      /chk_patients_retention_after_delete/i
+    );
+
+    // Valid retention & encrypted column write succeeds
+    await client.query(`savepoint sp_mig009_pat`);
+    try {
+      await client.query(
+        `update public.patients
+         set phone_encrypted = 'v1:aaaa:bbbb:cccc',
+             encryption_key_version = 'v1',
+             deleted_at = '2026-06-01T00:00:00Z',
+             deleted_by_uid = $2,
+             retention_until = '2033-06-01T00:00:00Z'
+         where id = $1`,
+        [IDS.pat1, UIDS.superAdmin]
+      );
+    } finally {
+      await client.query(`rollback to savepoint sp_mig009_pat`);
+      await client.query(`release savepoint sp_mig009_pat`);
+    }
   });
 }
 

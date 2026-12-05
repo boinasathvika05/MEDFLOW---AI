@@ -1,18 +1,19 @@
 import crypto from 'crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import { validateOutboundUrl } from '../utils/networkSafety';
+import { parseFieldEncryptionKey } from '../utils/fieldEncryption';
 
 export function normalizeSupabaseOriginUrl(rawUrl?: string | null): string | null {
   if (!rawUrl || !rawUrl.trim()) return null;
   const trimmed = rawUrl.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
   if (!trimmed || trimmed.includes('YOUR_PROJECT_REF')) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    return `${parsed.protocol}//${parsed.host}`;
-  } catch {
-    return null;
-  }
+  const checked = validateOutboundUrl(trimmed, {
+    requireAllowlist: false,
+    allowHttp: process.env.NODE_ENV !== 'production',
+  });
+  if (!checked.ok) return null;
+  return checked.url.origin;
 }
 
 export function getActiveFirebaseProjectId(): string {
@@ -123,6 +124,18 @@ export function isFirebaseConfigured(): boolean {
 
 let cachedPublishableClient: SupabaseClient | null = null;
 let cachedServiceClient: SupabaseClient | null = null;
+let testServiceClientOverride: SupabaseClient | null | undefined = undefined;
+
+/**
+ * Allows automated server security test suites to inject a mock/disposable
+ * Supabase client (strictly disabled in production).
+ */
+export function setSupabaseServerClientForTest(client: SupabaseClient | null | undefined): void {
+  if (ENV.IS_PRODUCTION) {
+    throw new Error('setSupabaseServerClientForTest cannot be used in production.');
+  }
+  testServiceClientOverride = client;
+}
 
 /**
  * Publishable-key Supabase client (respects PostgreSQL RLS).
@@ -150,6 +163,9 @@ export function getSupabaseClient(accessToken?: string): SupabaseClient | null {
  * NEVER exposed to the browser.
  */
 export function getSupabaseServerClient(): SupabaseClient | null {
+  if (testServiceClientOverride !== undefined) {
+    return testServiceClientOverride;
+  }
   if (!isSupabaseAdminConfigured() || !ENV.SUPABASE_URL) return null;
   if (!cachedServiceClient) {
     cachedServiceClient = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_SERVICE_ROLE_KEY, {
@@ -160,17 +176,65 @@ export function getSupabaseServerClient(): SupabaseClient | null {
 }
 
 /**
- * Fail fast in production when critical secrets are missing/placeholder or demo mode is on.
+ * Fail fast in production when critical secrets are missing/placeholder/weak or demo mode is on.
  */
 export function assertProductionSecurityConfig(): void {
-  if (!ENV.IS_PRODUCTION) return;
+  if (process.env.NODE_ENV !== 'production') return;
   const problems: string[] = [];
-  const bad = (v: string | undefined) => !v || v.trim().length < 16 || /YOUR_|MY_|changeme|example/i.test(v);
-  if (bad(process.env.DOCUMENT_SIGNING_SECRET)) problems.push('DOCUMENT_SIGNING_SECRET');
-  if (bad(process.env.SUPABASE_SERVICE_ROLE_KEY)) problems.push('SUPABASE_SERVICE_ROLE_KEY');
-  if (!process.env.PLATFORM_SUPER_ADMIN_EMAIL?.trim()) problems.push('PLATFORM_SUPER_ADMIN_EMAIL');
-  if (!process.env.APP_URL?.trim()) problems.push('APP_URL');
-  if (process.env.VITE_ENABLE_DEMO_MODE === 'true') problems.push('VITE_ENABLE_DEMO_MODE must be "false"');
+  const bad = (v: string | undefined, minLen = 16) =>
+    !v || v.trim().length < minLen || /YOUR_|MY_|changeme|example/i.test(v);
+
+  const signingSecret = (process.env.DOCUMENT_SIGNING_SECRET || '').trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (bad(signingSecret, 32)) problems.push('DOCUMENT_SIGNING_SECRET (32+ chars required)');
+  if (bad(serviceRoleKey, 20)) problems.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (signingSecret && serviceRoleKey && signingSecret === serviceRoleKey) {
+    problems.push('DOCUMENT_SIGNING_SECRET must be distinct from SUPABASE_SERVICE_ROLE_KEY');
+  }
+
+  const sbUrl = normalizeSupabaseOriginUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  if (!sbUrl || !sbUrl.startsWith('https://')) {
+    problems.push('SUPABASE_URL (https origin required)');
+  }
+  const sbPubKey = (
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    ''
+  ).trim();
+  if (bad(sbPubKey, 13)) problems.push('SUPABASE_PUBLISHABLE_KEY');
+
+  const superAdminEmail = (process.env.PLATFORM_SUPER_ADMIN_EMAIL || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(superAdminEmail)) {
+    problems.push('PLATFORM_SUPER_ADMIN_EMAIL');
+  }
+
+  if (!getActiveFirebaseProjectId()) {
+    problems.push('FIREBASE_PROJECT_ID');
+  }
+
+  const appUrl = (process.env.APP_URL || '').trim();
+  let appOriginOk = false;
+  if (appUrl && !appUrl.includes('*')) {
+    try {
+      const parsed = new URL(appUrl);
+      appOriginOk =
+        parsed.protocol === 'https:' &&
+        parsed.hostname !== 'localhost' &&
+        parsed.hostname !== '127.0.0.1';
+    } catch {
+      appOriginOk = false;
+    }
+  }
+  if (!appOriginOk) problems.push('APP_URL (non-local https origin required)');
+
+  const rawEncKey = (process.env.FIELD_ENCRYPTION_KEY || '').trim();
+  if (rawEncKey && !parseFieldEncryptionKey(rawEncKey)) {
+    problems.push('FIELD_ENCRYPTION_KEY (must decode to 32 bytes hex or base64)');
+  }
+
+  if (process.env.VITE_ENABLE_DEMO_MODE === 'true') {
+    problems.push('VITE_ENABLE_DEMO_MODE must be "false"');
+  }
   if (problems.length > 0) {
     throw new Error(`Refusing to start in production. Fix configuration: ${problems.join(', ')}`);
   }

@@ -25,6 +25,12 @@ import {
   fetchHospitalAnalyticsApi,
   type HospitalAnalyticsReport,
 } from '../../services/apiClient';
+import {
+  escapeHtmlText,
+  neutralizeSpreadsheetFormula,
+  sanitizeCsvCell,
+  sanitizePrintableDocumentHtml,
+} from '../../utils/sanitization';
 
 type PeriodOption = 'daily' | 'monthly' | 'annual';
 
@@ -44,14 +50,6 @@ function downloadBlob(content: string, filename: string, mimeType: string): void
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-}
-
-function escapeCsvCell(val: unknown): string {
-  const str = String(val ?? '');
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export const AnalyticsModule: React.FC = () => {
@@ -247,7 +245,7 @@ export const AnalyticsModule: React.FC = () => {
       ]),
     ];
 
-    const csv = rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n');
+    const csv = rows.map((r) => r.map(sanitizeCsvCell).join(',')).join('\n');
     downloadBlob(
       csv,
       `mediflow-analytics-${activeHospital.id.slice(0, 8)}-${startDate}-to-${endDate}.csv`,
@@ -256,21 +254,22 @@ export const AnalyticsModule: React.FC = () => {
     notifyToast('CSV analytics report downloaded.', 'success');
   };
 
-  // Export Excel-compatible Spreadsheet (.xls HTML table)
+  // Export Excel-compatible Spreadsheet (.xls HTML table; escaped + formula-safe + DOMPurify sanitized)
   const handleExportSpreadsheet = () => {
     if (!report) return;
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8" /></head><body>
+    const cell = (v: unknown) => escapeHtmlText(neutralizeSpreadsheetFormula(v));
+    const rawHtml = `<!DOCTYPE html><html><head><meta charset="utf-8" /></head><body>
       <h2>MediFlow AI — Hospital Analytics Report</h2>
-      <p><b>Hospital:</b> ${activeHospital.name} | <b>Period:</b> ${report.period} | <b>Range:</b> ${startDate} to ${endDate} | <b>Generated:</b> ${report.generatedAt}</p>
+      <p><b>Hospital:</b> ${escapeHtmlText(activeHospital.name)} | <b>Period:</b> ${escapeHtmlText(report.period)} | <b>Range:</b> ${escapeHtmlText(startDate)} to ${escapeHtmlText(endDate)} | <b>Generated:</b> ${escapeHtmlText(report.generatedAt)}</p>
       <table border="1" cellspacing="0" cellpadding="6">
         <tr><th>Metric</th><th>Value</th></tr>
-        <tr><td>Patient Registrations</td><td>${report.summary.patientRegistrations}</td></tr>
-        <tr><td>Appointments</td><td>${report.summary.appointments}</td></tr>
-        <tr><td>Consultations</td><td>${report.summary.consultations}</td></tr>
-        <tr><td>Avg Wait Time (min)</td><td>${report.summary.avgWaitTimeMinutes}</td></tr>
-        <tr><td>Pharmacy Orders</td><td>${report.summary.pharmacyOrders}</td></tr>
-        <tr><td>Inventory Consumed (units)</td><td>${report.summary.inventoryUnitsConsumed}</td></tr>
-        <tr><td>Actual Payment Revenue</td><td>${report.summary.paymentRevenue}</td></tr>
+        <tr><td>Patient Registrations</td><td>${cell(report.summary.patientRegistrations)}</td></tr>
+        <tr><td>Appointments</td><td>${cell(report.summary.appointments)}</td></tr>
+        <tr><td>Consultations</td><td>${cell(report.summary.consultations)}</td></tr>
+        <tr><td>Avg Wait Time (min)</td><td>${cell(report.summary.avgWaitTimeMinutes)}</td></tr>
+        <tr><td>Pharmacy Orders</td><td>${cell(report.summary.pharmacyOrders)}</td></tr>
+        <tr><td>Inventory Consumed (units)</td><td>${cell(report.summary.inventoryUnitsConsumed)}</td></tr>
+        <tr><td>Actual Payment Revenue</td><td>${cell(report.summary.paymentRevenue)}</td></tr>
       </table>
       <h3>Department Performance</h3>
       <table border="1" cellspacing="0" cellpadding="6">
@@ -278,7 +277,7 @@ export const AnalyticsModule: React.FC = () => {
         ${report.departmentPerformance
           .map(
             (d) =>
-              `<tr><td>${d.name}</td><td>${d.appointments}</td><td>${d.completed}</td></tr>`
+              `<tr><td>${cell(d.name)}</td><td>${cell(d.appointments)}</td><td>${cell(d.completed)}</td></tr>`
           )
           .join('')}
       </table>
@@ -288,20 +287,21 @@ export const AnalyticsModule: React.FC = () => {
         ${report.doctorUtilization
           .map(
             (d) =>
-              `<tr><td>${d.doctorName}</td><td>${d.specialty}</td><td>${d.appointments}</td><td>${d.consultations}</td><td>${d.completionRatePct}%</td></tr>`
+              `<tr><td>${cell(d.doctorName)}</td><td>${cell(d.specialty)}</td><td>${cell(d.appointments)}</td><td>${cell(d.consultations)}</td><td>${cell(d.completionRatePct)}%</td></tr>`
           )
           .join('')}
       </table>
     </body></html>`;
+    const safeHtml = sanitizePrintableDocumentHtml(rawHtml);
     downloadBlob(
-      html,
+      safeHtml,
       `mediflow-analytics-${activeHospital.id.slice(0, 8)}-${startDate}-to-${endDate}.xls`,
       'application/vnd.ms-excel;charset=utf-8;'
     );
     notifyToast('Spreadsheet (.xls) report downloaded.', 'success');
   };
 
-  // Download / Print PDF via hidden iframe (iframe-safe — never calls window.open)
+  // Download / Print PDF via hidden sandboxed srcdoc iframe (never calls doc.write or window.open)
   const handleExportPdf = () => {
     if (!report) return;
     const iframe = document.createElement('iframe');
@@ -311,16 +311,8 @@ export const AnalyticsModule: React.FC = () => {
     iframe.style.width = '0';
     iframe.style.height = '0';
     iframe.style.border = '0';
-    document.body.appendChild(iframe);
 
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      document.body.removeChild(iframe);
-      return;
-    }
-
-    doc.open();
-    doc.write(`<!DOCTYPE html><html><head><title>MediFlow Analytics Report</title>
+    const safeHtml = sanitizePrintableDocumentHtml(`<!DOCTYPE html><html><head><title>MediFlow Analytics Report</title>
       <style>
         body { font-family: system-ui, -apple-system, sans-serif; color: #0F172A; padding: 28px; font-size: 12px; }
         h1 { font-size: 20px; margin: 0 0 4px 0; }
@@ -334,34 +326,37 @@ export const AnalyticsModule: React.FC = () => {
         th { background: #F8FAFC; font-weight: 600; }
       </style>
     </head><body>
-      <h1>${activeHospital.name} — Hospital Performance Report</h1>
-      <div class="meta">Scope: ${scopeBranchOnly ? activeBranch.name : 'All Branches'} · Period: ${report.period.toUpperCase()} (${startDate} to ${endDate}) · Data Source: ${report.source} · Generated: ${report.generatedAt}</div>
+      <h1>${escapeHtmlText(activeHospital.name)} — Hospital Performance Report</h1>
+      <div class="meta">Scope: ${escapeHtmlText(scopeBranchOnly ? activeBranch.name : 'All Branches')} · Period: ${escapeHtmlText(report.period.toUpperCase())} (${escapeHtmlText(startDate)} to ${escapeHtmlText(endDate)}) · Data Source: ${escapeHtmlText(report.source)} · Generated: ${escapeHtmlText(report.generatedAt)}</div>
       <div class="grid">
-        <div class="kpi"><div class="kpi-label">Patient Registrations</div><div class="kpi-val">${report.summary.patientRegistrations}</div></div>
-        <div class="kpi"><div class="kpi-label">Appointments</div><div class="kpi-val">${report.summary.appointments}</div></div>
-        <div class="kpi"><div class="kpi-label">Consultations</div><div class="kpi-val">${report.summary.consultations}</div></div>
-        <div class="kpi"><div class="kpi-label">Avg Wait Time</div><div class="kpi-val">${report.summary.avgWaitTimeMinutes} min</div></div>
-        <div class="kpi"><div class="kpi-label">Pharmacy Orders</div><div class="kpi-val">${report.summary.pharmacyOrders}</div></div>
-        <div class="kpi"><div class="kpi-label">Dispensed Orders</div><div class="kpi-val">${report.summary.pharmacyDispensed}</div></div>
-        <div class="kpi"><div class="kpi-label">Inventory Consumed</div><div class="kpi-val">${report.summary.inventoryUnitsConsumed} units</div></div>
-        <div class="kpi"><div class="kpi-label">Actual Payment Revenue</div><div class="kpi-val">₹${report.summary.paymentRevenue.toLocaleString()}</div></div>
+        <div class="kpi"><div class="kpi-label">Patient Registrations</div><div class="kpi-val">${escapeHtmlText(report.summary.patientRegistrations)}</div></div>
+        <div class="kpi"><div class="kpi-label">Appointments</div><div class="kpi-val">${escapeHtmlText(report.summary.appointments)}</div></div>
+        <div class="kpi"><div class="kpi-label">Consultations</div><div class="kpi-val">${escapeHtmlText(report.summary.consultations)}</div></div>
+        <div class="kpi"><div class="kpi-label">Avg Wait Time</div><div class="kpi-val">${escapeHtmlText(report.summary.avgWaitTimeMinutes)} min</div></div>
+        <div class="kpi"><div class="kpi-label">Pharmacy Orders</div><div class="kpi-val">${escapeHtmlText(report.summary.pharmacyOrders)}</div></div>
+        <div class="kpi"><div class="kpi-label">Dispensed Orders</div><div class="kpi-val">${escapeHtmlText(report.summary.pharmacyDispensed)}</div></div>
+        <div class="kpi"><div class="kpi-label">Inventory Consumed</div><div class="kpi-val">${escapeHtmlText(report.summary.inventoryUnitsConsumed)} units</div></div>
+        <div class="kpi"><div class="kpi-label">Actual Payment Revenue</div><div class="kpi-val">₹${escapeHtmlText(report.summary.paymentRevenue.toLocaleString())}</div></div>
       </div>
       <h2>Department Performance</h2>
       <table><tr><th>Department</th><th>Appointments</th><th>Completed</th></tr>
-      ${report.departmentPerformance.map((d) => `<tr><td>${d.name}</td><td>${d.appointments}</td><td>${d.completed}</td></tr>`).join('')}
+      ${report.departmentPerformance.map((d) => `<tr><td>${escapeHtmlText(d.name)}</td><td>${escapeHtmlText(d.appointments)}</td><td>${escapeHtmlText(d.completed)}</td></tr>`).join('')}
       </table>
       <h2>Doctor Utilization</h2>
       <table><tr><th>Doctor</th><th>Specialty</th><th>Appointments</th><th>Consultations</th><th>Completion %</th></tr>
-      ${report.doctorUtilization.map((d) => `<tr><td>${d.doctorName}</td><td>${d.specialty}</td><td>${d.appointments}</td><td>${d.consultations}</td><td>${d.completionRatePct}%</td></tr>`).join('')}
+      ${report.doctorUtilization.map((d) => `<tr><td>${escapeHtmlText(d.doctorName)}</td><td>${escapeHtmlText(d.specialty)}</td><td>${escapeHtmlText(d.appointments)}</td><td>${escapeHtmlText(d.consultations)}</td><td>${escapeHtmlText(d.completionRatePct)}%</td></tr>`).join('')}
       </table>
     </body></html>`);
-    doc.close();
 
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    window.setTimeout(() => {
-      if (document.body.contains(iframe)) document.body.removeChild(iframe);
-    }, 1000);
+    iframe.onload = () => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      window.setTimeout(() => {
+        if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      }, 1000);
+    };
+    iframe.srcdoc = safeHtml;
+    document.body.appendChild(iframe);
     notifyToast('PDF print dialog prepared with accurate report timestamps.', 'info');
   };
 

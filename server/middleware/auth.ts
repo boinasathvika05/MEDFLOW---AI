@@ -18,77 +18,41 @@ import {
   SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC,
 } from '../services/sessionSecurityService';
 
-export type ServerPlatformRole =
-  | 'platform_super_admin'
-  | 'hospital_admin'
-  | 'receptionist'
-  | 'doctor'
-  | 'pharmacist'
-  | 'patient';
+import {
+  can,
+  getAllUserMemberships,
+  getPatientRegistrationForHospital,
+  HARDWARE_KEY_FACTORS,
+  hasApprovedPatientHospitalAccess,
+  isMembershipOperational,
+  isPatientRegistrationOperational,
+  type AuthenticatedUser,
+  type MembershipLifecycleStatus,
+  type PolicyAction,
+  type PolicyResource,
+  type ServerPlatformRole,
+  type StaffOperationalRole,
+  type TrustedHospitalMembership,
+  type TrustedPatientHospitalRegistration,
+} from '../services/authorizationPolicy';
 
-export type MembershipLifecycleStatus =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'SUSPENDED'
-  | 'REVOKED';
+export type {
+  AuthenticatedUser,
+  MembershipLifecycleStatus,
+  ServerPlatformRole,
+  StaffOperationalRole,
+  TrustedHospitalMembership,
+  TrustedPatientHospitalRegistration,
+};
 
-export interface TrustedHospitalMembership {
-  id: string;
-  hospitalId: string;
-  branchId: string | null;
-  role: Exclude<ServerPlatformRole, 'platform_super_admin'>;
-  active: boolean;
-  membershipStatus?: MembershipLifecycleStatus;
-  allBranchesAccess?: boolean;
-  permissions?: Record<string, boolean>;
-  hospitalStatus: string;
-  hospitalOperationalActive: boolean;
-  hospitalName?: string;
-  hospitalCode?: string;
-  branchName?: string;
-}
-
-/**
- * Strictly separated from staff memberships (`TrustedHospitalMembership`).
- * Represents a patient's per-hospital registration approval state (`patient_hospital_registrations`).
- * Approval here grants patient-scoped access to THAT hospital only and NEVER grants staff privileges.
- */
-export interface TrustedPatientHospitalRegistration {
-  id: string;
-  hospitalId: string;
-  primaryBranchId: string | null;
-  patientId: string;
-  hospitalMrn?: string | null;
-  registrationStatus: MembershipLifecycleStatus;
-  active: boolean;
-  hospitalStatus: string;
-  hospitalOperationalActive: boolean;
-  hospitalName?: string;
-  hospitalCode?: string;
-}
-
-export interface AuthenticatedUser {
-  uid: string;
-  email: string;
-  emailVerified: boolean;
-  fullName: string;
-  phone?: string | null;
-  platformRole: ServerPlatformRole;
-  active: boolean;
-  memberships: TrustedHospitalMembership[];
-  branchMemberships?: TrustedHospitalMembership[];
-  patientRegistrations?: TrustedPatientHospitalRegistration[];
-  patientId?: string | null;
-  doctorId?: string | null;
-  mfaVerified?: boolean;
-  mfaFactor?: string | null;
-  signInProvider?: string | null;
-  authTimeSec?: number;
-  sessionRevokedBefore?: string | null;
-  authSource: 'firebase-id-token';
-  databaseConfigured?: boolean;
-}
+export {
+  can,
+  getAllUserMemberships,
+  getPatientRegistrationForHospital,
+  hasApprovedPatientHospitalAccess,
+  isMembershipOperational,
+  isPatientRegistrationOperational,
+};
 
 declare global {
   namespace Express {
@@ -118,72 +82,12 @@ export type ProfileResolverFn = (decoded: DecodedFirebaseToken) => Promise<Authe
 /** Maximum session age (in seconds) allowed for Platform Control Center privileged operations (30 minutes). */
 export const CONTROL_CENTER_MAX_SESSION_AGE_SEC = 30 * 60;
 
-/** Second-factor identifiers accepted as hardware security keys / passkeys for Super Admin. */
-const HARDWARE_KEY_FACTORS = new Set(['webauthn', 'security_key', 'passkey', 'fido2']);
-
 /** Auth lifecycle routes allowed prior to completing staff MFA enrollment/challenge. */
 const MFA_ENROLLMENT_ALLOWLIST = new Set([
   '/api/auth/me',
   '/api/auth/logout-audit',
   '/api/auth/revoke-sessions',
 ]);
-
-/**
- * Helper to determine if a staff membership row is currently authorized for operational access.
- * Enforces explicit APPROVED lifecycle state (or backward-compatible active=true when
- * membershipStatus is omitted in legacy fixtures) AND approved/operational hospital.
- */
-export function isMembershipOperational(m: TrustedHospitalMembership): boolean {
-  const status = m.membershipStatus ?? (m.active ? 'APPROVED' : 'REVOKED');
-  return (
-    m.active &&
-    status === 'APPROVED' &&
-    m.hospitalStatus === 'APPROVED' &&
-    m.hospitalOperationalActive
-  );
-}
-
-/**
- * Helper to determine if a patient hospital registration grants access to that specific hospital.
- * PENDING, REJECTED, SUSPENDED, and REVOKED registrations NEVER grant hospital access.
- */
-export function isPatientRegistrationOperational(reg: TrustedPatientHospitalRegistration): boolean {
-  return (
-    reg.active &&
-    reg.registrationStatus === 'APPROVED' &&
-    reg.hospitalStatus === 'APPROVED' &&
-    reg.hospitalOperationalActive
-  );
-}
-
-/**
- * Checks whether a patient user has an APPROVED, active registration for a specific hospital
- * (and that the hospital itself is APPROVED and operationally active).
- */
-export function getPatientRegistrationForHospital(
-  user: AuthenticatedUser,
-  hospitalId: string
-): TrustedPatientHospitalRegistration | undefined {
-  return (user.patientRegistrations || []).find((r) => r.hospitalId === hospitalId);
-}
-
-export function hasApprovedPatientHospitalAccess(
-  user: AuthenticatedUser,
-  hospitalId: string
-): boolean {
-  if (!hospitalId) return false;
-  return (user.patientRegistrations || []).some(
-    (r) => r.hospitalId === hospitalId && isPatientRegistrationOperational(r)
-  );
-}
-
-/**
- * Combines hospital-level and explicit branch-level staff memberships into a unified evaluation list.
- * Never includes patient registrations.
- */
-export function getAllUserMemberships(user: AuthenticatedUser): TrustedHospitalMembership[] {
-  return [...(user.memberships || []), ...(user.branchMemberships || [])];
-}
 
 // Initialize Firebase Admin SDK with projectId only — verifyIdToken(token) needs ZERO IAM
 // and works on both Google-hosted Starter Tier and user-owned projects.
@@ -957,8 +861,8 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
 
   /**
    * 3. requireHospitalRole — verifies APPROVED active membership + APPROVED & active hospital.
-   *    Supports multi-hospital users with different roles in different hospitals.
    *    Never trusts client role; evaluates hospitalId from route/body/query against server memberships.
+   *    Also enforces Super Admin owner + IP invariants when allowSuperAdmin is true.
    */
   const requireHospitalRole = (
     allowedRoles: Array<Exclude<ServerPlatformRole, 'platform_super_admin'>>,
@@ -971,6 +875,26 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         return;
       }
       if (options.allowSuperAdmin && user.platformRole === 'platform_super_admin') {
+        const decision = can(user, 'hospital:view_analytics', {
+          hospitalId: String(req.params[options.hospitalIdParam || 'hospitalId'] || 'platform'),
+          ipAddress: req.ip,
+        });
+        if (!decision.allowed) {
+          await recordAuditLog({
+            actorUid: user.uid,
+            actorEmail: user.email,
+            actorRole: user.platformRole,
+            action: 'UNAUTHORIZED_SUPER_ADMIN_ACCESS',
+            targetType: 'hospital',
+            targetId: req.path,
+            outcome: 'DENIED',
+            requestId: req.requestId,
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
+          });
+          res.status(decision.status).json({ error: decision.reason, code: decision.code });
+          return;
+        }
         next();
         return;
       }
@@ -1055,7 +979,6 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
   /**
    * 4. requireBranchAccess — enforces strict hospital + branch isolation across single-branch,
    *    multi-branch, and all-branch memberships.
-   *    A user granted Branches 1 & 2 is strictly denied Branch 3.
    */
   const requireBranchAccess = (
     allowedRoles: Array<Exclude<ServerPlatformRole, 'platform_super_admin'>>,
@@ -1068,6 +991,14 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         return;
       }
       if (options.allowSuperAdmin && user.platformRole === 'platform_super_admin') {
+        const decision = can(user, 'hospital:view_analytics', {
+          hospitalId: String(req.params[options.hospitalIdParam || 'hospitalId'] || 'platform'),
+          ipAddress: req.ip,
+        });
+        if (!decision.allowed) {
+          res.status(decision.status).json({ error: decision.reason, code: decision.code });
+          return;
+        }
         next();
         return;
       }
@@ -1160,7 +1091,8 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       ).trim();
 
       if (user.platformRole === 'patient') {
-        if (!targetPatientId || (user.patientId !== targetPatientId && user.uid !== targetPatientId)) {
+        const decision = can(user, 'patient:view_queue_status', { patientId: targetPatientId });
+        if (!decision.allowed) {
           await recordAuditLog({
             actorUid: user.uid,
             actorEmail: user.email,
@@ -1173,9 +1105,9 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
             ipAddress: req.ip,
             userAgent: req.get('user-agent'),
           });
-          res.status(403).json({
-            error: 'Forbidden: patients may only access their own records.',
-            code: 'FORBIDDEN_PATIENT_OWNERSHIP',
+          res.status(decision.status).json({
+            error: decision.reason,
+            code: decision.code,
           });
           return;
         }
@@ -1187,9 +1119,6 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
   /**
    * 6. requireApprovedPatientHospitalAccess — enforces mandatory Hospital Admin approval
    *    for patient access to a specific hospital.
-   *    - PENDING, REJECTED, SUSPENDED, REVOKED, or missing patient registrations are strictly denied (403).
-   *    - Approval at Hospital A NEVER grants patient access to Hospital B.
-   *    - Optionally allows specific operational staff roles (e.g., doctor, hospital_admin) on the same hospital/branch.
    */
   const requireApprovedPatientHospitalAccess = (
     options: {
@@ -1207,6 +1136,14 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       }
 
       if (options.allowSuperAdmin && user.platformRole === 'platform_super_admin') {
+        const decision = can(user, 'hospital:view_analytics', {
+          hospitalId: String(req.params[options.hospitalIdParam || 'hospitalId'] || 'platform'),
+          ipAddress: req.ip,
+        });
+        if (!decision.allowed) {
+          res.status(decision.status).json({ error: decision.reason, code: decision.code });
+          return;
+        }
         next();
         return;
       }
@@ -1307,6 +1244,45 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
     };
   };
 
+  /**
+   * Central policy Express middleware wrapper around `can(user, action, resource)`.
+   */
+  const authorize = (
+    action: PolicyAction,
+    buildResource?: (req: Request) => PolicyResource
+  ) => {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      const resource: PolicyResource = {
+        hospitalId: req.params.hospitalId ?? null,
+        branchId: req.params.branchId ?? null,
+        patientId: req.params.patientId ?? null,
+        ipAddress: req.ip,
+        ...(buildResource ? buildResource(req) : {}),
+      };
+      const decision = can(req.authUser, action, resource);
+      if (!decision.allowed) {
+        await recordAuditLog({
+          actorUid: req.authUser?.uid ?? null,
+          actorEmail: req.authUser?.email ?? null,
+          actorRole: req.authUser?.platformRole ?? 'anonymous',
+          action: `POLICY_DENIED_${action.replace(/:/g, '_').toUpperCase()}`,
+          targetType: 'policy_guard',
+          targetId: req.path,
+          hospitalId: resource.hospitalId ?? undefined,
+          branchId: resource.branchId ?? undefined,
+          outcome: 'DENIED',
+          requestId: req.requestId,
+          ipAddress: req.ip,
+          userAgent: req.get('user-agent'),
+          details: { code: decision.code },
+        });
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
+        return;
+      }
+      next();
+    };
+  };
+
   return {
     authenticateFirebaseUser,
     requireRecentReauth,
@@ -1316,5 +1292,6 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
     requireBranchAccess,
     requirePatientOwnership,
     requireApprovedPatientHospitalAccess,
+    authorize,
   };
 }

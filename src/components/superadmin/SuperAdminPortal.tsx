@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 import {
   HospitalApplication,
   HospitalDocumentVerificationStatus,
@@ -1277,25 +1278,32 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               <Lock className="w-4 h-4 shrink-0" />
               Authorized Platform Super Admin private view. Public bucket access is permanently disabled.
             </div>
-            {previewDoc.privatePreviewDataUrl ? (
-              previewDoc.mimeType === 'application/pdf' ? (
+            {(() => {
+              const safeDocUrl = sanitizeDisplayUrl(previewDoc.privatePreviewDataUrl, {
+                allowDataImage: true,
+                allowDataPdf: true,
+              });
+              if (!safeDocUrl) {
+                return (
+                  <div className="p-8 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#64748B]">
+                    Binary stored at <span className="font-mono">{previewDoc.storageKey}</span>.
+                  </div>
+                );
+              }
+              return previewDoc.mimeType === 'application/pdf' ? (
                 <iframe
-                  src={previewDoc.privatePreviewDataUrl}
+                  src={safeDocUrl}
                   title={previewDoc.fileName}
                   className="w-full h-[460px] rounded-xl border border-[#E2E8F0]"
                 />
               ) : (
                 <img
-                  src={previewDoc.privatePreviewDataUrl}
+                  src={safeDocUrl}
                   alt={previewDoc.fileName}
                   className="max-h-[460px] mx-auto rounded-xl border border-[#E2E8F0]"
                 />
-              )
-            ) : (
-              <div className="p-8 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#64748B]">
-                Binary stored at <span className="font-mono">{previewDoc.storageKey}</span>.
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </Modal>

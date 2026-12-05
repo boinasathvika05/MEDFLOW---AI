@@ -6,6 +6,7 @@ import {
   type createAuthMiddleware,
 } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import { RouteSchemas, validateRequest } from '../services/authorizationPolicy';
 import {
   createPrivateSignedUrl,
   revokePrivateDocument,
@@ -23,6 +24,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
       allowStaffRoles: ['hospital_admin', 'doctor', 'receptionist', 'pharmacist'],
       allowSuperAdmin: true,
     }),
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
@@ -31,6 +33,18 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
 
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id, hospital_id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
         return;
       }
 
@@ -92,7 +106,6 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         return;
       }
 
-      // Sign floor plan & landmark images on demand (short-lived URLs)
       const floors = await Promise.all(
         (floorsRes.data || []).map(async (f: any) => {
           let floorPlanUrl: string | null = null;
@@ -100,6 +113,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
             const signed = await createPrivateSignedUrl({
               bucket: 'hospital-assets',
               storagePath: f.floor_plan_storage_path,
+              expectedPrefix: `${hospitalId}/`,
               docId: f.id,
               audienceUid: user.uid,
               ttlSeconds: 300,
@@ -126,6 +140,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
             const signed = await createPrivateSignedUrl({
               bucket: 'hospital-assets',
               storagePath: n.landmark_storage_path,
+              expectedPrefix: `${hospitalId}/`,
               docId: n.id,
               audienceUid: user.uid,
               ttlSeconds: 300,
@@ -173,24 +188,29 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     }
   );
 
-  // Create or update a floor (with optional uploaded floor-plan image into private hospital-assets)
+  // Create or update a floor (branch-isolated hospital_admin or verified Super Admin)
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/floors',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.indoorFloorBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
-      const floorNumber = Number(req.body?.floorNumber ?? 0);
-      const floorName = String(req.body?.floorName || '').trim();
-      const mapWidthMeters = Math.max(10, Number(req.body?.mapWidthMeters || 100));
-      const mapHeightMeters = Math.max(10, Number(req.body?.mapHeightMeters || 60));
-
-      if (!floorName) {
-        res.status(400).json({ error: 'floorName is required.' });
-        return;
-      }
+      const {
+        floorNumber = 0,
+        floorName,
+        mapWidthMeters = 100,
+        mapHeightMeters = 60,
+        floorPlanFileName,
+        floorPlanMimeType,
+        floorPlanBase64,
+      } = req.body;
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -198,17 +218,29 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         return;
       }
 
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
       let storageBucket: string | null = null;
       let storagePath: string | null = null;
 
-      if (req.body?.floorPlanBase64 && req.body?.floorPlanMimeType && req.body?.floorPlanFileName) {
+      if (floorPlanBase64 && floorPlanMimeType && floorPlanFileName) {
         const uploaded = await uploadPrivateDocument({
           bucket: 'hospital-assets',
           scopeSegment: hospitalId,
           subSegment: `indoor-floors/${branchId}`,
-          fileName: String(req.body.floorPlanFileName),
-          mimeType: String(req.body.floorPlanMimeType),
-          base64Data: String(req.body.floorPlanBase64),
+          fileName: String(floorPlanFileName),
+          mimeType: String(floorPlanMimeType),
+          base64Data: String(floorPlanBase64),
         });
         if (!uploaded.ok) {
           res.status(uploaded.status).json({ error: uploaded.error });
@@ -226,8 +258,8 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
             branch_id: branchId,
             floor_number: floorNumber,
             floor_name: floorName,
-            map_width_meters: mapWidthMeters,
-            map_height_meters: mapHeightMeters,
+            map_width_meters: Math.max(10, Number(mapWidthMeters || 100)),
+            map_height_meters: Math.max(10, Number(mapHeightMeters || 60)),
             ...(storagePath
               ? {
                   floor_plan_storage_bucket: storageBucket,
@@ -268,25 +300,33 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     }
   );
 
-  // Create a navigation node (with optional landmark photo uploaded to hospital-assets)
+  // Create a navigation node (verifies floor belongs to hospital + branch)
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/nodes',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.indoorNodeBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
-      const floorId = String(req.body?.floorId || '').trim();
-      const locationName = String(req.body?.locationName || '').trim();
-      const locationType = String(req.body?.locationType || 'ROOM').toUpperCase();
-      const x = Number(req.body?.x);
-      const y = Number(req.body?.y);
-
-      if (!floorId || !locationName || Number.isNaN(x) || Number.isNaN(y)) {
-        res.status(400).json({ error: 'floorId, locationName, x, and y are required.' });
-        return;
-      }
+      const {
+        floorId,
+        locationName,
+        locationType = 'ROOM',
+        x,
+        y,
+        description,
+        wheelchairAccessible,
+        isPublic,
+        landmarkFileName,
+        landmarkMimeType,
+        landmarkBase64,
+      } = req.body;
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -294,17 +334,30 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         return;
       }
 
+      const { data: floorRow } = await sb
+        .from('indoor_floors')
+        .select('id, hospital_id, branch_id')
+        .eq('id', floorId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+
+      if (!floorRow) {
+        res.status(404).json({ error: 'Target floor not found in this hospital branch.' });
+        return;
+      }
+
       let landmarkBucket: string | null = null;
       let landmarkPath: string | null = null;
 
-      if (req.body?.landmarkBase64 && req.body?.landmarkMimeType && req.body?.landmarkFileName) {
+      if (landmarkBase64 && landmarkMimeType && landmarkFileName) {
         const uploaded = await uploadPrivateDocument({
           bucket: 'hospital-assets',
           scopeSegment: hospitalId,
           subSegment: `indoor-landmarks/${branchId}`,
-          fileName: String(req.body.landmarkFileName),
-          mimeType: String(req.body.landmarkMimeType),
-          base64Data: String(req.body.landmarkBase64),
+          fileName: String(landmarkFileName),
+          mimeType: String(landmarkMimeType),
+          base64Data: String(landmarkBase64),
         });
         if (!uploaded.ok) {
           res.status(uploaded.status).json({ error: uploaded.error });
@@ -320,13 +373,13 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
           hospital_id: hospitalId,
           branch_id: branchId,
           floor_id: floorId,
-          x: Math.min(100, Math.max(0, x)),
-          y: Math.min(100, Math.max(0, y)),
+          x: Math.min(100, Math.max(0, Number(x))),
+          y: Math.min(100, Math.max(0, Number(y))),
           location_name: locationName,
-          location_type: locationType,
-          description: req.body?.description ? String(req.body.description).slice(0, 400) : null,
-          is_wheelchair_accessible: req.body?.wheelchairAccessible !== false,
-          is_public: req.body?.isPublic !== false,
+          location_type: String(locationType).toUpperCase(),
+          description: description ? String(description).slice(0, 400) : null,
+          is_wheelchair_accessible: wheelchairAccessible !== false,
+          is_public: isPublic !== false,
           landmark_storage_bucket: landmarkBucket,
           landmark_storage_path: landmarkPath,
         })
@@ -352,28 +405,37 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         branchId,
         outcome: 'SUCCESS',
         requestId: req.requestId,
-        details: { locationName, locationType },
+        details: { locationName, locationType: String(locationType).toUpperCase() },
       });
 
       res.status(201).json({ node: data });
     }
   );
 
-  // Connect two navigation nodes with a weighted graph edge
+  // Connect two navigation nodes within the SAME hospital + branch
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/edges',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.indoorEdgeBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
-      const fromNodeId = String(req.body?.fromNodeId || '').trim();
-      const toNodeId = String(req.body?.toNodeId || '').trim();
-      const distanceMeters = Math.max(0.5, Number(req.body?.distanceMeters || 10));
-      const transitionType = String(req.body?.transitionType || 'WALKWAY').toUpperCase();
+      const {
+        fromNodeId,
+        toNodeId,
+        distanceMeters = 10,
+        transitionType = 'WALKWAY',
+        wheelchairAccessible,
+        bidirectional,
+      } = req.body;
 
-      if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) {
+      if (fromNodeId === toNodeId) {
         res.status(400).json({ error: 'Two distinct nodes (fromNodeId, toNodeId) are required.' });
         return;
       }
@@ -384,6 +446,19 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         return;
       }
 
+      const { data: nodesInBranch } = await sb
+        .from('indoor_navigation_nodes')
+        .select('id')
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .in('id', [fromNodeId, toNodeId]);
+
+      const foundIds = new Set((nodesInBranch || []).map((n: any) => n.id));
+      if (!foundIds.has(fromNodeId) || !foundIds.has(toNodeId)) {
+        res.status(404).json({ error: 'Navigation nodes not found in this hospital branch.' });
+        return;
+      }
+
       const { data, error } = await sb
         .from('indoor_navigation_edges')
         .insert({
@@ -391,12 +466,11 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
           branch_id: branchId,
           from_node_id: fromNodeId,
           to_node_id: toNodeId,
-          distance_meters: distanceMeters,
-          is_wheelchair_accessible:
-            transitionType === 'STAIRS' ? false : req.body?.wheelchairAccessible !== false,
+          distance_meters: Math.max(0.5, Number(distanceMeters)),
+          is_wheelchair_accessible: transitionType === 'STAIRS' ? false : wheelchairAccessible !== false,
           is_floor_transition: transitionType === 'ELEVATOR' || transitionType === 'STAIRS',
           transition_type: transitionType,
-          bidirectional: req.body?.bidirectional !== false,
+          bidirectional: bidirectional !== false,
         })
         .select('*')
         .single();
@@ -424,28 +498,61 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     }
   );
 
-  // Register a future BLE / Wi-Fi RTT / UWB positioning beacon anchor
+  // Register a positioning beacon anchor (verifies floorId + optional nodeId belong to hospital branch)
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/beacons',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.indoorBeaconBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
-      const floorId = String(req.body?.floorId || '').trim();
-      const hardwareIdentifier = String(req.body?.hardwareIdentifier || '').trim();
-      const protocol = String(req.body?.protocol || 'BLE_IBEACON').toUpperCase();
-
-      if (!floorId || !hardwareIdentifier) {
-        res.status(400).json({ error: 'floorId and hardwareIdentifier are required.' });
-        return;
-      }
+      const {
+        floorId,
+        nodeId = null,
+        hardwareIdentifier,
+        protocol = 'BLE_IBEACON',
+        x = 50,
+        y = 50,
+        txPowerDbm = -59,
+      } = req.body;
 
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
+      }
+
+      const { data: floorRow } = await sb
+        .from('indoor_floors')
+        .select('id')
+        .eq('id', floorId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+
+      if (!floorRow) {
+        res.status(404).json({ error: 'Target floor not found in this hospital branch.' });
+        return;
+      }
+
+      if (nodeId) {
+        const { data: nodeRow } = await sb
+          .from('indoor_navigation_nodes')
+          .select('id')
+          .eq('id', nodeId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle();
+        if (!nodeRow) {
+          res.status(404).json({ error: 'Target node not found in this hospital branch.' });
+          return;
+        }
       }
 
       const { data, error } = await sb
@@ -454,12 +561,12 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
           hospital_id: hospitalId,
           branch_id: branchId,
           floor_id: floorId,
-          node_id: req.body?.nodeId || null,
+          node_id: nodeId || null,
           protocol,
           hardware_identifier: hardwareIdentifier,
-          x: Math.min(100, Math.max(0, Number(req.body?.x || 50))),
-          y: Math.min(100, Math.max(0, Number(req.body?.y || 50))),
-          tx_power_dbm: req.body?.txPowerDbm ? Number(req.body.txPowerDbm) : -59,
+          x: Math.min(100, Math.max(0, Number(x))),
+          y: Math.min(100, Math.max(0, Number(y))),
+          tx_power_dbm: Number(txPowerDbm),
         })
         .select('*')
         .single();
@@ -487,11 +594,15 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     }
   );
 
-  // Delete a node (and cascade connected edges)
+  // Delete a node (and cascade connected edges; 404 if node is outside hospital+branch)
   router.delete(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/nodes/:nodeId',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchNodeParams,
+      query: RouteSchemas.emptyQuery,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
@@ -506,11 +617,16 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
 
       const { data: existing } = await sb
         .from('indoor_navigation_nodes')
-        .select('landmark_storage_path')
+        .select('id, landmark_storage_path')
         .eq('id', nodeId)
         .eq('hospital_id', hospitalId)
         .eq('branch_id', branchId)
         .maybeSingle();
+
+      if (!existing) {
+        res.status(404).json({ error: 'Navigation node not found in this hospital branch.' });
+        return;
+      }
 
       const { error } = await sb
         .from('indoor_navigation_nodes')
@@ -524,7 +640,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
         return;
       }
 
-      if (existing?.landmark_storage_path) {
+      if (existing.landmark_storage_path) {
         await revokePrivateDocument({
           bucket: 'hospital-assets',
           storagePath: existing.landmark_storage_path,

@@ -1822,7 +1822,15 @@ async function main() {
     );
     const androidJson = JSON.parse(androidJsonRaw) as {
       project_info: { project_id: string; project_number: string };
-      client: Array<{ client_info: { android_client_info: { package_name: string } } }>;
+      client: Array<{
+        client_info: { android_client_info: { package_name: string } };
+        oauth_client?: Array<{ client_id: string; client_type: number }>;
+        services?: {
+          appinvite_service?: {
+            other_platform_oauth_client?: Array<{ client_id: string; client_type: number }>;
+          };
+        };
+      }>;
     };
     const iosPlist = await fs.readFile(
       path.resolve('mobile-config/GoogleService-Info.plist'),
@@ -1832,9 +1840,23 @@ async function main() {
     assert.equal(androidJson.project_info.project_id, 'medflow-ai-d2e10');
     assert.equal(androidJson.project_info.project_number, '74785167043');
     assert.equal(androidJson.client[0]?.client_info.android_client_info.package_name, 'com.Mediflow');
+    assert.equal((androidJson.client[0]?.oauth_client?.length ?? 0) > 0, true);
+    assert.equal(
+      (androidJson.client[0]?.services?.appinvite_service?.other_platform_oauth_client?.length ?? 0) >= 2,
+      true
+    );
     assert.match(iosPlist, /<key>PROJECT_ID<\/key>\s*<string>medflow-ai-d2e10<\/string>/);
     assert.match(iosPlist, /<key>GCM_SENDER_ID<\/key>\s*<string>74785167043<\/string>/);
     assert.match(iosPlist, /<key>BUNDLE_ID<\/key>\s*<string>com\.mediflow<\/string>/);
+    assert.match(iosPlist, /<key>CLIENT_ID<\/key>\s*<string>74785167043-[^<]+\.apps\.googleusercontent\.com<\/string>/);
+    assert.match(iosPlist, /<key>REVERSED_CLIENT_ID<\/key>\s*<string>com\.googleusercontent\.apps\.74785167043-[^<]+<\/string>/);
+
+    const publicAssets = await fs.readdir(path.resolve('public/assets/aistudio')).catch(() => []);
+    assert.equal(
+      publicAssets.some((name) => name.endsWith('.plist') || name.startsWith('google-services')),
+      false,
+      'Mobile Firebase config files must live under mobile-config/, never public/'
+    );
   });
 
   const passed = results.filter((r) => r.passed).length;

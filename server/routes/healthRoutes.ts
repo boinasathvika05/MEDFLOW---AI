@@ -12,7 +12,9 @@ import {
   isSupabaseJwtBridgeConfigured,
 } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
+import { RouteSchemas, validateRequest } from '../services/authorizationPolicy';
 import { REQUIRED_STORAGE_BUCKETS } from '../services/storageService';
+import { safeServerFetch } from '../utils/security';
 
 export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -39,9 +41,16 @@ export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>
     }
 
     try {
-      const authRes = await fetch(`${ENV.SUPABASE_URL}/auth/v1/health`, {
-        headers: { apikey: ENV.SUPABASE_PUBLISHABLE_KEY },
-      });
+      const supabaseHost = new URL(ENV.SUPABASE_URL).hostname;
+      const authRes = await safeServerFetch(
+        `${ENV.SUPABASE_URL}/auth/v1/health`,
+        { headers: { apikey: ENV.SUPABASE_PUBLISHABLE_KEY } },
+        {
+          allowedHosts: [supabaseHost],
+          allowedHostSuffixes: ['.supabase.co', '.supabase.in', '.supabase.red'],
+          allowHttp: !ENV.IS_PRODUCTION,
+        }
+      );
       const sb = getSupabaseClient();
       const sbAdmin = getSupabaseServerClient();
 
@@ -126,44 +135,57 @@ export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>
   };
 
   // Public liveness probe: reveals nothing about configuration.
-  router.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', applicationRunning: true, checkedAt: new Date().toISOString() });
-  });
+  router.get(
+    '/api/health',
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    (_req: Request, res: Response) => {
+      res.json({ status: 'ok', applicationRunning: true, checkedAt: new Date().toISOString() });
+    }
+  );
 
   // Detailed readiness report (Super Admin only; never exposes keys, URLs, or internal secrets)
-  router.get('/api/health/details', auth.authenticateFirebaseUser, auth.requirePlatformSuperAdmin, async (_req: Request, res: Response) => {
-    const db = await probeSupabase();
-    res.json({
-      applicationRunning: true,
-      environment: ENV.IS_PRODUCTION ? 'production' : 'development',
-      databaseReachable: db.reachable,
-      databaseSchemaReady: db.schemaReady,
-      databaseWritable: db.databaseWritable,
-      databaseGrantBlocked: db.databaseGrantBlocked,
-      authenticationConfigured: isFirebaseConfigured(),
-      firebaseProjectId: getActiveFirebaseProjectId() || null,
-      firebaseConfigSource: getFirebaseConfigSource(),
-      storageConfigured: db.storageConfigured,
-      storageBucketsReady: db.storageBucketsReady,
-      missingStorageBuckets: db.missingStorageBuckets,
-      realtimeConfigured: db.realtimeConfigured,
-      realtimeBridgeConfigured: db.realtimeBridgeConfigured,
-      testDatabaseConfigured: db.testDatabaseConfigured,
-      aiConfigured: isGeminiConfigured(),
-      productionReady:
-        db.reachable &&
-        db.schemaReady &&
-        db.databaseWritable &&
-        !db.databaseGrantBlocked &&
-        isFirebaseConfigured() &&
-        db.storageConfigured &&
-        db.storageBucketsReady,
-      checkedAt: new Date().toISOString(),
-    });
-  });
+  router.get(
+    '/api/health/details',
+    auth.authenticateFirebaseUser,
+    auth.requirePlatformSuperAdmin,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (_req: Request, res: Response) => {
+      const db = await probeSupabase();
+      res.json({
+        applicationRunning: true,
+        environment: ENV.IS_PRODUCTION ? 'production' : 'development',
+        databaseReachable: db.reachable,
+        databaseSchemaReady: db.schemaReady,
+        databaseWritable: db.databaseWritable,
+        databaseGrantBlocked: db.databaseGrantBlocked,
+        authenticationConfigured: isFirebaseConfigured(),
+        firebaseProjectId: getActiveFirebaseProjectId() || null,
+        firebaseConfigSource: getFirebaseConfigSource(),
+        storageConfigured: db.storageConfigured,
+        storageBucketsReady: db.storageBucketsReady,
+        missingStorageBuckets: db.missingStorageBuckets,
+        realtimeConfigured: db.realtimeConfigured,
+        realtimeBridgeConfigured: db.realtimeBridgeConfigured,
+        testDatabaseConfigured: db.testDatabaseConfigured,
+        aiConfigured: isGeminiConfigured(),
+        productionReady:
+          db.reachable &&
+          db.schemaReady &&
+          db.databaseWritable &&
+          !db.databaseGrantBlocked &&
+          isFirebaseConfigured() &&
+          db.storageConfigured &&
+          db.storageBucketsReady,
+        checkedAt: new Date().toISOString(),
+      });
+    }
+  );
 
   // Backwards-compatible Supabase health endpoint used by Super Admin portal
-  router.get('/api/supabase/health', async (_req: Request, res: Response) => {
+  router.get(
+    '/api/supabase/health',
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (_req: Request, res: Response) => {
     const db = await probeSupabase();
     res.status(db.configured && !db.reachable ? 502 : 200).json({
       configured: db.configured,

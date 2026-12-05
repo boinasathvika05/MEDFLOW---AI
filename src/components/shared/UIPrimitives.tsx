@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 
 export const DoctorAvatar: React.FC<{
   name: string;
@@ -24,10 +25,11 @@ export const DoctorAvatar: React.FC<{
     xl: 'w-20 h-20 text-xl',
   }[size];
 
-  if (avatarUrl && !imgFailed) {
+  const safeAvatarUrl = sanitizeDisplayUrl(avatarUrl);
+  if (safeAvatarUrl && !imgFailed) {
     return (
       <img
-        src={avatarUrl}
+        src={safeAvatarUrl}
         alt={name}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}

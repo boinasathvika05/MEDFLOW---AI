@@ -1,134 +1,93 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import {
-  getAllUserMemberships,
-  hasApprovedPatientHospitalAccess,
-  isMembershipOperational,
-  type createAuthMiddleware,
-} from '../middleware/auth';
+import { type createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import { can, RouteSchemas, validateRequest } from '../services/authorizationPolicy';
 import {
   createPrivateSignedUrl,
   revokePrivateDocument,
   uploadPrivateDocument,
 } from '../services/storageService';
-import {
-  createRateLimiter,
-  hashOneTimeCode,
-  isValidUuid,
-  verifyOneTimeCodeHash,
-} from '../utils/security';
+import { createRateLimiter, hashOneTimeCode, verifyOneTimeCodeHash } from '../utils/security';
 
 export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
-  const ALLOWED_RECORD_CATEGORIES = [
-    'Prescription',
-    'Lab Report',
-    'Radiology / Imaging',
-    'Discharge Summary',
-    'Vaccination Record',
-    'Insurance / Referral',
-    'Previous Clinical Summary',
-    'Other',
-  ];
 
   const verifyCodeLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 10,
     keyPrefix: 'med-doc-verify',
   });
+  const medUploadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'med-doc-upload',
+  });
+  const medSignedUrlLimiter = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    keyPrefix: 'med-doc-signed-url',
+  });
 
   // Upload private medical record (Patient own, Doctor, or Hospital Admin ONLY — Pharmacists & Receptionists BLOCKED)
   router.post(
     '/api/medical-records/upload',
     auth.authenticateFirebaseUser,
+    medUploadLimiter,
+    auth.authorize('medical_record:upload', (req) => ({
+      hospitalId: typeof req.body?.hospitalId === 'string' ? req.body.hospitalId : undefined,
+      branchId: typeof req.body?.branchId === 'string' ? req.body.branchId : undefined,
+      patientId: typeof req.body?.patientId === 'string' ? req.body.patientId : undefined,
+    })),
+    validateRequest({
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.uploadMedicalRecordBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, patientId, category, title, summary, fileName, mimeType, base64Data } =
         req.body as {
-          hospitalId?: string;
-          branchId?: string;
-          patientId?: string;
+          hospitalId: string;
+          branchId: string;
+          patientId: string;
           category?: string;
-          title?: string;
+          title: string;
           summary?: string;
-          fileName?: string;
-          mimeType?: string;
-          base64Data?: string;
+          fileName: string;
+          mimeType: string;
+          base64Data: string;
         };
-
-      // Strictly block Pharmacists and Receptionists from modifying private clinical medical records
-      if (user.platformRole === 'pharmacist' || user.platformRole === 'receptionist') {
-        await recordAuditLog({
-          actorUid: user.uid,
-          actorEmail: user.email,
-          actorRole: user.platformRole,
-          action: 'MEDICAL_RECORD_UPLOAD_BLOCKED',
-          targetType: 'patient_medical_documents',
-          targetId: patientId || 'unknown',
-          hospitalId,
-          branchId,
-          outcome: 'DENIED',
-          requestId: req.requestId,
-        });
-        res.status(403).json({
-          error: `Forbidden: ${user.platformRole} accounts cannot upload or modify private patient medical records.`,
-          code: 'FORBIDDEN_CLINICAL_RECORD_MODIFICATION',
-        });
-        return;
-      }
-
-      if (user.platformRole === 'patient') {
-        if (patientId !== user.patientId && patientId !== user.uid) {
-          res.status(403).json({ error: 'Forbidden: patients can only upload to their own medical records.' });
-          return;
-        }
-        if (hospitalId && !hasApprovedPatientHospitalAccess(user, hospitalId)) {
-          await recordAuditLog({
-            actorUid: user.uid,
-            actorEmail: user.email,
-            actorRole: user.platformRole,
-            action: 'PATIENT_UNAPPROVED_MEDICAL_UPLOAD_BLOCKED',
-            targetType: 'patient_medical_documents',
-            targetId: patientId || user.uid,
-            hospitalId,
-            branchId,
-            outcome: 'DENIED',
-            requestId: req.requestId,
-          });
-          res.status(403).json({
-            error: 'Forbidden: Hospital Admin approval is required before uploading medical records to this hospital.',
-            code: 'FORBIDDEN_PATIENT_NOT_APPROVED',
-          });
-          return;
-        }
-      }
-
-      if (user.platformRole === 'doctor' || user.platformRole === 'hospital_admin') {
-        const authorized = getAllUserMemberships(user).some(
-          (m) =>
-            isMembershipOperational(m) &&
-            m.hospitalId === hospitalId &&
-            ['doctor', 'hospital_admin'].includes(m.role)
-        );
-        if (!authorized) {
-          res.status(403).json({ error: 'Forbidden: active approved hospital membership required.' });
-          return;
-        }
-      }
-
-      if (!hospitalId || !branchId || !patientId || !title || !fileName || !mimeType || !base64Data) {
-        res.status(400).json({
-          error: 'hospitalId, branchId, patientId, title, fileName, mimeType, and base64Data are required.',
-        });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured for medical record persistence.' });
         return;
+      }
+
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
+      if (user.platformRole !== 'patient') {
+        const { data: regRow } = await sb
+          .from('patient_hospital_registrations')
+          .select('id, registration_status, active')
+          .eq('hospital_id', hospitalId)
+          .eq('patient_id', patientId)
+          .maybeSingle();
+        if (!regRow || regRow.registration_status !== 'APPROVED' || regRow.active === false) {
+          res.status(404).json({ error: 'Target patient is not registered and approved at this hospital.' });
+          return;
+        }
       }
 
       const uploaded = await uploadPrivateDocument({
@@ -142,15 +101,6 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
 
       if (!uploaded.ok) {
         res.status(uploaded.status).json({ error: uploaded.error });
-        return;
-      }
-
-      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(patientId)) {
-        await revokePrivateDocument({
-          bucket: 'private-medical-records',
-          storagePath: uploaded.data.storagePath,
-        });
-        res.status(400).json({ error: 'Valid hospitalId, branchId, and patientId UUIDs are required.' });
         return;
       }
 
@@ -207,27 +157,17 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/requests/:requestId/approve',
     auth.authenticateFirebaseUser,
+    auth.authorize('medical_record:approve_request'),
     auth.requireRecentReauth(),
+    validateRequest({
+      params: RouteSchemas.requestParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.approveMedicalDocBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { requestId } = req.params;
-      const { approvedCategories } = req.body as { approvedCategories?: string[] };
-
-      if (user.platformRole !== 'patient') {
-        res.status(403).json({ error: 'Only the owning patient can approve medical record access requests.' });
-        return;
-      }
-      if (!isValidUuid(requestId) || !Array.isArray(approvedCategories) || approvedCategories.length === 0) {
-        res.status(400).json({ error: 'Valid requestId UUID and non-empty approvedCategories are required.' });
-        return;
-      }
-      if (
-        approvedCategories.length > ALLOWED_RECORD_CATEGORIES.length ||
-        !approvedCategories.every((c) => typeof c === 'string' && ALLOWED_RECORD_CATEGORIES.includes(c))
-      ) {
-        res.status(400).json({ error: 'approvedCategories contains an unsupported record category.' });
-        return;
-      }
+      const { approvedCategories } = req.body as { approvedCategories: string[] };
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -241,16 +181,36 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         .eq('id', requestId)
         .maybeSingle();
 
-      if (!reqRow || reqRow.patient_id !== user.patientId) {
-        res.status(403).json({ error: 'Forbidden: you do not own this access request.' });
+      const decision = can(user, 'medical_record:approve_request', {
+        recordScoped: true,
+        resourcePatientId: reqRow?.patient_id ?? '__missing__',
+        ipAddress: req.ip,
+      });
+      if (!decision.allowed || !reqRow) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
+
       // Only a request still awaiting the patient's decision may be approved
-      // (blocks re-opening denied / revoked / expired / already-active requests).
       if (reqRow.status !== 'PENDING_PATIENT_APPROVAL') {
         res.status(409).json({ error: 'This access request is no longer awaiting approval.' });
         return;
       }
+
+      const requestedCats = Array.isArray(reqRow.requested_categories)
+        ? (reqRow.requested_categories as string[])
+        : [];
+      if (
+        requestedCats.length > 0 &&
+        approvedCategories.some((cat) => !requestedCats.includes(cat))
+      ) {
+        res.status(400).json({
+          error: 'Approved categories must be a subset of the categories requested by the doctor.',
+          code: 'CATEGORY_OUT_OF_REQUEST_SCOPE',
+        });
+        return;
+      }
+
       // Never leave an older ACTIVE code alive for the same request.
       await sb
         .from('document_auth_codes')
@@ -292,7 +252,11 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
 
       await sb
         .from('document_access_requests')
-        .update({ status: 'CODE_GENERATED', approved_categories: approvedCategories, patient_responded_at: new Date().toISOString() })
+        .update({
+          status: 'CODE_GENERATED',
+          approved_categories: approvedCategories,
+          patient_responded_at: new Date().toISOString(),
+        })
         .eq('id', requestId);
 
       // NEVER log rawCode!
@@ -317,20 +281,17 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/requests/:requestId/verify-code',
     auth.authenticateFirebaseUser,
+    auth.authorize('medical_record:verify_code'),
     verifyCodeLimiter,
+    validateRequest({
+      params: RouteSchemas.requestParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.verifyMedicalDocCodeBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { requestId } = req.params;
-      const { rawCode } = req.body as { rawCode?: string };
-
-      if (user.platformRole !== 'doctor' || !user.doctorId) {
-        res.status(403).json({ error: 'Only the requesting licensed doctor may verify patient authorization codes.' });
-        return;
-      }
-      if (!isValidUuid(requestId) || !rawCode?.trim()) {
-        res.status(400).json({ error: 'Valid requestId UUID and rawCode are required.' });
-        return;
-      }
+      const { rawCode } = req.body as { rawCode: string };
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -338,18 +299,38 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
+      const { data: reqRow } = await sb
+        .from('document_access_requests')
+        .select('id, hospital_id, branch_id, doctor_id')
+        .eq('id', requestId)
+        .maybeSingle();
+
+      const reqDecision = can(user, 'medical_record:verify_code', {
+        recordScoped: true,
+        resourceDoctorId: reqRow?.doctor_id ?? '__missing__',
+        resourceHospitalId: reqRow?.hospital_id ?? undefined,
+        resourceBranchId: reqRow?.branch_id ?? undefined,
+        ipAddress: req.ip,
+      });
+      if (!reqDecision.allowed || !reqRow) {
+        res.status(reqDecision.status).json({ error: reqDecision.reason, code: reqDecision.code });
+        return;
+      }
+
       const { data: codeRow } = await sb
         .from('document_auth_codes')
         .select('*')
         .eq('request_id', requestId)
-        .eq('doctor_id', user.doctorId)
+        .eq('doctor_id', user.doctorId!)
+        .eq('hospital_id', reqRow.hospital_id)
+        .eq('branch_id', reqRow.branch_id)
         .eq('status', 'ACTIVE')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (!codeRow) {
-        res.status(403).json({ error: 'No active authorization code exists for this request.' });
+        res.status(404).json({ error: 'No active authorization code exists for this request.' });
         return;
       }
 
@@ -360,13 +341,15 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
       }
 
       if ((codeRow.attempt_count ?? 0) >= (codeRow.max_attempts ?? 5)) {
-        await sb.from('document_auth_codes').update({ status: 'REVOKED', revoked_at: new Date().toISOString() }).eq('id', codeRow.id);
+        await sb
+          .from('document_auth_codes')
+          .update({ status: 'REVOKED', revoked_at: new Date().toISOString() })
+          .eq('id', codeRow.id);
         res.status(429).json({ error: 'Maximum verification attempts exceeded; code revoked.' });
         return;
       }
 
       // Atomically CLAIM one attempt before checking the code (compare-and-set on attempt_count).
-      // Parallel guesses cannot exceed max_attempts because each must win this update.
       const { data: claimed } = await sb
         .from('document_auth_codes')
         .update({ attempt_count: (codeRow.attempt_count ?? 0) + 1 })
@@ -461,25 +444,22 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/:documentId/signed-url',
     auth.authenticateFirebaseUser,
+    medSignedUrlLimiter,
+    auth.authorize('medical_record:view_signed_url'),
+    validateRequest({
+      params: RouteSchemas.documentParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.emptyBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { documentId } = req.params;
-
-      if (user.platformRole === 'pharmacist' || user.platformRole === 'receptionist') {
-        res.status(403).json({ error: 'Forbidden: unauthorized role for private medical documents.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({
           error: 'Private medical record storage requires PostgreSQL and Supabase Storage configuration.',
         });
-        return;
-      }
-
-      if (!isValidUuid(documentId)) {
-        res.status(400).json({ error: 'Valid documentId UUID is required.' });
         return;
       }
 
@@ -495,36 +475,35 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
-      let authorized = false;
-      if (user.platformRole === 'patient' && user.patientId === docRow.patient_id) {
-        authorized = true;
-      } else if (user.platformRole === 'doctor' && user.doctorId) {
-        const doctorOperationalInHospital = getAllUserMemberships(user).some(
-          (m) =>
-            isMembershipOperational(m) &&
-            m.hospitalId === docRow.hospital_id &&
-            m.role === 'doctor'
-        );
-        if (doctorOperationalInHospital) {
-          const { data: activeSess } = await sb
-            .from('document_access_sessions')
-            .select('id, approved_categories, expires_at')
-            .eq('doctor_id', user.doctorId)
-            .eq('patient_id', docRow.patient_id)
-            .eq('hospital_id', docRow.hospital_id)
-            .eq('status', 'ACTIVE')
-            .is('revoked_at', null)
-            .gt('expires_at', new Date().toISOString())
-            .limit(1)
-            .maybeSingle();
+      let hasActiveConsentSession = false;
+      if (user.platformRole === 'doctor' && user.doctorId) {
+        const { data: activeSess } = await sb
+          .from('document_access_sessions')
+          .select('id, approved_categories, expires_at')
+          .eq('doctor_id', user.doctorId)
+          .eq('patient_id', docRow.patient_id)
+          .eq('hospital_id', docRow.hospital_id)
+          .eq('status', 'ACTIVE')
+          .is('revoked_at', null)
+          .gt('expires_at', new Date().toISOString())
+          .limit(1)
+          .maybeSingle();
 
-          if (activeSess && (activeSess.approved_categories || []).includes(docRow.category)) {
-            authorized = true;
-          }
+        if (activeSess && (activeSess.approved_categories || []).includes(docRow.category)) {
+          hasActiveConsentSession = true;
         }
       }
 
-      if (!authorized) {
+      const decision = can(user, 'medical_record:view_signed_url', {
+        recordScoped: true,
+        resourceHospitalId: docRow.hospital_id,
+        resourceBranchId: docRow.branch_id,
+        resourcePatientId: docRow.patient_id,
+        hasActiveConsentSession,
+        ipAddress: req.ip,
+      });
+
+      if (!decision.allowed) {
         await recordAuditLog({
           actorUid: user.uid,
           actorEmail: user.email,
@@ -537,15 +516,14 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
           outcome: 'DENIED',
           requestId: req.requestId,
         });
-        res.status(403).json({
-          error: 'Forbidden: active patient authorization session is required to view this private medical document.',
-        });
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
 
       const signed = await createPrivateSignedUrl({
         bucket: 'private-medical-records',
         storagePath: docRow.storage_path,
+        expectedPrefix: `${docRow.hospital_id}/`,
         docId: documentId,
         audienceUid: user.uid,
         ttlSeconds: 120,
@@ -575,19 +553,16 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/sessions/:sessionId/revoke',
     auth.authenticateFirebaseUser,
+    auth.authorize('medical_record:revoke_session'),
+    validateRequest({
+      params: RouteSchemas.sessionParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.revokeSessionBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { sessionId } = req.params;
       const { reason } = req.body as { reason?: string };
-
-      if (user.platformRole !== 'patient' || !user.patientId) {
-        res.status(403).json({ error: 'Only the owning patient may revoke a document access session.' });
-        return;
-      }
-      if (!isValidUuid(sessionId)) {
-        res.status(400).json({ error: 'Valid sessionId UUID is required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -601,8 +576,13 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         .eq('id', sessionId)
         .maybeSingle();
 
-      if (!existing || existing.patient_id !== user.patientId) {
-        res.status(403).json({ error: 'Forbidden: you do not own this medical access session.' });
+      const decision = can(user, 'medical_record:revoke_session', {
+        recordScoped: true,
+        resourcePatientId: existing?.patient_id ?? '__missing__',
+        ipAddress: req.ip,
+      });
+      if (!decision.allowed || !existing) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
 
@@ -611,6 +591,7 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         .from('document_access_sessions')
         .update({ status: 'REVOKED', revoked_at: nowIso })
         .eq('id', sessionId)
+        .eq('patient_id', user.patientId!)
         .select()
         .single();
 
@@ -653,25 +634,22 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
     }
   );
 
-  // Revoke medical document (Patient owner or Hospital Admin of the same hospital)
+  // Revoke medical document (Patient owner or Hospital Admin of the same hospital/branch)
   router.delete(
     '/api/medical-records/:documentId',
     auth.authenticateFirebaseUser,
+    auth.authorize('medical_record:revoke_document'),
+    validateRequest({
+      params: RouteSchemas.documentParam,
+      query: RouteSchemas.emptyQuery,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { documentId } = req.params;
-      if (user.platformRole !== 'patient' && user.platformRole !== 'hospital_admin') {
-        res.status(403).json({ error: 'Only the patient owner or Hospital Admin may revoke medical documents.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase PostgreSQL database is not configured.' });
-        return;
-      }
-      if (!isValidUuid(documentId)) {
-        res.status(400).json({ error: 'Valid documentId UUID is required.' });
         return;
       }
       const { data: docRow } = await sb
@@ -684,25 +662,25 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         res.status(404).json({ error: 'Medical document not found.' });
         return;
       }
-      const isOwner = user.platformRole === 'patient' && user.patientId === docRow.patient_id;
-      const isHospitalAdmin =
-        user.platformRole === 'hospital_admin' &&
-        user.memberships.some(
-          (m) =>
-            m.active &&
-            m.hospitalOperationalActive &&
-            m.hospitalStatus === 'APPROVED' &&
-            m.role === 'hospital_admin' &&
-            m.hospitalId === docRow.hospital_id
-        );
-      if (!isOwner && !isHospitalAdmin) {
-        res.status(403).json({ error: 'Forbidden: you are not authorized to revoke this medical document.' });
+
+      const decision = can(user, 'medical_record:revoke_document', {
+        recordScoped: true,
+        resourceHospitalId: docRow.hospital_id,
+        resourceBranchId: docRow.branch_id,
+        resourcePatientId: docRow.patient_id,
+        ipAddress: req.ip,
+      });
+
+      if (!decision.allowed) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
+
       await sb
         .from('patient_medical_documents')
         .update({ revoked_at: new Date().toISOString() })
-        .eq('id', documentId);
+        .eq('id', documentId)
+        .eq('hospital_id', docRow.hospital_id);
 
       const revoked = await revokePrivateDocument({
         bucket: 'private-medical-records',
@@ -716,6 +694,8 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         action: 'MEDICAL_RECORD_REVOKED',
         targetType: 'patient_medical_documents',
         targetId: documentId,
+        hospitalId: docRow.hospital_id,
+        branchId: docRow.branch_id,
         outcome: revoked ? 'SUCCESS' : 'FAILURE',
         requestId: req.requestId,
       });
