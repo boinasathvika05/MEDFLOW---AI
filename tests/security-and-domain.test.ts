@@ -515,7 +515,8 @@ async function main() {
     assert.match(sql004, /grant select, insert, update, delete on all tables in schema public to service_role/i);
     assert.match(sql004, /on conflict \(id\) do nothing/i, 'Migration 004 must never overwrite existing live Storage buckets');
     assert.match(sql004, /supabase_realtime/i);
-    assert.match(sql004, /alter publication supabase_realtime add table public\.appointments/i);
+    assert.match(sql004, /pg_publication_tables/i);
+    assert.match(sql004, /'appointments'/i);
     assert.doesNotMatch(sql004, /drop table|truncate\s+table/i);
   });
 

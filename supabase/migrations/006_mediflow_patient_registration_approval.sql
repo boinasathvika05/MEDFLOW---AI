@@ -37,6 +37,26 @@ alter table public.patient_hospital_registrations
 alter table public.patient_hospital_registrations
   add column if not exists decision_reason text;
 
+-- Preserve original pre-006 registration_status value for full auditability (zero row deletion)
+alter table public.patient_hospital_registrations
+  add column if not exists legacy_registration_status text;
+
+-- Preflight status-count audit notice prior to deterministic legacy status normalization
+do $$
+declare
+  v_rec record;
+begin
+  for v_rec in
+    select coalesce(registration_status, '<NULL>') as status_label, count(*) as row_count
+    from public.patient_hospital_registrations
+    group by 1
+    order by 1
+  loop
+    raise notice 'Migration 006 preflight patient_hospital_registrations: status=% count=%',
+      v_rec.status_label, v_rec.row_count;
+  end loop;
+end $$;
+
 -- Drop legacy 002 CHECK constraint on registration_status if present so we can migrate values cleanly
 do $$
 declare
@@ -53,14 +73,17 @@ begin
   end loop;
 end $$;
 
--- Preserve all pre-existing production registrations deterministically:
---   Legacy 'ACTIVE' -> 'APPROVED' (active = true)
---   Legacy 'INACTIVE' / 'MERGED' -> 'REVOKED' (active = false)
+-- Preserve every existing production row deterministically (zero deletes):
+--   * Snapshots original value into legacy_registration_status if not yet captured.
+--   * Legacy 'ACTIVE' -> 'APPROVED' (active = true, approved_at = coalesce(approved_at, registered_at)).
+--   * Legacy 'INACTIVE' / 'MERGED' -> 'REVOKED' (active = false, revoked_at = coalesce(revoked_at, now())).
+--   * Rows already in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') retain their exact status.
 update public.patient_hospital_registrations
 set
+  legacy_registration_status = coalesce(legacy_registration_status, registration_status),
   registration_status = case
-    when registration_status in ('ACTIVE', 'APPROVED') then 'APPROVED'
-    when registration_status in ('PENDING', 'REJECTED', 'SUSPENDED', 'REVOKED') then registration_status
+    when registration_status = 'ACTIVE' then 'APPROVED'
+    when registration_status in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') then registration_status
     else 'REVOKED'
   end,
   active = case
@@ -70,7 +93,14 @@ set
   approved_at = case
     when registration_status in ('ACTIVE', 'APPROVED') and approved_at is null then registered_at
     else approved_at
-  end;
+  end,
+  revoked_at = case
+    when registration_status not in ('ACTIVE', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED') and revoked_at is null then now()
+    else revoked_at
+  end
+where legacy_registration_status is null
+   or registration_status not in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED')
+   or (active = true and (registration_status <> 'APPROVED' or revoked_at is not null));
 
 alter table public.patient_hospital_registrations
   alter column registration_status set default 'PENDING';
@@ -161,51 +191,89 @@ as $$
   );
 $$;
 
+create or replace function public.is_operational_hospital(p_hospital_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.hospitals h
+    where h.id = p_hospital_id
+      and h.onboarding_status = 'APPROVED'
+      and h.operational_active = true
+  );
+$$;
+
 revoke all on function public.is_approved_hospital_patient(uuid) from public, anon;
 revoke all on function public.is_approved_patient_for_hospital(uuid, uuid) from public, anon;
+revoke all on function public.is_operational_hospital(uuid) from public, anon;
 
 grant execute on function public.is_approved_hospital_patient(uuid) to authenticated, service_role;
 grant execute on function public.is_approved_patient_for_hospital(uuid, uuid) to authenticated, service_role;
+grant execute on function public.is_operational_hospital(uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
--- 3. Harden patient_hospital_registrations RLS (No patient self-approval!)
+-- 3. Harden patient_hospital_registrations RLS (Zero self-approval & zero receptionist approval!)
+--   * Patient: may ONLY insert own PENDING registration with active = false.
+--   * Receptionist: may ONLY insert a PENDING registration with active = false.
+--     Receptionist can NEVER insert an APPROVED registration or UPDATE any registration.
+--   * Hospital Admin / Platform Super Admin: ONLY roles allowed to approve, reject,
+--     suspend, or revoke registrations.
 -- ---------------------------------------------------------------------------
 drop policy if exists patient_registrations_write_scoped on public.patient_hospital_registrations;
 drop policy if exists patient_registrations_insert_scoped on public.patient_hospital_registrations;
 drop policy if exists patient_registrations_update_admin on public.patient_hospital_registrations;
 
--- Patients may ONLY submit a PENDING registration request for themselves (never APPROVED/active=true).
--- Hospital Admin (and existing Receptionist check-in flow) may insert registrations for their hospital/branch.
 create policy patient_registrations_insert_scoped on public.patient_hospital_registrations
   for insert to authenticated
   with check (
     (
-      public.is_own_patient_record(patient_id)
-      and registration_status = 'PENDING'
-      and active = false
-      and approved_by_uid is null
-      and approved_at is null
-      and exists (
-        select 1 from public.hospitals h
-        where h.id = hospital_id
-          and h.onboarding_status = 'APPROVED'
-          and h.operational_active = true
-      )
+      public.is_own_patient_record(patient_hospital_registrations.patient_id)
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+      and public.is_operational_hospital(patient_hospital_registrations.hospital_id)
     )
-    or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
-    or public.has_branch_access(hospital_id, primary_branch_id, array['receptionist'::public.platform_role])
+    or (
+      public.has_branch_access(
+        patient_hospital_registrations.hospital_id,
+        patient_hospital_registrations.primary_branch_id,
+        array['receptionist'::public.platform_role]
+      )
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+    )
+    or public.is_platform_super_admin()
+    or public.has_hospital_role(
+      patient_hospital_registrations.hospital_id,
+      array['hospital_admin'::public.platform_role]
+    )
   );
 
--- Only Hospital Admin of that hospital (or Super Admin) may approve/reject/suspend/revoke registrations.
+-- Only Hospital Admin of that hospital (or Platform Super Admin) may approve/reject/suspend/revoke.
 create policy patient_registrations_update_admin on public.patient_hospital_registrations
   for update to authenticated
   using (
     public.is_platform_super_admin()
-    or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+    or public.has_hospital_role(
+      patient_hospital_registrations.hospital_id,
+      array['hospital_admin'::public.platform_role]
+    )
   )
   with check (
     public.is_platform_super_admin()
-    or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+    or public.has_hospital_role(
+      patient_hospital_registrations.hospital_id,
+      array['hospital_admin'::public.platform_role]
+    )
   );
 
 -- ---------------------------------------------------------------------------
@@ -262,13 +330,14 @@ create policy queue_sessions_select_scoped on public.queue_sessions
   for select to authenticated
   using (
     public.is_platform_super_admin()
-    or public.is_own_doctor_record(doctor_id)
-    or public.has_branch_access(hospital_id, branch_id, array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role])
+    or public.is_own_doctor_record(queue_sessions.doctor_id)
+    or public.has_branch_access(queue_sessions.hospital_id, queue_sessions.branch_id, array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role])
     or (
-      public.is_approved_hospital_patient(hospital_id)
+      public.is_approved_hospital_patient(queue_sessions.hospital_id)
       and exists (
         select 1 from public.queue_entries qe
-        where qe.session_id = id and public.is_own_patient_record(qe.patient_id)
+        where qe.session_id = queue_sessions.id
+          and public.is_own_patient_record(qe.patient_id)
       )
     )
   );
@@ -281,6 +350,20 @@ create policy queue_entries_select_scoped on public.queue_entries
     or public.is_approved_patient_for_hospital(hospital_id, patient_id)
     or public.is_own_doctor_record(doctor_id)
     or public.has_branch_access(hospital_id, branch_id, array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role])
+  );
+
+drop policy if exists pharmacy_inventory_select_scoped on public.pharmacy_inventory_items;
+create policy pharmacy_inventory_select_scoped on public.pharmacy_inventory_items
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.can_manage_pharmacy_branch(hospital_id, branch_id)
+    or (
+      active = true
+      and quantity_on_hand > 0
+      and expiry_date > current_date
+      and public.is_approved_hospital_patient(hospital_id)
+    )
   );
 
 drop policy if exists pharmacy_orders_select_scoped on public.pharmacy_orders;
@@ -338,18 +421,33 @@ create policy patient_med_docs_insert_scoped on public.patient_medical_documents
     and storage_bucket = 'private-medical-records'
     and uploaded_by_uid = public.current_firebase_uid()
     and (
-      public.is_approved_patient_for_hospital(hospital_id, patient_id)
+      public.is_approved_patient_for_hospital(
+        patient_medical_documents.hospital_id,
+        patient_medical_documents.patient_id
+      )
       or (
         (
-          (doctor_id is not null and public.is_own_doctor_record(doctor_id))
-          or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+          (
+            patient_medical_documents.doctor_id is not null
+            and public.is_own_doctor_record(patient_medical_documents.doctor_id)
+            and public.has_branch_access(
+              patient_medical_documents.hospital_id,
+              patient_medical_documents.branch_id,
+              array['doctor'::public.platform_role]
+            )
+          )
+          or public.has_hospital_role(
+            patient_medical_documents.hospital_id,
+            array['hospital_admin'::public.platform_role]
+          )
         )
         and exists (
           select 1 from public.patient_hospital_registrations phr
-          where phr.hospital_id = hospital_id
-            and phr.patient_id = patient_id
+          where phr.hospital_id = patient_medical_documents.hospital_id
+            and phr.patient_id = patient_medical_documents.patient_id
             and phr.registration_status = 'APPROVED'
             and phr.active = true
+            and phr.revoked_at is null
         )
       )
     )
@@ -361,8 +459,8 @@ create policy indoor_floors_select_scoped on public.indoor_floors
 for select to authenticated
 using (
   public.is_platform_super_admin()
-  or public.has_any_branch_access(hospital_id, branch_id)
-  or (is_active = true and public.is_approved_hospital_patient(hospital_id))
+  or public.has_any_branch_access(indoor_floors.hospital_id, indoor_floors.branch_id)
+  or (indoor_floors.is_active = true and public.is_approved_hospital_patient(indoor_floors.hospital_id))
 );
 
 drop policy if exists indoor_nodes_select_scoped on public.indoor_navigation_nodes;
@@ -370,8 +468,8 @@ create policy indoor_nodes_select_scoped on public.indoor_navigation_nodes
 for select to authenticated
 using (
   public.is_platform_super_admin()
-  or public.has_any_branch_access(hospital_id, branch_id)
-  or (is_public = true and public.is_approved_hospital_patient(hospital_id))
+  or public.has_any_branch_access(indoor_navigation_nodes.hospital_id, indoor_navigation_nodes.branch_id)
+  or (indoor_navigation_nodes.is_public = true and public.is_approved_hospital_patient(indoor_navigation_nodes.hospital_id))
 );
 
 drop policy if exists indoor_edges_select_scoped on public.indoor_navigation_edges;
@@ -379,20 +477,32 @@ create policy indoor_edges_select_scoped on public.indoor_navigation_edges
 for select to authenticated
 using (
   public.is_platform_super_admin()
-  or public.has_any_branch_access(hospital_id, branch_id)
-  or public.is_approved_hospital_patient(hospital_id)
+  or public.has_any_branch_access(indoor_navigation_edges.hospital_id, indoor_navigation_edges.branch_id)
+  or public.is_approved_hospital_patient(indoor_navigation_edges.hospital_id)
 );
 
 -- ---------------------------------------------------------------------------
 -- 5. Add patient_hospital_registrations to Supabase Realtime publication
+-- Safely checks puballtables and pg_publication_tables before adding.
 -- ---------------------------------------------------------------------------
 do $$
+declare
+  v_pub_all boolean;
 begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin
+  select puballtables into v_pub_all
+  from pg_publication
+  where pubname = 'supabase_realtime';
+
+  if found and not coalesce(v_pub_all, false) then
+    if not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'patient_hospital_registrations'
+    ) then
       alter publication supabase_realtime add table public.patient_hospital_registrations;
-    exception when duplicate_object then null;
-    end;
+    end if;
   end if;
 end $$;
 

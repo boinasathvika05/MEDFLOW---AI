@@ -64,8 +64,47 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         referenceOrderId?: string;
       };
 
-      if (!isValidUuid(itemId) || typeof quantityDelta !== 'number' || !Number.isInteger(quantityDelta) || !changeType) {
+      const allowedChangeTypes = new Set([
+        'RESTOCK',
+        'DISPENSED',
+        'RETURNED',
+        'EXPIRED_WRITEOFF',
+        'MANUAL_ADJUSTMENT',
+      ]);
+      if (
+        !isValidUuid(itemId) ||
+        typeof quantityDelta !== 'number' ||
+        !Number.isInteger(quantityDelta) ||
+        !changeType ||
+        !allowedChangeTypes.has(changeType)
+      ) {
         res.status(400).json({ error: 'Valid itemId UUID, integer quantityDelta, and changeType are required.' });
+        return;
+      }
+
+      const effectiveRole =
+        user.platformRole === 'platform_super_admin'
+          ? 'platform_super_admin'
+          : getAllUserMemberships(user).some(
+              (m) =>
+                isMembershipOperational(m) &&
+                m.hospitalId === hospitalId &&
+                m.role === 'hospital_admin' &&
+                (Boolean(m.allBranchesAccess) || m.branchId === null || m.branchId === branchId)
+            )
+            ? 'hospital_admin'
+            : getAllUserMemberships(user).some(
+                  (m) =>
+                    isMembershipOperational(m) &&
+                    m.hospitalId === hospitalId &&
+                    m.role === 'pharmacist' &&
+                    (Boolean(m.allBranchesAccess) || m.branchId === branchId)
+                )
+              ? 'pharmacist'
+              : null;
+
+      if (!effectiveRole) {
+        res.status(403).json({ error: 'Forbidden: insufficient pharmacy authorization for this branch.' });
         return;
       }
 
@@ -87,6 +126,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
+      // Actor identity is ALWAYS derived from the verified Firebase token (never request body)
       const { data, error } = await sb.rpc('rpc_pharmacy_adjust_inventory', {
         p_inventory_item_id: itemId,
         p_quantity_delta: quantityDelta,
@@ -97,14 +137,16 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
       });
 
       if (error) {
-        res.status(409).json({ error: error.message || 'Stock adjustment rejected.' });
+        res.status(error.code === '42501' ? 403 : 409).json({
+          error: error.message || 'Stock adjustment rejected.',
+        });
         return;
       }
 
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
-        actorRole: user.platformRole,
+        actorRole: effectiveRole,
         action: 'PHARMACY_INVENTORY_ADJUSTED',
         targetType: 'pharmacy_inventory_items',
         targetId: itemId,

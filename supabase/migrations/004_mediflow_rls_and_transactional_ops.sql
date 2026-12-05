@@ -32,6 +32,7 @@ do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
     grant usage on schema public to authenticated;
     revoke all on all tables in schema public from authenticated;
+    revoke truncate on all tables in schema public from authenticated;
     grant usage, select on all sequences in schema public to authenticated;
 
     -- Read-mostly / Super-Admin-managed platform tables (NO DELETE for authenticated)
@@ -76,81 +77,200 @@ do $$ begin
     grant select, insert on public.document_auth_codes to authenticated;
     grant select, update on public.document_access_sessions to authenticated;
   end if;
+
+  revoke truncate on all tables in schema public from public;
 end $$;
 
 -- ----------------------------------------------------------------------------
 -- 1. COMPOSITE RELATIONAL INTEGRITY HARDENING FOR 003 PHARMACY & MEDICAL TABLES
--- Ensures branch_id always belongs to hospital_id and orders/items/bills/access
--- records cannot cross tenant or branch boundaries.
+-- Step 1.0: Preflight validation of existing rows BEFORE adding composite FKs.
+-- Aborts early with exact table names and offending counts if any cross-tenant
+-- or orphaned rows exist, preventing partial migration states.
 -- ----------------------------------------------------------------------------
+do $$
+declare
+  v_cnt bigint;
+  v_violations text := '';
+begin
+  select count(*) into v_cnt
+  from public.pharmacy_stores ps
+  where not exists (
+    select 1 from public.hospital_branches hb
+    where hb.hospital_id = ps.hospital_id and hb.id = ps.branch_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_stores->hospital_branches(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_inventory_items pii
+  where not exists (
+    select 1 from public.pharmacy_stores ps
+    where ps.hospital_id = pii.hospital_id
+      and ps.branch_id = pii.branch_id
+      and ps.id = pii.pharmacy_store_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_inventory_items->pharmacy_stores(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_orders po
+  where not exists (
+    select 1 from public.pharmacy_stores ps
+    where ps.hospital_id = po.hospital_id
+      and ps.branch_id = po.branch_id
+      and ps.id = po.pharmacy_store_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_orders->pharmacy_stores(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_order_items poi
+  where not exists (
+    select 1 from public.pharmacy_orders po
+    where po.hospital_id = poi.hospital_id
+      and po.branch_id = poi.branch_id
+      and po.id = poi.pharmacy_order_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_order_items->pharmacy_orders(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_inventory_logs pil
+  where not exists (
+    select 1 from public.pharmacy_inventory_items pii
+    where pii.hospital_id = pil.hospital_id
+      and pii.branch_id = pil.branch_id
+      and pii.id = pil.inventory_item_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_inventory_logs->pharmacy_inventory_items(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_bills pb
+  where not exists (
+    select 1 from public.pharmacy_orders po
+    where po.hospital_id = pb.hospital_id
+      and po.branch_id = pb.branch_id
+      and po.id = pb.pharmacy_order_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_bills->pharmacy_orders(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.pharmacy_payments pp
+  where not exists (
+    select 1 from public.pharmacy_bills pb
+    where pb.hospital_id = pp.hospital_id
+      and pb.branch_id = pp.branch_id
+      and pb.id = pp.pharmacy_bill_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' pharmacy_payments->pharmacy_bills(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.patient_medical_documents pmd
+  where not exists (
+    select 1 from public.hospital_branches hb
+    where hb.hospital_id = pmd.hospital_id and hb.id = pmd.branch_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' patient_medical_documents->hospital_branches(%s);', v_cnt);
+  end if;
+
+  select count(*) into v_cnt
+  from public.document_access_requests dar
+  where not exists (
+    select 1 from public.doctors d
+    where d.hospital_id = dar.hospital_id
+      and d.branch_id = dar.branch_id
+      and d.department_id = dar.department_id
+      and d.id = dar.doctor_id
+  );
+  if v_cnt > 0 then
+    v_violations := v_violations || format(' document_access_requests->doctors(%s);', v_cnt);
+  end if;
+
+  if v_violations <> '' then
+    raise exception 'Migration 004 preflight failed: cross-tenant or orphaned rows must be remediated before adding composite FKs:%', v_violations
+      using errcode = '23503';
+  end if;
+end $$;
+
 do $$ begin
   alter table public.pharmacy_stores
     add constraint uq_pharmacy_stores_tenant_id unique (hospital_id, branch_id, id);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_stores
     add constraint fk_pharmacy_stores_hospital_branch
     foreign key (hospital_id, branch_id)
     references public.hospital_branches(hospital_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_inventory_items
     add constraint uq_pharmacy_inv_tenant_id unique (hospital_id, branch_id, id);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_inventory_items
     add constraint fk_pharmacy_inv_store_tenant
     foreign key (hospital_id, branch_id, pharmacy_store_id)
     references public.pharmacy_stores(hospital_id, branch_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_orders
     add constraint uq_pharmacy_orders_tenant_id unique (hospital_id, branch_id, id);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_orders
     add constraint fk_pharmacy_orders_store_tenant
     foreign key (hospital_id, branch_id, pharmacy_store_id)
     references public.pharmacy_stores(hospital_id, branch_id, id) on delete restrict;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_order_items
     add constraint fk_pharmacy_order_items_order_tenant
     foreign key (hospital_id, branch_id, pharmacy_order_id)
     references public.pharmacy_orders(hospital_id, branch_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_inventory_logs
     add constraint fk_pharmacy_inv_logs_item_tenant
     foreign key (hospital_id, branch_id, inventory_item_id)
     references public.pharmacy_inventory_items(hospital_id, branch_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_bills
     add constraint uq_pharmacy_bills_tenant_id unique (hospital_id, branch_id, id);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_bills
     add constraint fk_pharmacy_bills_order_tenant
     foreign key (hospital_id, branch_id, pharmacy_order_id)
     references public.pharmacy_orders(hospital_id, branch_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.pharmacy_payments
     add constraint fk_pharmacy_payments_bill_tenant
     foreign key (hospital_id, branch_id, pharmacy_bill_id)
     references public.pharmacy_bills(hospital_id, branch_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 -- Idempotency key on pharmacy_payments to prevent duplicate payment processing
 alter table public.pharmacy_payments
@@ -170,14 +290,14 @@ do $$ begin
     add constraint fk_patient_med_docs_hospital_branch
     foreign key (hospital_id, branch_id)
     references public.hospital_branches(hospital_id, id) on delete cascade;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 do $$ begin
   alter table public.document_access_requests
     add constraint fk_doc_access_req_doctor_tenant
     foreign key (hospital_id, branch_id, department_id, doctor_id)
     references public.doctors(hospital_id, branch_id, department_id, id) on delete restrict;
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 
 -- ----------------------------------------------------------------------------
 -- 2. AUTHORIZATION HELPER FUNCTIONS (Fixed search_path, non-recursive)
@@ -509,13 +629,13 @@ drop policy if exists hospital_branches_select_authorized on public.hospital_bra
 create policy hospital_branches_select_authorized on public.hospital_branches
   for select using (
     public.is_platform_super_admin()
-    or public.is_active_hospital_member(hospital_id)
+    or public.is_active_hospital_member(hospital_branches.hospital_id)
     or exists (
       select 1 from public.hospitals h
-      where h.id = hospital_id
+      where h.id = hospital_branches.hospital_id
         and h.onboarding_status = 'APPROVED'
         and h.operational_active = true
-        and active = true
+        and hospital_branches.active = true
     )
   );
 
@@ -742,14 +862,14 @@ drop policy if exists patients_select_scoped on public.patients;
 create policy patients_select_scoped on public.patients
   for select using (
     public.is_platform_super_admin()
-    or public.is_own_patient_record(id)
+    or public.is_own_patient_record(patients.id)
     or exists (
       select 1 from public.patient_hospital_registrations phr
-      where phr.patient_id = id
+      where phr.patient_id = patients.id
         and (
           public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
           or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
-          or public.can_access_assigned_patient(phr.hospital_id, id)
+          or public.can_access_assigned_patient(phr.hospital_id, patients.id)
         )
     )
   );
@@ -775,10 +895,10 @@ create policy patients_insert_scoped on public.patients
 drop policy if exists patients_update_scoped on public.patients;
 create policy patients_update_scoped on public.patients
   for update using (
-    public.is_own_patient_record(id)
+    public.is_own_patient_record(patients.id)
     or exists (
       select 1 from public.patient_hospital_registrations phr
-      where phr.patient_id = id
+      where phr.patient_id = patients.id
         and (
           public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
           or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
@@ -786,10 +906,10 @@ create policy patients_update_scoped on public.patients
     )
   )
   with check (
-    public.is_own_patient_record(id)
+    public.is_own_patient_record(patients.id)
     or exists (
       select 1 from public.patient_hospital_registrations phr
-      where phr.patient_id = id
+      where phr.patient_id = patients.id
         and (
           public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
           or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
@@ -863,11 +983,12 @@ drop policy if exists queue_sessions_select_scoped on public.queue_sessions;
 create policy queue_sessions_select_scoped on public.queue_sessions
   for select using (
     public.is_platform_super_admin()
-    or public.is_own_doctor_record(doctor_id)
-    or public.has_branch_access(hospital_id, branch_id, array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role])
+    or public.is_own_doctor_record(queue_sessions.doctor_id)
+    or public.has_branch_access(queue_sessions.hospital_id, queue_sessions.branch_id, array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role])
     or exists (
       select 1 from public.queue_entries qe
-      where qe.session_id = id and public.is_own_patient_record(qe.patient_id)
+      where qe.session_id = queue_sessions.id
+        and public.is_own_patient_record(qe.patient_id)
     )
   );
 
@@ -1091,15 +1212,27 @@ create policy patient_med_docs_insert_scoped on public.patient_medical_documents
     and storage_bucket = 'private-medical-records'
     and uploaded_by_uid = public.current_firebase_uid()
     and (
-      public.is_own_patient_record(patient_id)
+      public.is_own_patient_record(patient_medical_documents.patient_id)
       or (
         (
-          (doctor_id is not null and public.is_own_doctor_record(doctor_id))
-          or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+          (
+            patient_medical_documents.doctor_id is not null
+            and public.is_own_doctor_record(patient_medical_documents.doctor_id)
+            and public.has_branch_access(
+              patient_medical_documents.hospital_id,
+              patient_medical_documents.branch_id,
+              array['doctor'::public.platform_role]
+            )
+          )
+          or public.has_hospital_role(
+            patient_medical_documents.hospital_id,
+            array['hospital_admin'::public.platform_role]
+          )
         )
         and exists (
           select 1 from public.patient_hospital_registrations phr
-          where phr.hospital_id = hospital_id and phr.patient_id = patient_id
+          where phr.hospital_id = patient_medical_documents.hospital_id
+            and phr.patient_id = patient_medical_documents.patient_id
         )
       )
     )
@@ -1199,6 +1332,13 @@ create policy doc_access_audit_insert_auth on public.document_access_audit_event
 
 -- ----------------------------------------------------------------------------
 -- 4. TRANSACTIONAL ROW-LOCKED QUEUE & PHARMACY RPCs (Phase E & Pharmacy)
+-- Authoritative server-side actor identity & role validation:
+--   - Derives actor_uid from verified JWT claims when present, falling back to
+--     server-verified p_actor_uid for service_role backend calls; rejects blank UIDs.
+--   - Validates actor exists, is active, hospital is operational, and actor holds
+--     an authorized role for the exact target hospital/branch/doctor session.
+--   - Derives effective actor_role from authoritative DB memberships (never trusts
+--     caller-supplied p_actor_role).
 -- ----------------------------------------------------------------------------
 
 -- 4.1 Atomic Queue Check-In / Walk-In with SELECT ... FOR UPDATE on queue_sessions
@@ -1220,10 +1360,33 @@ set search_path = public
 as $$
 declare
   v_session public.queue_sessions%rowtype;
+  v_actor_uid text;
+  v_profile_role public.platform_role;
+  v_effective_role public.platform_role;
+  v_hospital_ok boolean;
   v_next_seq integer;
   v_token text;
   v_entry public.queue_entries%rowtype;
 begin
+  v_actor_uid := coalesce(
+    nullif(public.current_firebase_uid(), ''),
+    nullif(trim(coalesce(p_actor_uid, '')), '')
+  );
+  if v_actor_uid is null then
+    raise exception 'Forbidden: verified actor_uid is required for rpc_queue_enqueue'
+      using errcode = '42501';
+  end if;
+
+  select up.platform_role into v_profile_role
+  from public.user_profiles up
+  where up.firebase_uid = v_actor_uid
+    and up.active = true;
+
+  if not found then
+    raise exception 'Forbidden: actor % is not an active platform user', v_actor_uid
+      using errcode = '42501';
+  end if;
+
   -- Lock session row to prevent concurrent duplicate token numbers
   select * into v_session
   from public.queue_sessions
@@ -1232,6 +1395,60 @@ begin
 
   if not found then
     raise exception 'Queue session not found';
+  end if;
+
+  select (h.onboarding_status = 'APPROVED' and h.operational_active = true)
+  into v_hospital_ok
+  from public.hospitals h
+  where h.id = v_session.hospital_id;
+
+  if v_profile_role = 'platform_super_admin' then
+    v_effective_role := 'platform_super_admin';
+  else
+    if not coalesce(v_hospital_ok, false) then
+      raise exception 'Forbidden: hospital is not approved and operationally active'
+        using errcode = '42501';
+    end if;
+
+    if exists (
+      select 1 from public.hospital_memberships hm
+      where hm.user_uid = v_actor_uid
+        and hm.hospital_id = v_session.hospital_id
+        and hm.role = 'hospital_admin'
+        and hm.active = true
+        and hm.revoked_at is null
+    ) then
+      v_effective_role := 'hospital_admin';
+    elsif exists (
+      select 1 from public.hospital_memberships hm
+      where hm.user_uid = v_actor_uid
+        and hm.hospital_id = v_session.hospital_id
+        and hm.branch_id = v_session.branch_id
+        and hm.role = 'receptionist'
+        and hm.active = true
+        and hm.revoked_at is null
+    ) then
+      v_effective_role := 'receptionist';
+    elsif exists (
+      select 1
+      from public.doctors d
+      join public.hospital_memberships hm
+        on hm.user_uid = d.user_uid
+       and hm.hospital_id = d.hospital_id
+       and hm.role = 'doctor'
+      where d.id = v_session.doctor_id
+        and d.hospital_id = v_session.hospital_id
+        and d.branch_id = v_session.branch_id
+        and d.user_uid = v_actor_uid
+        and d.active = true
+        and hm.active = true
+        and hm.revoked_at is null
+    ) then
+      v_effective_role := 'doctor';
+    else
+      raise exception 'Forbidden: actor % does not hold an authorized role for this queue session', v_actor_uid
+        using errcode = '42501';
+    end if;
   end if;
 
   -- Idempotency: return existing active entry for same appointment
@@ -1277,7 +1494,7 @@ begin
   values (
     v_session.id, v_entry.id, v_session.hospital_id, v_session.branch_id, v_session.doctor_id,
     case when p_entry_type = 'walk-in' then 'WALK_IN_REGISTERED' else 'CHECK_IN' end,
-    null, 'waiting', p_actor_uid, p_actor_role,
+    null, 'waiting', v_actor_uid, v_effective_role,
     jsonb_build_object('token_number', v_token, 'priority', v_entry.priority)
   );
 
@@ -1299,12 +1516,35 @@ set search_path = public
 as $$
 declare
   v_session public.queue_sessions%rowtype;
+  v_actor_uid text;
+  v_profile_role public.platform_role;
+  v_effective_role public.platform_role;
+  v_hospital_ok boolean;
   v_active_count integer;
   v_target public.queue_entries%rowtype;
   v_waiting record;
   v_pos integer := 0;
   v_milestone text;
 begin
+  v_actor_uid := coalesce(
+    nullif(public.current_firebase_uid(), ''),
+    nullif(trim(coalesce(p_actor_uid, '')), '')
+  );
+  if v_actor_uid is null then
+    raise exception 'Forbidden: verified actor_uid is required for rpc_queue_call_next'
+      using errcode = '42501';
+  end if;
+
+  select up.platform_role into v_profile_role
+  from public.user_profiles up
+  where up.firebase_uid = v_actor_uid
+    and up.active = true;
+
+  if not found then
+    raise exception 'Forbidden: actor % is not an active platform user', v_actor_uid
+      using errcode = '42501';
+  end if;
+
   select * into v_session
   from public.queue_sessions
   where id = p_session_id
@@ -1312,6 +1552,50 @@ begin
 
   if not found then
     raise exception 'Queue session not found';
+  end if;
+
+  select (h.onboarding_status = 'APPROVED' and h.operational_active = true)
+  into v_hospital_ok
+  from public.hospitals h
+  where h.id = v_session.hospital_id;
+
+  if v_profile_role = 'platform_super_admin' then
+    v_effective_role := 'platform_super_admin';
+  else
+    if not coalesce(v_hospital_ok, false) then
+      raise exception 'Forbidden: hospital is not approved and operationally active'
+        using errcode = '42501';
+    end if;
+
+    if exists (
+      select 1 from public.hospital_memberships hm
+      where hm.user_uid = v_actor_uid
+        and hm.hospital_id = v_session.hospital_id
+        and hm.role = 'hospital_admin'
+        and hm.active = true
+        and hm.revoked_at is null
+    ) then
+      v_effective_role := 'hospital_admin';
+    elsif exists (
+      select 1
+      from public.doctors d
+      join public.hospital_memberships hm
+        on hm.user_uid = d.user_uid
+       and hm.hospital_id = d.hospital_id
+       and hm.role = 'doctor'
+      where d.id = v_session.doctor_id
+        and d.hospital_id = v_session.hospital_id
+        and d.branch_id = v_session.branch_id
+        and d.user_uid = v_actor_uid
+        and d.active = true
+        and hm.active = true
+        and hm.revoked_at is null
+    ) then
+      v_effective_role := 'doctor';
+    else
+      raise exception 'Forbidden: only the assigned doctor or hospital admin may call the next patient'
+        using errcode = '42501';
+    end if;
   end if;
 
   if v_session.is_paused then
@@ -1370,7 +1654,7 @@ begin
   )
   values (
     v_session.id, v_target.id, v_session.hospital_id, v_session.branch_id, v_session.doctor_id,
-    'CALLED_NEXT', 'waiting', 'called', p_actor_uid, p_actor_role,
+    'CALLED_NEXT', 'waiting', 'called', v_actor_uid, v_effective_role,
     jsonb_build_object('token_number', v_target.token_number, 'revision', v_session.revision)
   );
 
@@ -1429,7 +1713,7 @@ begin
 end;
 $$;
 
--- 4.3 Atomic Pharmacy Inventory Adjustment (Prevents Negative Stock)
+-- 4.3 Atomic Pharmacy Inventory Adjustment (Prevents Negative Stock + Authoritative Role Validation)
 create or replace function public.rpc_pharmacy_adjust_inventory(
   p_inventory_item_id uuid,
   p_quantity_delta integer,
@@ -1445,8 +1729,31 @@ set search_path = public
 as $$
 declare
   v_item public.pharmacy_inventory_items%rowtype;
+  v_actor_uid text;
+  v_profile_role public.platform_role;
+  v_hospital_ok boolean;
+  v_authorized boolean := false;
   v_new_balance integer;
 begin
+  v_actor_uid := coalesce(
+    nullif(public.current_firebase_uid(), ''),
+    nullif(trim(coalesce(p_actor_uid, '')), '')
+  );
+  if v_actor_uid is null then
+    raise exception 'Forbidden: verified actor_uid is required for rpc_pharmacy_adjust_inventory'
+      using errcode = '42501';
+  end if;
+
+  select up.platform_role into v_profile_role
+  from public.user_profiles up
+  where up.firebase_uid = v_actor_uid
+    and up.active = true;
+
+  if not found then
+    raise exception 'Forbidden: actor % is not an active platform user', v_actor_uid
+      using errcode = '42501';
+  end if;
+
   select * into v_item
   from public.pharmacy_inventory_items
   where id = p_inventory_item_id
@@ -1454,6 +1761,32 @@ begin
 
   if not found then
     raise exception 'Pharmacy inventory item not found';
+  end if;
+
+  select (h.onboarding_status = 'APPROVED' and h.operational_active = true)
+  into v_hospital_ok
+  from public.hospitals h
+  where h.id = v_item.hospital_id;
+
+  if v_profile_role = 'platform_super_admin' then
+    v_authorized := true;
+  elsif coalesce(v_hospital_ok, false) then
+    select exists (
+      select 1 from public.hospital_memberships hm
+      where hm.user_uid = v_actor_uid
+        and hm.hospital_id = v_item.hospital_id
+        and hm.active = true
+        and hm.revoked_at is null
+        and (
+          hm.role = 'hospital_admin'
+          or (hm.role = 'pharmacist' and hm.branch_id = v_item.branch_id)
+        )
+    ) into v_authorized;
+  end if;
+
+  if not v_authorized then
+    raise exception 'Forbidden: actor % is not authorized to adjust pharmacy inventory for this branch', v_actor_uid
+      using errcode = '42501';
   end if;
 
   v_new_balance := v_item.quantity_on_hand + p_quantity_delta;
@@ -1473,7 +1806,7 @@ begin
   )
   values (
     v_item.hospital_id, v_item.branch_id, v_item.id, p_reference_order_id,
-    p_change_type, p_quantity_delta, v_new_balance, p_actor_uid, p_notes
+    p_change_type, p_quantity_delta, v_new_balance, v_actor_uid, p_notes
   );
 
   return v_item;
@@ -1491,22 +1824,53 @@ grant execute on function public.rpc_pharmacy_adjust_inventory(uuid, integer, te
 
 -- ----------------------------------------------------------------------------
 -- 5. SUPABASE REALTIME PUBLICATION (Only Authorized Operational Tables)
+-- Safely checks puballtables and pg_publication_tables before adding each table
+-- to prevent duplicate_object or FOR ALL TABLES publication conflicts.
 -- ----------------------------------------------------------------------------
-do $$ begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin alter publication supabase_realtime add table public.appointments; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.queue_sessions; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.queue_entries; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.notifications; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.pharmacy_orders; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.document_access_requests; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.document_access_sessions; exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.hospital_promotions; exception when duplicate_object then null; end;
+do $$
+declare
+  v_pub_all boolean;
+  v_tbl text;
+begin
+  select puballtables into v_pub_all
+  from pg_publication
+  where pubname = 'supabase_realtime';
+
+  if found and not coalesce(v_pub_all, false) then
+    foreach v_tbl in array array[
+      'appointments',
+      'queue_sessions',
+      'queue_entries',
+      'notifications',
+      'pharmacy_orders',
+      'document_access_requests',
+      'document_access_sessions',
+      'hospital_promotions'
+    ]
+    loop
+      if not exists (
+        select 1
+        from pg_publication_tables
+        where pubname = 'supabase_realtime'
+          and schemaname = 'public'
+          and tablename = v_tbl
+      ) then
+        execute format('alter publication supabase_realtime add table public.%I', v_tbl);
+      end if;
+    end loop;
   end if;
 end $$;
 
 -- ----------------------------------------------------------------------------
 -- 6. PRIVATE SUPABASE STORAGE BUCKETS & POLICIES (Zero Public Access)
+-- Backend signed upload/download workflow verification:
+--   * server/services/storageService.ts uses Supabase service_role (BYPASSRLS)
+--     for uploads, revocations, and createSignedUrl() issuance.
+--   * Signed download URLs (/storage/v1/object/sign/...) are validated by
+--     Supabase Storage HMAC tokens and do not execute as anon/authenticated RLS.
+--   * Restrictive policies below apply STRICTLY to `anon` and `authenticated`
+--     direct client access, preserving all server-side signed workflows and
+--     never altering existing bucket definitions or stored objects.
 -- Safe no-op if storage schema is unavailable in plain PostgreSQL test runners.
 -- ----------------------------------------------------------------------------
 do $$ begin
@@ -1521,8 +1885,6 @@ do $$ begin
     on conflict (id) do nothing;
   end if;
 
-  -- Enforce private storage.objects isolation: zero public/anon access.
-  -- All browser downloads use short-lived server-authorized signed URLs issued after RBAC & consent checks.
   if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'objects') then
     execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
     execute 'create policy mediflow_private_buckets_deny_anon on storage.objects

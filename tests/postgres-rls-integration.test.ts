@@ -1,18 +1,22 @@
 /**
  * MediFlow AI — Real PostgreSQL Row Level Security (RLS), Composite FK,
- * Function Privilege & Transactional RPC Integration Tests.
+ * Function Privilege, Audit Immutability, Storage Policy, Realtime Publication
+ * & Transactional RPC Integration Tests.
  *
  * IMPORTANT:
- * - This test suite connects to an actual PostgreSQL database via TEST_DATABASE_URL.
- * - It NEVER relies on SQL regex checks to claim RLS security.
- * - It wraps all seeded rows and role-impersonated queries in a rolled-back
- *   transaction (using SAVEPOINTs per test) so the test database remains clean.
- * - It NEVER executes migrations against production without explicit opt-in
- *   (APPLY_MIGRATIONS_TO_TEST_DB=true on a non-production TEST_DATABASE_URL).
+ * - Connects to a REAL PostgreSQL database:
+ *     1) External disposable PostgreSQL via TEST_DATABASE_URL, OR
+ *     2) Embedded disposable PostgreSQL 17 engine via @electric-sql/pglite
+ *        when TEST_DATABASE_URL is unset (zero touch to MAIN Supabase!).
+ * - NEVER relies on SQL regex checks to claim RLS security.
+ * - Verifies `row_security_active(...) = true` under `SET LOCAL ROLE authenticated`
+ *   to prove PostgreSQL genuinely enforces every RLS policy.
+ * - NEVER runs against MAIN / production databases.
  *
  * Usage:
- *   TEST_DATABASE_URL="postgresql://..." npx tsx tests/postgres-rls-integration.test.ts
- *   # Optional for fresh disposable test DB:
+ *   # Disposable embedded PostgreSQL 17 (applies migrations 001..006 fresh):
+ *   npx tsx tests/postgres-rls-integration.test.ts
+ *   # External disposable PostgreSQL:
  *   APPLY_MIGRATIONS_TO_TEST_DB=true TEST_DATABASE_URL="postgresql://..." npx tsx tests/postgres-rls-integration.test.ts
  */
 
@@ -20,6 +24,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Pool, type PoolClient } from 'pg';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+
+interface QueryResult<T = Record<string, unknown>> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+interface SqlClient {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>>;
+  exec(sql: string): Promise<void>;
+}
 
 interface RlsTestResult {
   name: string;
@@ -41,16 +57,40 @@ async function runTest(name: string, fn: () => Promise<void>): Promise<void> {
   }
 }
 
+function wrapPgClient(client: PoolClient): SqlClient {
+  return {
+    async query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>> {
+      const res = await client.query(sql, params);
+      return { rows: res.rows as T[], rowCount: res.rowCount };
+    },
+    async exec(sql: string): Promise<void> {
+      await client.query(sql);
+    },
+  };
+}
+
+function wrapPglite(pg: PGlite): SqlClient {
+  return {
+    async query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<QueryResult<T>> {
+      const res = await pg.query<T>(sql, params);
+      return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
+    },
+    async exec(sql: string): Promise<void> {
+      await pg.exec(sql);
+    },
+  };
+}
+
 /**
  * Impersonates a real PostgreSQL `authenticated` identity with Firebase JWT claims
  * inside a savepoint so RLS policies execute identically to Supabase PostgREST / Realtime,
  * then rolls back the savepoint so the parent transaction stays owner-scoped and clean.
  */
 async function asAuthenticatedUser<T>(
-  client: PoolClient,
+  client: SqlClient,
   uid: string,
   email: string,
-  fn: (c: PoolClient) => Promise<T>
+  fn: (c: SqlClient) => Promise<T>
 ): Promise<T> {
   const sp = `sp_auth_${Math.random().toString(36).slice(2, 10)}`;
   await client.query(`savepoint ${sp}`);
@@ -71,9 +111,25 @@ async function asAuthenticatedUser<T>(
   }
 }
 
+async function asRole<T>(
+  client: SqlClient,
+  roleName: 'anon' | 'authenticated' | 'service_role',
+  fn: (c: SqlClient) => Promise<T>
+): Promise<T> {
+  const sp = `sp_role_${Math.random().toString(36).slice(2, 10)}`;
+  await client.query(`savepoint ${sp}`);
+  try {
+    await client.query(`set local role ${roleName}`);
+    return await fn(client);
+  } finally {
+    await client.query(`rollback to savepoint ${sp}`);
+    await client.query(`release savepoint ${sp}`);
+  }
+}
+
 async function expectSqlError(
-  client: PoolClient,
-  fn: (c: PoolClient) => Promise<unknown>,
+  client: SqlClient,
+  fn: (c: SqlClient) => Promise<unknown>,
   expectedPattern?: RegExp
 ): Promise<void> {
   const sp = `sp_err_${Math.random().toString(36).slice(2, 10)}`;
@@ -94,7 +150,7 @@ async function expectSqlError(
   assert.equal(threw, true, 'Expected PostgreSQL to reject the operation, but it succeeded');
 }
 
-// Deterministic test UUIDs (rolled back at end of run)
+// Deterministic test UUIDs
 const IDS = {
   hospA: 'a1000000-0000-4000-8000-000000000001',
   hospB: 'b2000000-0000-4000-8000-000000000002',
@@ -111,9 +167,12 @@ const IDS = {
   docB1: 'b2000000-0000-4000-8000-000000000303',
   pat1: 'd4000000-0000-4000-8000-000000000401',
   pat2: 'd4000000-0000-4000-8000-000000000402',
+  pat3: 'd4000000-0000-4000-8000-000000000403',
+  pat4: 'd4000000-0000-4000-8000-000000000404',
   regPat1A: 'd4000000-0000-4000-8000-000000000411',
   regPat2A: 'd4000000-0000-4000-8000-000000000412',
   regPat2B: 'd4000000-0000-4000-8000-000000000413',
+  regPat3APending: 'd4000000-0000-4000-8000-000000000414',
   apptA1Pat1: 'e5000000-0000-4000-8000-000000000501',
   apptA2Pat2: 'e5000000-0000-4000-8000-000000000502',
   apptB1Pat2: 'e5000000-0000-4000-8000-000000000503',
@@ -135,6 +194,13 @@ const IDS = {
   docApproval1: '20000000-0000-4000-8000-000000001002',
   docAuthCode1: '20000000-0000-4000-8000-000000001003',
   docSession1: '20000000-0000-4000-8000-000000001004',
+  floorA1: '21000000-0000-4000-8000-000000001101',
+  floorA2: '21000000-0000-4000-8000-000000001102',
+  floorB1: '21000000-0000-4000-8000-000000001103',
+  nodeA1: '22000000-0000-4000-8000-000000001201',
+  nodeA2: '22000000-0000-4000-8000-000000001202',
+  nodeB1: '22000000-0000-4000-8000-000000001203',
+  beaconA1: '23000000-0000-4000-8000-000000001301',
 };
 
 const UIDS = {
@@ -146,12 +212,15 @@ const UIDS = {
   recA1: 'rls-test-uid-rec-a1',
   pharmA1: 'rls-test-uid-pharm-a1',
   docA1: 'rls-test-uid-doc-a1',
+  docB1: 'rls-test-uid-doc-b1',
   pat1: 'rls-test-uid-pat-1',
   pat2: 'rls-test-uid-pat-2',
+  pat3: 'rls-test-uid-pat-3',
+  pat4: 'rls-test-uid-pat-4',
 };
 
-async function ensureVanillaPostgresPrereqs(client: PoolClient): Promise<void> {
-  await client.query(`
+async function ensureVanillaPostgresPrereqs(client: SqlClient, includeSupabaseSim: boolean): Promise<void> {
+  await client.exec(`
     do $$ begin
       if not exists (select 1 from pg_roles where rolname = 'anon') then
         create role anon nologin;
@@ -163,10 +232,7 @@ async function ensureVanillaPostgresPrereqs(client: PoolClient): Promise<void> {
         create role service_role nologin bypassrls;
       end if;
     end $$;
-  `);
 
-  // Minimal Supabase auth.jwt() compatibility shim when running on plain PostgreSQL
-  await client.query(`
     create schema if not exists auth;
     create or replace function auth.jwt()
     returns jsonb
@@ -179,34 +245,155 @@ async function ensureVanillaPostgresPrereqs(client: PoolClient): Promise<void> {
     grant execute on function auth.jwt() to authenticated, anon, service_role;
     grant usage on schema public to authenticated, anon, service_role;
   `);
+
+  if (includeSupabaseSim) {
+    // Provision minimal Supabase-equivalent storage schema + supabase_realtime publication
+    // so Migrations 004 and 006 Storage policies & Realtime publication blocks execute and are tested live.
+    await client.exec(`
+      create schema if not exists storage;
+      create table if not exists storage.buckets (
+        id text primary key,
+        name text not null,
+        public boolean not null default false,
+        file_size_limit bigint,
+        allowed_mime_types text[]
+      );
+      create table if not exists storage.objects (
+        id uuid primary key default gen_random_uuid(),
+        bucket_id text not null references storage.buckets(id),
+        name text not null,
+        created_at timestamptz not null default now()
+      );
+      alter table storage.objects enable row level security;
+      grant usage on schema storage to anon, authenticated, service_role;
+      grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
+      grant select on storage.buckets to anon, authenticated, service_role;
+
+      -- Permissive baseline policy on storage.objects to prove 004 RESTRICTIVE policies override it
+      drop policy if exists test_allow_all_objects on storage.objects;
+      create policy test_allow_all_objects on storage.objects
+        for all to anon, authenticated
+        using (true) with check (true);
+
+      do $$ begin
+        if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+          create publication supabase_realtime;
+        end if;
+      end $$;
+    `);
+  }
 }
 
-async function applyMigrationsIfRequested(client: PoolClient): Promise<void> {
-  if (process.env.APPLY_MIGRATIONS_TO_TEST_DB !== 'true') {
+async function applyMigrationsAndVerifyLegacy006(client: SqlClient, applyMigrations: boolean): Promise<void> {
+  if (!applyMigrations) {
     return;
   }
-  const files = [
+
+  const pre006Files = [
     '001_mediflow_phase1_schema.sql',
     '002_mediflow_clinical_operations_schema.sql',
     '003_mediflow_pharmacy_and_medical_records_schema.sql',
     '004_mediflow_rls_and_transactional_ops.sql',
     '005_mediflow_enterprise_expansion.sql',
-    '006_mediflow_patient_registration_approval.sql',
   ];
-  for (const file of files) {
+
+  for (const file of pre006Files) {
     const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
-    await client.query(sql);
+    await client.exec(sql);
   }
-  // Ensure `authenticated` has standard table privileges (Supabase grants these by default; vanilla Postgres needs them)
-  await client.query(`
-    grant select, insert, update, delete on all tables in schema public to authenticated;
-    grant usage, select on all sequences in schema public to authenticated;
-  `);
+
+  // Test Migration 006 preflight & legacy ACTIVE/INACTIVE preservation against real pre-006 rows!
+  await runTest('Migration 006/LegacyPreservation: Preflight query & legacy ACTIVE/INACTIVE conversion preserves 100% of rows', async () => {
+    const legacyHosp = '99000000-0000-4000-8000-000000000001';
+    const legacyBranch = '99000000-0000-4000-8000-000000000011';
+    const legacyPatActive = '99000000-0000-4000-8000-000000000101';
+    const legacyPatInactive = '99000000-0000-4000-8000-000000000102';
+    const legacyRegActive = '99000000-0000-4000-8000-000000000201';
+    const legacyRegInactive = '99000000-0000-4000-8000-000000000202';
+
+    await client.query(
+      `insert into public.hospitals (
+         id, mediflow_reg_number, legal_name, display_name, hospital_type,
+         government_reg_number, registration_authority, address, state, district, pin_code,
+         official_email, official_phone, onboarding_status, operational_active
+       ) values (
+         $1, 'MFH-2026-880001', 'Legacy Hospital Legal', 'Legacy Hospital', 'General',
+         'GOV-LEG-1', 'State Board', '1 Legacy Rd', 'ST', 'DT', '100001',
+         'legacy@mediflow.test', '+15558801', 'APPROVED', true
+       )`,
+      [legacyHosp]
+    );
+    await client.query(
+      `insert into public.hospital_branches (id, hospital_id, branch_code, name, address, city, phone)
+       values ($1, $2, 'L1', 'Legacy Main', '1 Legacy Rd', 'CityL', '+15558802')`,
+      [legacyBranch, legacyHosp]
+    );
+    await client.query(
+      `insert into public.patients (id, full_name, phone)
+       values ($1, 'Legacy Active Pat', '+15558811'), ($2, 'Legacy Inactive Pat', '+15558812')`,
+      [legacyPatActive, legacyPatInactive]
+    );
+    await client.query(
+      `insert into public.patient_hospital_registrations (
+         id, patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status
+       ) values
+         ($1, $3, $5, $6, 'MRN-LEG-1', 'ACTIVE'),
+         ($2, $4, $5, $6, 'MRN-LEG-2', 'INACTIVE')`,
+      [legacyRegActive, legacyRegInactive, legacyPatActive, legacyPatInactive, legacyHosp, legacyBranch]
+    );
+
+    // Run read-only preflight script to confirm exact SQL validity
+    const preflightSql = await fs.readFile(path.resolve('supabase/scripts/preflight_migration_006.sql'), 'utf8');
+    await client.exec(preflightSql);
+
+    // Apply Migration 006 now
+    const sql006 = await fs.readFile(
+      path.resolve('supabase/migrations', '006_mediflow_patient_registration_approval.sql'),
+      'utf8'
+    );
+    await client.exec(sql006);
+
+    // Re-apply 004, 005, 006 once more to verify strict idempotency!
+    for (const file of [
+      '004_mediflow_rls_and_transactional_ops.sql',
+      '005_mediflow_enterprise_expansion.sql',
+      '006_mediflow_patient_registration_approval.sql',
+    ]) {
+      const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
+      await client.exec(sql);
+    }
+
+    const rows = await client.query<{
+      id: string;
+      registration_status: string;
+      legacy_registration_status: string;
+      active: boolean;
+      approved_at: string | null;
+      revoked_at: string | null;
+    }>(
+      `select id, registration_status, legacy_registration_status, active, approved_at, revoked_at
+       from public.patient_hospital_registrations
+       where id in ($1, $2)
+       order by id`,
+      [legacyRegActive, legacyRegInactive]
+    );
+    assert.equal(rows.rows.length, 2, 'Zero rows may be dropped during 006 migration');
+    const rActive = rows.rows.find((r) => r.id === legacyRegActive)!;
+    const rInactive = rows.rows.find((r) => r.id === legacyRegInactive)!;
+
+    assert.equal(rActive.registration_status, 'APPROVED');
+    assert.equal(rActive.legacy_registration_status, 'ACTIVE');
+    assert.equal(rActive.active, true);
+    assert.ok(rActive.approved_at);
+
+    assert.equal(rInactive.registration_status, 'REVOKED');
+    assert.equal(rInactive.legacy_registration_status, 'INACTIVE');
+    assert.equal(rInactive.active, false);
+    assert.ok(rInactive.revoked_at);
+  });
 }
 
-async function seedFixture(client: PoolClient): Promise<void> {
-  // Note: 001 enforces a single platform_super_admin row via unique partial index.
-  // Reuse any existing super_admin UID if running against a seeded test DB, otherwise insert ours.
+async function seedFixture(client: SqlClient): Promise<void> {
   const existingSuper = await client.query<{ firebase_uid: string; email: string }>(
     `select firebase_uid, email from public.user_profiles where platform_role = 'platform_super_admin' limit 1`
   );
@@ -228,8 +415,11 @@ async function seedFixture(client: PoolClient): Promise<void> {
     [UIDS.recA1, 'rls-rec-a1@mediflow.test', 'Reception A1', 'receptionist'],
     [UIDS.pharmA1, 'rls-pharm-a1@mediflow.test', 'Pharmacist A1', 'pharmacist'],
     [UIDS.docA1, 'rls-doc-a1@mediflow.test', 'Doctor A1', 'doctor'],
+    [UIDS.docB1, 'rls-doc-b1@mediflow.test', 'Doctor B1', 'doctor'],
     [UIDS.pat1, 'rls-pat-1@mediflow.test', 'Patient One', 'patient'],
     [UIDS.pat2, 'rls-pat-2@mediflow.test', 'Patient Two', 'patient'],
+    [UIDS.pat3, 'rls-pat-3@mediflow.test', 'Patient Three (Pending)', 'patient'],
+    [UIDS.pat4, 'rls-pat-4@mediflow.test', 'Patient Four (Unregistered)', 'patient'],
   ];
 
   for (const [uid, email, fullName, role] of users) {
@@ -270,17 +460,18 @@ async function seedFixture(client: PoolClient): Promise<void> {
     [IDS.branchA1, IDS.branchA2, IDS.branchB1, IDS.branchSusp1, IDS.hospA, IDS.hospB, IDS.hospSusp]
   );
 
-  // Memberships (including revoked admin & suspended hospital admin)
+  // Memberships (including revoked admin, suspended hospital admin, and Hospital B doctor)
   await client.query(
-    `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, revoked_at)
+    `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, revoked_at, membership_status, all_branches_access)
      values
-       ($1, $8, $11, 'hospital_admin', true, null),
-       ($2, $9, $13, 'hospital_admin', true, null),
-       ($3, $8, $11, 'hospital_admin', false, now()),
-       ($4, $10, $14, 'hospital_admin', true, null),
-       ($5, $8, $11, 'receptionist', true, null),
-       ($6, $8, $11, 'pharmacist', true, null),
-       ($7, $8, $11, 'doctor', true, null)`,
+       ($1, $9, null, 'hospital_admin', true, null, 'APPROVED', true),
+       ($2, $10, null, 'hospital_admin', true, null, 'APPROVED', true),
+       ($3, $9, $12, 'hospital_admin', false, now(), 'REVOKED', false),
+       ($4, $11, $14, 'hospital_admin', true, null, 'APPROVED', true),
+       ($5, $9, $12, 'receptionist', true, null, 'APPROVED', false),
+       ($6, $9, $12, 'pharmacist', true, null, 'APPROVED', false),
+       ($7, $9, $12, 'doctor', true, null, 'APPROVED', false),
+       ($8, $10, $13, 'doctor', true, null, 'APPROVED', false)`,
     [
       UIDS.adminA,
       UIDS.adminB,
@@ -289,11 +480,11 @@ async function seedFixture(client: PoolClient): Promise<void> {
       UIDS.recA1,
       UIDS.pharmA1,
       UIDS.docA1,
+      UIDS.docB1,
       IDS.hospA,
       IDS.hospB,
       IDS.hospSusp,
       IDS.branchA1,
-      IDS.branchA2,
       IDS.branchB1,
       IDS.branchSusp1,
     ]
@@ -317,7 +508,7 @@ async function seedFixture(client: PoolClient): Promise<void> {
      ) values
        ($1, $4, $6, $9, $12, 'Dr. Alpha One', 'doc-a1@mediflow.test', 'Cardiology', 'LIC-A1-99', '201'),
        ($2, $4, $7, $10, null, 'Dr. Alpha Two', 'doc-a2@mediflow.test', 'Orthopedics', 'LIC-A2-99', '301'),
-       ($3, $5, $8, $11, null, 'Dr. Beta One', 'doc-b1@mediflow.test', 'Neurology', 'LIC-B1-99', '401')`,
+       ($3, $5, $8, $11, $13, 'Dr. Beta One', 'doc-b1@mediflow.test', 'Neurology', 'LIC-B1-99', '401')`,
     [
       IDS.docA1,
       IDS.docA2,
@@ -331,6 +522,7 @@ async function seedFixture(client: PoolClient): Promise<void> {
       IDS.deptA2,
       IDS.deptB1,
       UIDS.docA1,
+      UIDS.docB1,
     ]
   );
 
@@ -338,63 +530,36 @@ async function seedFixture(client: PoolClient): Promise<void> {
   await client.query(
     `insert into public.patients (id, user_uid, full_name, phone, email)
      values
-       ($1, $3, 'Patient One', '+15559001', 'rls-pat-1@mediflow.test'),
-       ($2, $4, 'Patient Two', '+15559002', 'rls-pat-2@mediflow.test')`,
-    [IDS.pat1, IDS.pat2, UIDS.pat1, UIDS.pat2]
+       ($1, $5, 'Patient One', '+15559001', 'rls-pat-1@mediflow.test'),
+       ($2, $6, 'Patient Two', '+15559002', 'rls-pat-2@mediflow.test'),
+       ($3, $7, 'Patient Three', '+15559003', 'rls-pat-3@mediflow.test'),
+       ($4, $8, 'Patient Four', '+15559004', 'rls-pat-4@mediflow.test')`,
+    [IDS.pat1, IDS.pat2, IDS.pat3, IDS.pat4, UIDS.pat1, UIDS.pat2, UIDS.pat3, UIDS.pat4]
   );
 
-  const hasApprovalWorkflowRes = await client.query<{ exists: boolean }>(
-    `select exists (
-       select 1 from information_schema.columns
-       where table_schema = 'public'
-         and table_name = 'patient_hospital_registrations'
-         and column_name = 'approved_at'
-     ) as exists`
+  await client.query(
+    `insert into public.patient_hospital_registrations (
+       id, patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active, approved_at
+     ) values
+       ($1, $5, $8, $10, 'MRN-A-1001', 'APPROVED', true, now()),
+       ($2, $6, $8, $11, 'MRN-A-1002', 'APPROVED', true, now()),
+       ($3, $6, $9, $12, 'MRN-B-2002', 'APPROVED', true, now()),
+       ($4, $7, $8, $10, 'MRN-A-1003', 'PENDING', false, null)`,
+    [
+      IDS.regPat1A,
+      IDS.regPat2A,
+      IDS.regPat2B,
+      IDS.regPat3APending,
+      IDS.pat1,
+      IDS.pat2,
+      IDS.pat3,
+      IDS.hospA,
+      IDS.hospB,
+      IDS.branchA1,
+      IDS.branchA2,
+      IDS.branchB1,
+    ]
   );
-  const hasApprovalWorkflow = Boolean(hasApprovalWorkflowRes.rows[0]?.exists);
-
-  if (hasApprovalWorkflow) {
-    await client.query(
-      `insert into public.patient_hospital_registrations (
-         id, patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active, approved_at
-       ) values
-         ($1, $4, $6, $8, 'MRN-A-1001', 'APPROVED', true, now()),
-         ($2, $5, $6, $9, 'MRN-A-1002', 'APPROVED', true, now()),
-         ($3, $5, $7, $10, 'MRN-B-2002', 'APPROVED', true, now())`,
-      [
-        IDS.regPat1A,
-        IDS.regPat2A,
-        IDS.regPat2B,
-        IDS.pat1,
-        IDS.pat2,
-        IDS.hospA,
-        IDS.hospB,
-        IDS.branchA1,
-        IDS.branchA2,
-        IDS.branchB1,
-      ]
-    );
-  } else {
-    await client.query(
-      `insert into public.patient_hospital_registrations (id, patient_id, hospital_id, primary_branch_id, hospital_mrn)
-       values
-         ($1, $4, $6, $8, 'MRN-A-1001'),
-         ($2, $5, $6, $9, 'MRN-A-1002'),
-         ($3, $5, $7, $10, 'MRN-B-2002')`,
-      [
-        IDS.regPat1A,
-        IDS.regPat2A,
-        IDS.regPat2B,
-        IDS.pat1,
-        IDS.pat2,
-        IDS.hospA,
-        IDS.hospB,
-        IDS.branchA1,
-        IDS.branchA2,
-        IDS.branchB1,
-      ]
-    );
-  }
 
   // Appointments
   await client.query(
@@ -471,9 +636,9 @@ async function seedFixture(client: PoolClient): Promise<void> {
     `insert into public.notifications (
        hospital_id, branch_id, patient_id, recipient_role, category, notification_type, title, message
      ) values
-       ($1, $3, $5, 'patient', 'queue', 'check-in', 'Patient 1 Checked In', 'Token ready'),
-       ($1, $4, $6, 'patient', 'queue', 'check-in', 'Patient 2 Checked In', 'Token ready')`,
-    [IDS.hospA, IDS.hospB, IDS.branchA1, IDS.branchA2, IDS.pat1, IDS.pat2]
+       ($1, $2, $4, 'patient', 'queue', 'check-in', 'Patient 1 Checked In', 'Token ready'),
+       ($1, $3, $5, 'patient', 'queue', 'check-in', 'Patient 2 Checked In', 'Token ready')`,
+    [IDS.hospA, IDS.branchA1, IDS.branchA2, IDS.pat1, IDS.pat2]
   );
 
   // Pharmacy Stores, Inventory & Orders
@@ -520,7 +685,7 @@ async function seedFixture(client: PoolClient): Promise<void> {
     ]
   );
 
-  // Private Medical Documents (Patient 1 Lab + Rx; Patient 2 Lab)
+  // Private Medical Documents
   await client.query(
     `insert into public.patient_medical_documents (
        id, hospital_id, branch_id, patient_id, category, title, file_name,
@@ -555,475 +720,833 @@ async function seedFixture(client: PoolClient): Promise<void> {
        ($1, $2, $3, $4, $5, $6, array['Lab Report'], 'Cardiology review', 'PENDING_PATIENT_APPROVAL')`,
     [IDS.docReq1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1, IDS.deptA1]
   );
+
+  // Indoor Navigation Floors & Nodes (Hospital A1, A2, and Hospital B1)
+  await client.query(
+    `insert into public.indoor_floors (id, hospital_id, branch_id, floor_number, floor_name, created_by_uid)
+     values
+       ($1, $4, $6, 1, 'Alpha North Ground', $9),
+       ($2, $4, $7, 1, 'Alpha South Ground', $9),
+       ($3, $5, $8, 1, 'Beta Central Ground', $10)`,
+    [IDS.floorA1, IDS.floorA2, IDS.floorB1, IDS.hospA, IDS.hospB, IDS.branchA1, IDS.branchA2, IDS.branchB1, UIDS.adminA, UIDS.adminB]
+  );
+
+  await client.query(
+    `insert into public.indoor_navigation_nodes (
+       id, hospital_id, branch_id, floor_id, x, y, location_name, location_type
+     ) values
+       ($1, $4, $6, $9, 10, 10, 'Alpha North Lobby', 'ENTRANCE'),
+       ($2, $4, $7, $10, 20, 20, 'Alpha South Lobby', 'ENTRANCE'),
+       ($3, $5, $8, $11, 30, 30, 'Beta Lobby', 'ENTRANCE')`,
+    [IDS.nodeA1, IDS.nodeA2, IDS.nodeB1, IDS.hospA, IDS.hospB, IDS.branchA1, IDS.branchA2, IDS.branchB1, IDS.floorA1, IDS.floorA2, IDS.floorB1]
+  );
+
+  // Seed one audit log row for immutability tests
+  await client.query(
+    `insert into public.audit_logs (actor_uid, actor_role, action, target_type, target_id, hospital_id, outcome)
+     values ($1, 'hospital_admin', 'SEED_AUDIT_TEST', 'hospitals', $2::text, $2::uuid, 'SUCCESS')`,
+    [UIDS.adminA, IDS.hospA]
+  );
+}
+
+async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise<void> {
+  const ver = await client.query<{ version: string }>(`select version() as version`);
+  console.log(`  Engine: ${ver.rows[0]?.version}`);
+  console.log(`  Target: ${usedEmbeddedPglite ? 'Disposable in-memory PostgreSQL (PGlite)' : 'External TEST_DATABASE_URL'}\n`);
+
+  // -----------------------------------------------------------------------
+  // 0. VERIFY REAL POSTGRESQL RLS ENFORCEMENT IS ACTIVE UNDER `authenticated`
+  // -----------------------------------------------------------------------
+  await runTest('Engine/RLSActive: SET LOCAL ROLE authenticated genuinely activates PostgreSQL row-level security', async () => {
+    await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+      const check = await c.query<{ current_user: string; rls_active: boolean }>(
+        `select current_user, row_security_active('public.patient_hospital_registrations') as rls_active`
+      );
+      assert.equal(check.rows[0]?.current_user, 'authenticated');
+      assert.equal(check.rows[0]?.rls_active, true, 'PostgreSQL RLS MUST be active for role authenticated');
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 1. SECURITY DEFINER FUNCTION PRIVILEGE VERIFICATION
+  // -----------------------------------------------------------------------
+  await runTest('RLS/Privileges: anon/PUBLIC cannot execute SECURITY DEFINER helpers or transactional RPCs', async () => {
+    const fns = [
+      'public.generate_mediflow_hospital_id()',
+      'public.is_platform_super_admin()',
+      'public.is_approved_hospital_member(uuid)',
+      'public.is_active_user()',
+      'public.is_active_hospital_member(uuid)',
+      'public.has_hospital_role(uuid, public.platform_role[])',
+      'public.has_branch_access(uuid, uuid, public.platform_role[])',
+      'public.has_any_branch_access(uuid, uuid)',
+      'public.is_own_patient_record(uuid)',
+      'public.is_own_doctor_record(uuid)',
+      'public.can_access_assigned_patient(uuid, uuid)',
+      'public.has_active_document_session(uuid, uuid, text)',
+      'public.can_manage_pharmacy_branch(uuid, uuid)',
+      'public.is_approved_hospital_patient(uuid)',
+      'public.is_approved_patient_for_hospital(uuid, uuid)',
+      'public.rpc_queue_enqueue(uuid, uuid, text, text, uuid, uuid, text, text, public.platform_role)',
+      'public.rpc_queue_call_next(uuid, uuid, text, public.platform_role)',
+      'public.rpc_pharmacy_adjust_inventory(uuid, integer, text, text, uuid, text)',
+    ];
+    for (const sig of fns) {
+      const res = await client.query<{ can_exec: boolean }>(
+        `select has_function_privilege('anon', $1, 'EXECUTE') as can_exec`,
+        [sig]
+      );
+      assert.equal(res.rows[0]?.can_exec, false, `anon must NOT have EXECUTE on ${sig}`);
+    }
+    for (const rpcSig of [
+      'public.generate_mediflow_hospital_id()',
+      'public.rpc_queue_enqueue(uuid, uuid, text, text, uuid, uuid, text, text, public.platform_role)',
+      'public.rpc_queue_call_next(uuid, uuid, text, public.platform_role)',
+      'public.rpc_pharmacy_adjust_inventory(uuid, integer, text, text, uuid, text)',
+    ]) {
+      const res = await client.query<{ can_exec: boolean }>(
+        `select has_function_privilege('authenticated', $1, 'EXECUTE') as can_exec`,
+        [rpcSig]
+      );
+      assert.equal(res.rows[0]?.can_exec, false, `authenticated must NOT directly EXECUTE service_role RPC ${rpcSig}`);
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // 2. SUPER ADMIN & ANTI-PRIVILEGE-ESCALATION (004 + 005)
+  // -----------------------------------------------------------------------
+  await runTest('RLS/AntiEscalation: Non-super-admin cannot escalate platform_role; Hospital Admin cannot grant hospital_admin or all_branches_access', async () => {
+    await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+      await expectSqlError(c, () =>
+        c.query(`update public.user_profiles set platform_role = 'platform_super_admin' where firebase_uid = $1`, [
+          UIDS.pat1,
+        ])
+      );
+    });
+
+    // Hospital Admin A CANNOT promote someone to hospital_admin in user_branch_memberships
+    await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (c) => {
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.user_branch_memberships (user_uid, hospital_id, branch_id, role, membership_status, active)
+           values ($1, $2, $3, 'hospital_admin', 'APPROVED', true)`,
+          [UIDS.recA1, IDS.hospA, IDS.branchA2]
+        )
+      );
+
+      // Hospital Admin A CANNOT grant all_branches_access = true in hospital_memberships
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, membership_status, all_branches_access)
+           values ($1, $2, $3, 'doctor', true, 'APPROVED', true)`,
+          [UIDS.pat4, IDS.hospA, IDS.branchA2]
+        )
+      );
+
+      // Hospital Admin A CAN assign a valid non-admin staff role (pharmacist) in Hospital A Branch A2
+      const ok = await c.query<{ id: string }>(
+        `insert into public.user_branch_memberships (user_uid, hospital_id, branch_id, role, membership_status, active)
+         values ($1, $2, $3, 'pharmacist', 'APPROVED', true)
+         returning id`,
+        [UIDS.pharmA1, IDS.hospA, IDS.branchA2]
+      );
+      assert.equal(ok.rows.length, 1);
+
+      // Least-privilege grant verification: authenticated has NO DELETE privilege on user_branch_memberships
+      await expectSqlError(c, () =>
+        c.query(`delete from public.user_branch_memberships where id = $1`, [ok.rows[0].id])
+      );
+
+      // Hospital Admin A CANNOT assign a branch membership in Hospital B
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.user_branch_memberships (user_uid, hospital_id, branch_id, role, membership_status, active)
+           values ($1, $2, $3, 'pharmacist', 'APPROVED', true)`,
+          [UIDS.pharmA1, IDS.hospB, IDS.branchB1]
+        )
+      );
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 3. CROSS-HOSPITAL TENANT ISOLATION
+  // -----------------------------------------------------------------------
+  await runTest('RLS/TenantIsolation: Hospital A Admin sees Hospital A only and ZERO rows from Hospital B', async () => {
+    await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (c) => {
+      const hosps = await c.query<{ id: string }>(
+        `select id from public.hospitals where id = any($1::uuid[])`,
+        [[IDS.hospA, IDS.hospB]]
+      );
+      assert.deepEqual(hosps.rows.map((r) => r.id), [IDS.hospA]);
+
+      const appts = await c.query<{ id: string; hospital_id: string }>(
+        `select id, hospital_id from public.appointments where id = any($1::uuid[])`,
+        [[IDS.apptA1Pat1, IDS.apptA2Pat2, IDS.apptB1Pat2]]
+      );
+      assert.equal(appts.rows.every((r) => r.hospital_id === IDS.hospA), true);
+      assert.equal(appts.rows.some((r) => r.id === IDS.apptB1Pat2), false);
+
+      const orders = await c.query<{ id: string }>(
+        `select id from public.pharmacy_orders where id = any($1::uuid[])`,
+        [[IDS.orderA1Pat1, IDS.orderA2Pat2, IDS.orderB1Pat2]]
+      );
+      assert.equal(orders.rows.some((r) => r.id === IDS.orderB1Pat2), false);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 4. CROSS-BRANCH ISOLATION (RECEPTIONIST, PHARMACIST & DOCTOR)
+  // -----------------------------------------------------------------------
+  await runTest('RLS/CrossBranchIsolation: Branch A1 Receptionist & Pharmacist isolated from Branch A2/Hosp B and blocked from medical records', async () => {
+    await asAuthenticatedUser(client, UIDS.recA1, 'rls-rec-a1@mediflow.test', async (c) => {
+      const appts = await c.query<{ id: string }>(
+        `select id from public.appointments where id = any($1::uuid[])`,
+        [[IDS.apptA1Pat1, IDS.apptA2Pat2, IDS.apptB1Pat2]]
+      );
+      assert.deepEqual(appts.rows.map((r) => r.id), [IDS.apptA1Pat1]);
+
+      const qEntries = await c.query<{ branch_id: string }>(
+        `select branch_id from public.queue_entries where session_id = any($1::uuid[])`,
+        [[IDS.sessionA1, IDS.sessionA2, IDS.sessionB1]]
+      );
+      assert.equal(qEntries.rows.length > 0, true);
+      assert.equal(qEntries.rows.every((r) => r.branch_id === IDS.branchA1), true);
+
+      const medDocs = await c.query(
+        `select id from public.patient_medical_documents where id = any($1::uuid[])`,
+        [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
+      );
+      assert.equal(medDocs.rows.length, 0);
+    });
+
+    await asAuthenticatedUser(client, UIDS.pharmA1, 'rls-pharm-a1@mediflow.test', async (c) => {
+      const inv = await c.query<{ id: string }>(
+        `select id from public.pharmacy_inventory_items where id = any($1::uuid[])`,
+        [[IDS.invA1, IDS.invA2]]
+      );
+      assert.deepEqual(inv.rows.map((r) => r.id), [IDS.invA1]);
+
+      const orders = await c.query<{ id: string }>(
+        `select id from public.pharmacy_orders where id = any($1::uuid[])`,
+        [[IDS.orderA1Pat1, IDS.orderA2Pat2, IDS.orderB1Pat2]]
+      );
+      assert.deepEqual(orders.rows.map((r) => r.id), [IDS.orderA1Pat1]);
+
+      const medDocs = await c.query(
+        `select id from public.patient_medical_documents where id = any($1::uuid[])`,
+        [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
+      );
+      assert.equal(medDocs.rows.length, 0);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 5. MIGRATION 006: RECEPTIONIST SELF-APPROVAL DENIAL
+  // -----------------------------------------------------------------------
+  await runTest('RLS/006 ReceptionistRegistration: Receptionist may create PENDING only, NEVER APPROVED, and CANNOT approve via UPDATE', async () => {
+    let recCreatedRegId = '';
+    await asAuthenticatedUser(client, UIDS.recA1, 'rls-rec-a1@mediflow.test', async (c) => {
+      // 1. Receptionist MUST be rejected if trying to insert an APPROVED registration
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_hospital_registrations (
+             patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active, approved_at
+           ) values ($1, $2, $3, 'MRN-REC-BAD1', 'APPROVED', true, now())`,
+          [IDS.pat4, IDS.hospA, IDS.branchA1]
+        )
+      );
+
+      // 2. Receptionist MUST be rejected if trying to insert PENDING with active=true or approved_by_uid set
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_hospital_registrations (
+             patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active, approved_by_uid
+           ) values ($1, $2, $3, 'MRN-REC-BAD2', 'PENDING', false, $4)`,
+          [IDS.pat4, IDS.hospA, IDS.branchA1, UIDS.recA1]
+        )
+      );
+
+      // 3. Receptionist CANNOT create even a PENDING registration in Branch A2 (cross-branch)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_hospital_registrations (
+             patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active
+           ) values ($1, $2, $3, 'MRN-REC-BAD3', 'PENDING', false)`,
+          [IDS.pat4, IDS.hospA, IDS.branchA2]
+        )
+      );
+
+      // 4. Receptionist CAN create a PENDING registration with active=false in their authorized Branch A1
+      const inserted = await c.query<{ id: string; registration_status: string; active: boolean }>(
+        `insert into public.patient_hospital_registrations (
+           patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active
+         ) values ($1, $2, $3, 'MRN-REC-PEND', 'PENDING', false)
+         returning id, registration_status, active`,
+        [IDS.pat4, IDS.hospA, IDS.branchA1]
+      );
+      assert.equal(inserted.rows.length, 1);
+      assert.equal(inserted.rows[0].registration_status, 'PENDING');
+      assert.equal(inserted.rows[0].active, false);
+      recCreatedRegId = inserted.rows[0].id;
+
+      // 5. Receptionist CANNOT approve via UPDATE (RLS yields 0 updated rows)
+      const upd = await c.query(
+        `update public.patient_hospital_registrations
+         set registration_status = 'APPROVED', active = true, approved_at = now()
+         where id = $1
+         returning id`,
+        [recCreatedRegId]
+      );
+      assert.equal(upd.rows.length, 0, 'Receptionist must NEVER be able to UPDATE/approve a registration');
+    });
+
+    // 6. Hospital Admin A CAN approve a PENDING registration (savepoint rolls back so pat3 stays PENDING for Test 7)
+    await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (adminC) => {
+      const approved = await adminC.query<{ registration_status: string; active: boolean }>(
+        `update public.patient_hospital_registrations
+         set registration_status = 'APPROVED', active = true, approved_by_uid = $1, approved_at = now()
+         where id = $2
+         returning registration_status, active`,
+        [UIDS.adminA, IDS.regPat3APending]
+      );
+      assert.equal(approved.rows.length, 1);
+      assert.equal(approved.rows[0].registration_status, 'APPROVED');
+      assert.equal(approved.rows[0].active, true);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 6. MIGRATION 006: PATIENT SELF-APPROVAL DENIAL & CROSS-HOSPITAL ISOLATION
+  // -----------------------------------------------------------------------
+  await runTest('RLS/006 PatientIsolation: Patient can only request PENDING, cannot self-approve, and has ZERO cross-hospital access', async () => {
+    await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+      // Patient 1 CANNOT insert APPROVED registration for Hospital B
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_hospital_registrations (
+             patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active
+           ) values ($1, $2, $3, 'MRN-PAT1-BAD-B', 'APPROVED', true)`,
+          [IDS.pat1, IDS.hospB, IDS.branchB1]
+        )
+      );
+
+      // Patient 1 CANNOT insert PENDING registration for ANOTHER patient (Patient 4)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_hospital_registrations (
+             patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active
+           ) values ($1, $2, $3, 'MRN-PAT4-BAD-B', 'PENDING', false)`,
+          [IDS.pat4, IDS.hospB, IDS.branchB1]
+        )
+      );
+
+      // Patient 1 CAN submit own PENDING registration with active=false for Hospital B
+      const req = await c.query<{ id: string }>(
+        `insert into public.patient_hospital_registrations (
+           patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active
+         ) values ($1, $2, $3, 'MRN-PAT1-REQ-B', 'PENDING', false)
+         returning id`,
+        [IDS.pat1, IDS.hospB, IDS.branchB1]
+      );
+      assert.equal(req.rows.length, 1);
+
+      // Patient 1 CANNOT self-approve own PENDING registration via UPDATE
+      const selfUpd = await c.query(
+        `update public.patient_hospital_registrations
+         set registration_status = 'APPROVED', active = true, approved_at = now()
+         where id = $1
+         returning id`,
+        [req.rows[0].id]
+      );
+      assert.equal(selfUpd.rows.length, 0, 'Patient must NEVER self-approve via UPDATE');
+
+      // Cross-hospital isolation: Patient 1 (APPROVED at Hospital A, PENDING at Hospital B)
+      // sees Hospital A indoor floors ONLY (zero Hospital B floors)
+      const floors = await c.query<{ id: string; hospital_id: string }>(
+        `select id, hospital_id from public.indoor_floors where id = any($1::uuid[])`,
+        [[IDS.floorA1, IDS.floorB1]]
+      );
+      assert.deepEqual(floors.rows.map((r) => r.id), [IDS.floorA1]);
+
+      // Patient 1 CANNOT book an appointment or create a pharmacy order at Hospital B
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.appointments (
+             hospital_id, branch_id, department_id, doctor_id, patient_id,
+             booking_code, appointment_date, time_slot
+           ) values ($1, $2, $3, $4, $5, 'BK-ILLEGAL-B', current_date, '14:00')`,
+          [IDS.hospB, IDS.branchB1, IDS.deptB1, IDS.docB1, IDS.pat1]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.pharmacy_orders (
+             hospital_id, branch_id, pharmacy_store_id, patient_id, order_code, status
+           ) values ($1, $2, $3, $4, 'ORD-ILLEGAL-B', 'REQUESTED')`,
+          [IDS.hospB, IDS.branchB1, IDS.storeB1, IDS.pat1]
+        )
+      );
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 7. MIGRATION 006: UNAUTHORIZED MEDICAL DOCUMENT INSERTION (CORRELATED SUBQUERY FIX!)
+  // -----------------------------------------------------------------------
+  await runTest('RLS/006 MedicalDocInsert: Blocks doc upload for unapproved/PENDING patient even when other patients are approved; blocks cross-hospital doctors & non-clinical roles', async () => {
+    // CRITICAL PROOF OF CORRELATED-SUBQUERY FIX:
+    // Patient 1 IS approved at Hospital A, while Patient 3 is ONLY PENDING at Hospital A.
+    // Under the old bare-column bug (`phr.hospital_id = hospital_id`), Doctor A1 & Admin A
+    // would falsely pass the EXISTS check for Patient 3 because Patient 1 exists!
+    await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+      // Doctor A1 MUST be blocked from inserting a doc for PENDING Patient 3 at Hospital A
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_medical_documents (
+             hospital_id, branch_id, patient_id, doctor_id, category, title, file_name,
+             mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+           ) values (
+             $1, $2, $3, $4, 'Lab Report', 'Unauthorized Pending Doc', 'bad.pdf',
+             'application/pdf', 512, 'rls-test/pat3/bad.pdf', $5, 'doctor'
+           )`,
+          [IDS.hospA, IDS.branchA1, IDS.pat3, IDS.docA1, UIDS.docA1]
+        )
+      );
+
+      // Doctor A1 MUST be blocked from inserting a doc into Hospital B for Patient 2 (who IS approved at Hospital B!)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_medical_documents (
+             hospital_id, branch_id, patient_id, doctor_id, category, title, file_name,
+             mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+           ) values (
+             $1, $2, $3, $4, 'Lab Report', 'Cross-Hospital Doc', 'cross.pdf',
+             'application/pdf', 512, 'rls-test/pat2/cross.pdf', $5, 'doctor'
+           )`,
+          [IDS.hospB, IDS.branchB1, IDS.pat2, IDS.docA1, UIDS.docA1]
+        )
+      );
+
+      // Doctor A1 CAN insert a doc for APPROVED Patient 1 in Doctor A1's own Hospital A / Branch A1
+      // (Without RETURNING, because SELECT on patient_medical_documents remains strictly consent-gated!)
+      const ins = await c.query(
+        `insert into public.patient_medical_documents (
+           hospital_id, branch_id, patient_id, doctor_id, category, title, file_name,
+           mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+         ) values (
+           $1, $2, $3, $4, 'Lab Report', 'Valid Approved Doc', 'good.pdf',
+           'application/pdf', 512, 'rls-test/pat1/good.pdf', $5, 'doctor'
+         )`,
+        [IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1, UIDS.docA1]
+      );
+      assert.equal(ins.rowCount, 1, 'Authorized doctor document insert must succeed for approved patient');
+    });
+
+    // Hospital Admin A MUST also be blocked from inserting a doc for PENDING Patient 3
+    await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (c) => {
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_medical_documents (
+             hospital_id, branch_id, patient_id, category, title, file_name,
+             mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+           ) values (
+             $1, $2, $3, 'Lab Report', 'Admin Pending Doc', 'bad-admin.pdf',
+             'application/pdf', 512, 'rls-test/pat3/bad-admin.pdf', $4, 'hospital_admin'
+           )`,
+          [IDS.hospA, IDS.branchA1, IDS.pat3, UIDS.adminA]
+        )
+      );
+    });
+
+    // Receptionist A1 & Pharmacist A1 MUST NEVER insert medical documents even for approved Patient 1
+    for (const [uid, email, role] of [
+      [UIDS.recA1, 'rls-rec-a1@mediflow.test', 'receptionist'],
+      [UIDS.pharmA1, 'rls-pharm-a1@mediflow.test', 'pharmacist'],
+    ] as const) {
+      await asAuthenticatedUser(client, uid, email, async (c) => {
+        await expectSqlError(c, () =>
+          c.query(
+            `insert into public.patient_medical_documents (
+               hospital_id, branch_id, patient_id, category, title, file_name,
+               mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+             ) values (
+               $1, $2, $3, 'Lab Report', 'Non-Clinical Upload', 'no.pdf',
+               'application/pdf', 512, 'rls-test/pat1/no.pdf', $4, $5::public.platform_role
+             )`,
+            [IDS.hospA, IDS.branchA1, IDS.pat1, uid, role]
+          )
+        );
+      });
+    }
+
+    // Pending Patient 3 CANNOT self-upload a medical document to Hospital A before approval
+    await asAuthenticatedUser(client, UIDS.pat3, 'rls-pat-3@mediflow.test', async (c) => {
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_medical_documents (
+             hospital_id, branch_id, patient_id, category, title, file_name,
+             mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+           ) values (
+             $1, $2, $3, 'Lab Report', 'Pending Patient Self-Upload', 'self.pdf',
+             'application/pdf', 512, 'rls-test/pat3/self.pdf', $4, 'patient'
+           )`,
+          [IDS.hospA, IDS.branchA1, IDS.pat3, UIDS.pat3]
+        )
+      );
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 8. DOCTOR CONSENT, SELF-APPROVAL BLOCK, CATEGORY SCOPE & REVOCATION
+  // -----------------------------------------------------------------------
+  await runTest('RLS/DoctorConsent: Doctor blocked pre-consent, cannot self-approve, sees approved category only, blocked after revocation', async () => {
+    await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+      const docsBefore = await c.query(
+        `select id from public.patient_medical_documents where patient_id = $1`,
+        [IDS.pat1]
+      );
+      assert.equal(docsBefore.rows.length, 0);
+
+      await expectSqlError(c, () =>
+        c.query(`update public.document_access_requests set status = 'APPROVED' where id = $1`, [IDS.docReq1])
+      );
+    });
+
+    await client.query(
+      `insert into public.document_access_approvals (
+         id, request_id, hospital_id, branch_id, patient_id, doctor_id, approved_categories, status
+       ) values ($1, $2, $3, $4, $5, $6, array['Lab Report'], 'APPROVED')`,
+      [IDS.docApproval1, IDS.docReq1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1]
+    );
+    await client.query(
+      `insert into public.document_auth_codes (
+         id, request_id, approval_id, hospital_id, branch_id, patient_id, doctor_id,
+         code_hash, code_salt, code_hint, status, expires_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, 'sha256-hash', 'salt', 'AB****', 'USED', now() + interval '15 minutes')`,
+      [IDS.docAuthCode1, IDS.docReq1, IDS.docApproval1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1]
+    );
+    await client.query(
+      `insert into public.document_access_sessions (
+         id, request_id, approval_id, auth_code_id, hospital_id, branch_id, patient_id, doctor_id,
+         approved_categories, status, expires_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, array['Lab Report'], 'ACTIVE', now() + interval '30 minutes')`,
+      [IDS.docSession1, IDS.docReq1, IDS.docApproval1, IDS.docAuthCode1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1]
+    );
+
+    await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+      const docsDuring = await c.query<{ id: string }>(
+        `select id from public.patient_medical_documents where id = any($1::uuid[])`,
+        [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
+      );
+      assert.deepEqual(docsDuring.rows.map((r) => r.id), [IDS.medDocPat1Lab]);
+    });
+
+    await client.query(
+      `update public.document_access_sessions set status = 'REVOKED', revoked_at = now() where id = $1`,
+      [IDS.docSession1]
+    );
+    await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+      const docsAfterRevoke = await c.query(
+        `select id from public.patient_medical_documents where patient_id = $1`,
+        [IDS.pat1]
+      );
+      assert.equal(docsAfterRevoke.rows.length, 0);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 9. MIGRATION 005: AUDIT LOG IMMUTABILITY AGAINST UPDATE, DELETE & TRUNCATE
+  // -----------------------------------------------------------------------
+  await runTest('AuditLogs/005 Immutability: UPDATE, DELETE, and TRUNCATE on public.audit_logs are ALL rejected by PostgreSQL', async () => {
+    await expectSqlError(
+      client,
+      (c) => c.query(`update public.audit_logs set action = 'TAMPERED' where hospital_id = $1`, [IDS.hospA]),
+      /append-only.*UPDATE/i
+    );
+
+    await expectSqlError(
+      client,
+      (c) => c.query(`delete from public.audit_logs where hospital_id = $1`, [IDS.hospA]),
+      /append-only.*DELETE/i
+    );
+
+    await expectSqlError(
+      client,
+      (c) => c.query(`truncate table public.audit_logs`),
+      /append-only.*TRUNCATE/i
+    );
+
+    // Also verify service_role has NO TRUNCATE privilege on audit_logs
+    const truncPriv = await client.query<{ can_trunc: boolean }>(
+      `select has_table_privilege('service_role', 'public.audit_logs', 'TRUNCATE') as can_trunc`
+    );
+    assert.equal(truncPriv.rows[0]?.can_trunc, false, 'service_role must NOT hold TRUNCATE on audit_logs');
+  });
+
+  // -----------------------------------------------------------------------
+  // 10. MIGRATION 005: BEACON COMPOSITE FK ON node_id + ON DELETE SET NULL(node_id)
+  // -----------------------------------------------------------------------
+  await runTest('Schema/005 BeaconCompositeFK: Rejects cross-branch node_id and clears only node_id when referenced node is deleted', async () => {
+    // Beacon in Branch A1 referencing Node A2 (Branch A2!) must fail
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.indoor_positioning_beacons (
+             hospital_id, branch_id, floor_id, node_id, protocol, hardware_identifier, x, y
+           ) values ($1, $2, $3, $4, 'BLE_IBEACON', 'HW-CROSS-BAD', 10, 10)`,
+          [IDS.hospA, IDS.branchA1, IDS.floorA1, IDS.nodeA2]
+        ),
+      /foreign key|fk_indoor_beacons_node/i
+    );
+
+    // Valid same-branch beacon insert succeeds
+    await client.query(
+      `insert into public.indoor_positioning_beacons (
+         id, hospital_id, branch_id, floor_id, node_id, protocol, hardware_identifier, x, y
+       ) values ($1, $2, $3, $4, $5, 'BLE_IBEACON', 'HW-VALID-A1', 10, 10)`,
+      [IDS.beaconA1, IDS.hospA, IDS.branchA1, IDS.floorA1, IDS.nodeA1]
+    );
+
+    // Deleting nodeA1 sets ONLY node_id = NULL without failing on NOT NULL hospital_id/branch_id
+    await client.query(`delete from public.indoor_navigation_nodes where id = $1`, [IDS.nodeA1]);
+    const beaconAfter = await client.query<{ hospital_id: string; branch_id: string; node_id: string | null }>(
+      `select hospital_id, branch_id, node_id from public.indoor_positioning_beacons where id = $1`,
+      [IDS.beaconA1]
+    );
+    assert.equal(beaconAfter.rows[0]?.hospital_id, IDS.hospA);
+    assert.equal(beaconAfter.rows[0]?.branch_id, IDS.branchA1);
+    assert.equal(beaconAfter.rows[0]?.node_id, null);
+  });
+
+  // -----------------------------------------------------------------------
+  // 11. MIGRATION 004 & 005: RPC ACTOR IDENTITY & ROLE VALIDATION
+  // -----------------------------------------------------------------------
+  await runTest('RPC/004+005 Authorization: Enforces verified actor_uid & authoritative DB role on queue and pharmacy RPCs', async () => {
+    // Blank/null actor_uid MUST fail
+    await expectSqlError(
+      client,
+      (c) => c.query(`select public.rpc_queue_call_next($1, null, '', 'doctor')`, [IDS.sessionA1]),
+      /verified actor_uid is required/i
+    );
+
+    // Receptionist A1 CANNOT call rpc_queue_call_next (even if spoofing p_actor_role='doctor')
+    await expectSqlError(
+      client,
+      (c) => c.query(`select public.rpc_queue_call_next($1, null, $2, 'doctor')`, [IDS.sessionA1, UIDS.recA1]),
+      /only the assigned doctor or hospital admin/i
+    );
+
+    // Doctor B1 (Hospital B) CANNOT call rpc_queue_call_next on Hospital A's session
+    await expectSqlError(
+      client,
+      (c) => c.query(`select public.rpc_queue_call_next($1, null, $2, 'doctor')`, [IDS.sessionA1, UIDS.docB1]),
+      /only the assigned doctor or hospital admin/i
+    );
+
+    // Receptionist A1 & Doctor A1 CANNOT adjust pharmacy inventory
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `select public.rpc_pharmacy_adjust_inventory($1, 5, 'RESTOCK', $2, null, 'Unauthorized')`,
+          [IDS.invA1, UIDS.recA1]
+        ),
+      /not authorized to adjust pharmacy inventory/i
+    );
+
+    // Pharmacist A1 CANNOT adjust Branch A2 inventory
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `select public.rpc_pharmacy_adjust_inventory($1, 5, 'RESTOCK', $2, null, 'Wrong branch')`,
+          [IDS.invA2, UIDS.pharmA1]
+        ),
+      /not authorized to adjust pharmacy inventory/i
+    );
+
+    // Pharmacist A1 adjusting Branch A1 beyond stock -> blocked by negative-stock invariant
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `select public.rpc_pharmacy_adjust_inventory($1, -50, 'DISPENSED', $2, null, 'Over-deduct')`,
+          [IDS.invA1, UIDS.pharmA1]
+        ),
+      /negative inventory|Insufficient stock/i
+    );
+
+    // Enqueue with Receptionist A1 even if caller passed bogus p_actor_role='hospital_admin' ->
+    // DB derives authoritative actor_role='receptionist' in queue_events!
+    const enq = await client.query<{ id: string }>(
+      `select id from public.rpc_queue_enqueue($1, $2, 'walk-in', 'normal', null, null, 'Role-derive check', $3, 'hospital_admin')`,
+      [IDS.sessionA1, IDS.pat2, UIDS.recA1]
+    );
+    const ev = await client.query<{ actor_uid: string; actor_role: string }>(
+      `select actor_uid, actor_role from public.queue_events where queue_entry_id = $1 limit 1`,
+      [enq.rows[0].id]
+    );
+    assert.equal(ev.rows[0]?.actor_uid, UIDS.recA1);
+    assert.equal(ev.rows[0]?.actor_role, 'receptionist');
+
+    // Assigned Doctor A1 calls next -> succeeds; second call while active -> blocked
+    const called1 = await client.query<{ id: string; status: string }>(
+      `select id, status from public.rpc_queue_call_next($1, null, $2, 'doctor')`,
+      [IDS.sessionA1, UIDS.docA1]
+    );
+    assert.equal(called1.rows[0]?.status, 'called');
+
+    await expectSqlError(
+      client,
+      (c) => c.query(`select public.rpc_queue_call_next($1, null, $2, 'doctor')`, [IDS.sessionA1, UIDS.docA1]),
+      /already called or in consultation/i
+    );
+  });
+
+  // -----------------------------------------------------------------------
+  // 12. MIGRATION 004: STORAGE RESTRICTIVE POLICIES & REALTIME PUBLICATION
+  // -----------------------------------------------------------------------
+  await runTest('Storage&Realtime/004+006: Restrictive storage policies block anon/authenticated while allowing service_role; Realtime publication includes all operational tables', async () => {
+    const hasStorage = (
+      await client.query<{ exists: boolean }>(
+        `select exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'objects') as exists`
+      )
+    ).rows[0]?.exists;
+
+    if (hasStorage) {
+      // service_role (BYPASSRLS — used by storageService.ts) CAN upload/read objects in private buckets
+      await asRole(client, 'service_role', async (c) => {
+        const ins = await c.query<{ id: string }>(
+          `insert into storage.objects (bucket_id, name)
+           values ('private-medical-records', 'hospA/pat1/test.pdf')
+           returning id`
+        );
+        assert.equal(ins.rows.length, 1);
+      });
+
+      // anon MUST be denied reading or inserting private bucket objects
+      await asRole(client, 'anon', async (c) => {
+        const rows = await c.query(`select id from storage.objects where bucket_id = 'private-medical-records'`);
+        assert.equal(rows.rows.length, 0);
+        await expectSqlError(c, () =>
+          c.query(`insert into storage.objects (bucket_id, name) values ('private-medical-records', 'anon.pdf')`)
+        );
+      });
+
+      // authenticated direct client MUST be denied reading or inserting private bucket objects
+      await asRole(client, 'authenticated', async (c) => {
+        const rows = await c.query(`select id from storage.objects where bucket_id = 'private-medical-records'`);
+        assert.equal(rows.rows.length, 0);
+        await expectSqlError(c, () =>
+          c.query(`insert into storage.objects (bucket_id, name) values ('private-medical-records', 'direct.pdf')`)
+        );
+      });
+    }
+
+    // Verify supabase_realtime publication contains every required table
+    const pubTables = await client.query<{ tablename: string }>(
+      `select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'`
+    );
+    const names = new Set(pubTables.rows.map((r) => r.tablename));
+    for (const expected of [
+      'appointments',
+      'queue_sessions',
+      'queue_entries',
+      'notifications',
+      'pharmacy_orders',
+      'document_access_requests',
+      'document_access_sessions',
+      'hospital_promotions',
+      'patient_hospital_registrations',
+    ]) {
+      assert.equal(names.has(expected), true, `Expected public.${expected} in supabase_realtime publication`);
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // 13. REVOKED MEMBERSHIP, SUSPENDED HOSPITAL & COMPOSITE FK CHECKS
+  // -----------------------------------------------------------------------
+  await runTest('RLS/RevocationSuspensionFK: Revoked admin & suspended hospital blocked; cross-tenant composite FKs rejected', async () => {
+    await asAuthenticatedUser(client, UIDS.adminRevoked, 'rls-admin-revoked@mediflow.test', async (c) => {
+      const appts = await c.query(`select id from public.appointments where hospital_id = $1`, [IDS.hospA]);
+      assert.equal(appts.rows.length, 0);
+    });
+
+    await asAuthenticatedUser(client, UIDS.adminSuspended, 'rls-admin-susp@mediflow.test', async (c) => {
+      const hosps = await c.query(`select id from public.hospitals where id = $1`, [IDS.hospSusp]);
+      assert.equal(hosps.rows.length, 0);
+    });
+
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.departments (hospital_id, branch_id, code, name, floor, wing)
+           values ($1, $2, 'XBAD', 'Cross Tenant Dept', '1', 'X')`,
+          [IDS.hospA, IDS.branchB1]
+        ),
+      /foreign key|fk_departments_hospital_branch/i
+    );
+
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.appointments (
+             hospital_id, branch_id, department_id, doctor_id, patient_id,
+             booking_code, appointment_date, time_slot
+           ) values ($1, $2, $3, $4, $5, 'BK-CROSS-BAD', current_date, '15:00')`,
+          [IDS.hospA, IDS.branchA1, IDS.deptA1, IDS.docB1, IDS.pat1]
+        ),
+      /foreign key|fk_appointments_doctor_scope/i
+    );
+  });
 }
 
 async function main(): Promise<void> {
   console.log('\n=== MediFlow AI — Real PostgreSQL RLS & Transactional Integration Suite ===\n');
 
   const testDbUrl = (process.env.TEST_DATABASE_URL || '').trim();
-  if (!testDbUrl) {
-    console.log(
-      '  SKIP  BLOCKED BY CONFIGURATION: TEST_DATABASE_URL is not configured in this environment.'
-    );
-    console.log(
-      '        Supply a disposable PostgreSQL/Supabase test connection string via TEST_DATABASE_URL'
-    );
-    console.log(
-      '        to execute live PostgreSQL RLS, composite FK, and RPC integration tests.\n'
-    );
-    if (process.env.REQUIRE_LIVE_RLS_TESTS === 'true') {
+  const useEmbeddedPglite = !testDbUrl;
+
+  if (!useEmbeddedPglite) {
+    if (/prod|production/i.test(testDbUrl) && process.env.ALLOW_RLS_TEST_DB !== 'true') {
+      console.error(
+        '  ABORT Refusing to run RLS integration tests against a URL containing "prod". Set ALLOW_RLS_TEST_DB=true only for a dedicated staging/test database.'
+      );
       process.exit(1);
     }
-    return;
-  }
 
-  // Safety guard: refuse running against likely production URLs unless explicitly acknowledged
-  if (
-    /prod|production/i.test(testDbUrl) &&
-    process.env.ALLOW_RLS_TEST_DB !== 'true'
-  ) {
-    console.error(
-      '  ABORT Refusing to run RLS integration tests against a URL containing "prod". Set ALLOW_RLS_TEST_DB=true only for a dedicated staging/test database.'
-    );
-    process.exit(1);
-  }
+    const pool = new Pool({ connectionString: testDbUrl });
+    const pgClient = await pool.connect();
+    const client = wrapPgClient(pgClient);
+    try {
+      await ensureVanillaPostgresPrereqs(client, process.env.APPLY_MIGRATIONS_TO_TEST_DB === 'true');
+      await applyMigrationsAndVerifyLegacy006(client, process.env.APPLY_MIGRATIONS_TO_TEST_DB === 'true');
 
-  const pool = new Pool({ connectionString: testDbUrl });
-  const client = await pool.connect();
-
-  try {
-    await ensureVanillaPostgresPrereqs(client);
-    await applyMigrationsIfRequested(client);
-
-    await client.query('begin');
-    await seedFixture(client);
-
-    // -----------------------------------------------------------------------
-    // 1. SECURITY DEFINER FUNCTION PRIVILEGE VERIFICATION
-    // -----------------------------------------------------------------------
-    await runTest('RLS/Privileges: anon/PUBLIC cannot execute SECURITY DEFINER helpers or transactional RPCs', async () => {
-      const fns = [
-        'public.generate_mediflow_hospital_id()',
-        'public.is_platform_super_admin()',
-        'public.is_approved_hospital_member(uuid)',
-        'public.is_active_user()',
-        'public.is_active_hospital_member(uuid)',
-        'public.has_hospital_role(uuid, public.platform_role[])',
-        'public.has_branch_access(uuid, uuid, public.platform_role[])',
-        'public.is_own_patient_record(uuid)',
-        'public.is_own_doctor_record(uuid)',
-        'public.can_access_assigned_patient(uuid, uuid)',
-        'public.has_active_document_session(uuid, uuid, text)',
-        'public.can_manage_pharmacy_branch(uuid, uuid)',
-        'public.rpc_queue_enqueue(uuid, uuid, text, text, uuid, uuid, text, text, public.platform_role)',
-        'public.rpc_queue_call_next(uuid, uuid, text, public.platform_role)',
-        'public.rpc_pharmacy_adjust_inventory(uuid, integer, text, text, uuid, text)',
-      ];
-      for (const sig of fns) {
-        const res = await client.query<{ can_exec: boolean }>(
-          `select has_function_privilege('anon', $1, 'EXECUTE') as can_exec`,
-          [sig]
-        );
-        assert.equal(res.rows[0]?.can_exec, false, `anon must NOT have EXECUTE on ${sig}`);
-      }
-      // Transactional service_role RPCs must also be denied to `authenticated`
-      for (const rpcSig of [
-        'public.generate_mediflow_hospital_id()',
-        'public.rpc_queue_enqueue(uuid, uuid, text, text, uuid, uuid, text, text, public.platform_role)',
-        'public.rpc_queue_call_next(uuid, uuid, text, public.platform_role)',
-        'public.rpc_pharmacy_adjust_inventory(uuid, integer, text, text, uuid, text)',
-      ]) {
-        const res = await client.query<{ can_exec: boolean }>(
-          `select has_function_privilege('authenticated', $1, 'EXECUTE') as can_exec`,
-          [rpcSig]
-        );
-        assert.equal(
-          res.rows[0]?.can_exec,
-          false,
-          `authenticated must NOT directly EXECUTE service_role RPC ${rpcSig}`
-        );
-      }
-    });
-
-    // -----------------------------------------------------------------------
-    // 2. SUPER ADMIN & ANTI-PRIVILEGE-ESCALATION
-    // -----------------------------------------------------------------------
-    await runTest('RLS/SuperAdmin: Super Admin reads all hospitals; non-super-admin cannot escalate platform_role', async () => {
-      const hospitals = await asAuthenticatedUser(
-        client,
-        UIDS.superAdmin,
-        'rls-super@mediflow.test',
-        async (c) => {
-          const r = await c.query<{ id: string }>(
-            `select id from public.hospitals where id = any($1::uuid[])`,
-            [[IDS.hospA, IDS.hospB, IDS.hospSusp]]
-          );
-          return r.rows.map((row) => row.id);
-        }
-      );
-      assert.equal(hospitals.length, 3);
-
-      await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
-        await expectSqlError(c, () =>
-          c.query(
-            `update public.user_profiles set platform_role = 'platform_super_admin' where firebase_uid = $1`,
-            [UIDS.pat1]
-          )
-        );
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 3. CROSS-HOSPITAL TENANT ISOLATION
-    // -----------------------------------------------------------------------
-    await runTest('RLS/TenantIsolation: Hospital A Admin sees Hospital A only and ZERO rows from Hospital B', async () => {
-      await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (c) => {
-        const hosps = await c.query<{ id: string }>(
-          `select id from public.hospitals where id = any($1::uuid[])`,
-          [[IDS.hospA, IDS.hospB]]
-        );
-        assert.deepEqual(hosps.rows.map((r) => r.id), [IDS.hospA]);
-
-        const appts = await c.query<{ id: string; hospital_id: string }>(
-          `select id, hospital_id from public.appointments where id = any($1::uuid[])`,
-          [[IDS.apptA1Pat1, IDS.apptA2Pat2, IDS.apptB1Pat2]]
-        );
-        assert.equal(appts.rows.every((r) => r.hospital_id === IDS.hospA), true);
-        assert.equal(appts.rows.some((r) => r.id === IDS.apptB1Pat2), false);
-
-        const orders = await c.query<{ id: string }>(
-          `select id from public.pharmacy_orders where id = any($1::uuid[])`,
-          [[IDS.orderA1Pat1, IDS.orderA2Pat2, IDS.orderB1Pat2]]
-        );
-        assert.equal(orders.rows.some((r) => r.id === IDS.orderB1Pat2), false);
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 4. RECEPTIONIST BRANCH ISOLATION & CLINICAL PRIVACY
-    // -----------------------------------------------------------------------
-    await runTest('RLS/Receptionist: Branch A1 Receptionist isolated from Branch A2/Hosp B and blocked from medical records', async () => {
-      await asAuthenticatedUser(client, UIDS.recA1, 'rls-rec-a1@mediflow.test', async (c) => {
-        const appts = await c.query<{ id: string }>(
-          `select id from public.appointments where id = any($1::uuid[])`,
-          [[IDS.apptA1Pat1, IDS.apptA2Pat2, IDS.apptB1Pat2]]
-        );
-        assert.deepEqual(appts.rows.map((r) => r.id), [IDS.apptA1Pat1]);
-
-        const qEntries = await c.query<{ branch_id: string }>(
-          `select branch_id from public.queue_entries where session_id = any($1::uuid[])`,
-          [[IDS.sessionA1, IDS.sessionA2, IDS.sessionB1]]
-        );
-        assert.equal(qEntries.rows.length > 0, true);
-        assert.equal(qEntries.rows.every((r) => r.branch_id === IDS.branchA1), true);
-
-        const medDocs = await c.query(
-          `select id from public.patient_medical_documents where id = any($1::uuid[])`,
-          [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
-        );
-        assert.equal(medDocs.rows.length, 0, 'Receptionist must NEVER read patient_medical_documents');
-
-        const reqs = await c.query(
-          `select id from public.document_access_requests where id = $1`,
-          [IDS.docReq1]
-        );
-        assert.equal(reqs.rows.length, 0, 'Receptionist must NEVER read document_access_requests');
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 5. PHARMACIST BRANCH ISOLATION & CLINICAL PRIVACY
-    // -----------------------------------------------------------------------
-    await runTest('RLS/Pharmacist: Branch A1 Pharmacist sees Branch A1 pharmacy only and ZERO medical records', async () => {
-      await asAuthenticatedUser(client, UIDS.pharmA1, 'rls-pharm-a1@mediflow.test', async (c) => {
-        const inv = await c.query<{ id: string }>(
-          `select id from public.pharmacy_inventory_items where id = any($1::uuid[])`,
-          [[IDS.invA1, IDS.invA2]]
-        );
-        assert.deepEqual(inv.rows.map((r) => r.id), [IDS.invA1]);
-
-        const orders = await c.query<{ id: string }>(
-          `select id from public.pharmacy_orders where id = any($1::uuid[])`,
-          [[IDS.orderA1Pat1, IDS.orderA2Pat2, IDS.orderB1Pat2]]
-        );
-        assert.deepEqual(orders.rows.map((r) => r.id), [IDS.orderA1Pat1]);
-
-        const medDocs = await c.query(
-          `select id from public.patient_medical_documents where id = any($1::uuid[])`,
-          [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
-        );
-        assert.equal(medDocs.rows.length, 0, 'Pharmacist must NEVER read patient_medical_documents');
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 6. PATIENT RECORD ISOLATION
-    // -----------------------------------------------------------------------
-    await runTest('RLS/Patient: Patient 1 sees ONLY own profile, appointments, queues, notifications, orders & documents', async () => {
-      await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
-        const pats = await c.query<{ id: string }>(
-          `select id from public.patients where id = any($1::uuid[])`,
-          [[IDS.pat1, IDS.pat2]]
-        );
-        assert.deepEqual(pats.rows.map((r) => r.id), [IDS.pat1]);
-
-        const appts = await c.query<{ id: string }>(
-          `select id from public.appointments where id = any($1::uuid[])`,
-          [[IDS.apptA1Pat1, IDS.apptA2Pat2, IDS.apptB1Pat2]]
-        );
-        assert.deepEqual(appts.rows.map((r) => r.id), [IDS.apptA1Pat1]);
-
-        const docs = await c.query<{ id: string; patient_id: string }>(
-          `select id, patient_id from public.patient_medical_documents where id = any($1::uuid[])`,
-          [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
-        );
-        assert.equal(docs.rows.length, 2);
-        assert.equal(docs.rows.every((r) => r.patient_id === IDS.pat1), true);
-
-        const notifs = await c.query<{ patient_id: string }>(
-          `select patient_id from public.notifications where hospital_id = $1`,
-          [IDS.hospA]
-        );
-        assert.equal(notifs.rows.every((r) => r.patient_id === IDS.pat1), true);
-
-        const orders = await c.query<{ id: string }>(
-          `select id from public.pharmacy_orders where id = any($1::uuid[])`,
-          [[IDS.orderA1Pat1, IDS.orderA2Pat2, IDS.orderB1Pat2]]
-        );
-        assert.deepEqual(orders.rows.map((r) => r.id), [IDS.orderA1Pat1]);
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 7. DOCTOR CONSENT, SELF-APPROVAL BLOCK, CATEGORY SCOPE & REVOCATION
-    // -----------------------------------------------------------------------
-    await runTest('RLS/DoctorConsent: Doctor blocked pre-consent, cannot self-approve, sees approved category only, blocked after revocation', async () => {
-      // Pre-consent: Doctor A1 sees ZERO documents for Patient 1
-      await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
-        const docsBefore = await c.query(
-          `select id from public.patient_medical_documents where patient_id = $1`,
-          [IDS.pat1]
-        );
-        assert.equal(docsBefore.rows.length, 0, 'Doctor must NOT view medical docs before consent');
-
-        // Doctor CANNOT self-approve a PENDING_PATIENT_APPROVAL request
-        await expectSqlError(c, () =>
-          c.query(
-            `update public.document_access_requests set status = 'APPROVED' where id = $1`,
-            [IDS.docReq1]
-          )
-        );
-      });
-
-      // Grant active consent session ONLY for 'Lab Report' (NOT 'Prescription')
-      await client.query(
-        `insert into public.document_access_approvals (
-           id, request_id, hospital_id, branch_id, patient_id, doctor_id, approved_categories, status
-         ) values ($1, $2, $3, $4, $5, $6, array['Lab Report'], 'APPROVED')`,
-        [IDS.docApproval1, IDS.docReq1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1]
-      );
-      await client.query(
-        `insert into public.document_auth_codes (
-           id, request_id, approval_id, hospital_id, branch_id, patient_id, doctor_id,
-           code_hash, code_salt, code_hint, status, expires_at
-         ) values ($1, $2, $3, $4, $5, $6, $7, 'sha256-hash', 'salt', 'AB****', 'USED', now() + interval '15 minutes')`,
-        [IDS.docAuthCode1, IDS.docReq1, IDS.docApproval1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1]
-      );
-      await client.query(
-        `insert into public.document_access_sessions (
-           id, request_id, approval_id, auth_code_id, hospital_id, branch_id, patient_id, doctor_id,
-           approved_categories, status, expires_at
-         ) values ($1, $2, $3, $4, $5, $6, $7, $8, array['Lab Report'], 'ACTIVE', now() + interval '30 minutes')`,
-        [
-          IDS.docSession1,
-          IDS.docReq1,
-          IDS.docApproval1,
-          IDS.docAuthCode1,
-          IDS.hospA,
-          IDS.branchA1,
-          IDS.pat1,
-          IDS.docA1,
-        ]
-      );
-
-      // During active session: Doctor A1 sees ONLY Pat1's Lab Report (not Rx, not Pat2)
-      await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
-        const docsDuring = await c.query<{ id: string }>(
-          `select id from public.patient_medical_documents where id = any($1::uuid[])`,
-          [[IDS.medDocPat1Lab, IDS.medDocPat1Rx, IDS.medDocPat2Lab]]
-        );
-        assert.deepEqual(docsDuring.rows.map((r) => r.id), [IDS.medDocPat1Lab]);
-      });
-
-      // After patient revokes session: Doctor A1 immediately loses access
-      await client.query(
-        `update public.document_access_sessions set status = 'REVOKED', revoked_at = now() where id = $1`,
-        [IDS.docSession1]
-      );
-      await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
-        const docsAfterRevoke = await c.query(
-          `select id from public.patient_medical_documents where patient_id = $1`,
-          [IDS.pat1]
-        );
-        assert.equal(docsAfterRevoke.rows.length, 0, 'Doctor must lose access immediately after revocation');
-      });
-    });
-
-    // -----------------------------------------------------------------------
-    // 8. REVOKED MEMBERSHIP & SUSPENDED HOSPITAL BLOCKED
-    // -----------------------------------------------------------------------
-    await runTest('RLS/RevocationAndSuspension: Revoked admin and suspended hospital admin are blocked', async () => {
-      await asAuthenticatedUser(
-        client,
-        UIDS.adminRevoked,
-        'rls-admin-revoked@mediflow.test',
-        async (c) => {
-          const appts = await c.query(
-            `select id from public.appointments where hospital_id = $1`,
-            [IDS.hospA]
-          );
-          assert.equal(appts.rows.length, 0, 'Revoked admin must see ZERO appointments');
-        }
-      );
-
-      await asAuthenticatedUser(
-        client,
-        UIDS.adminSuspended,
-        'rls-admin-susp@mediflow.test',
-        async (c) => {
-          const hosps = await c.query(
-            `select id from public.hospitals where id = $1`,
-            [IDS.hospSusp]
-          );
-          assert.equal(hosps.rows.length, 0, 'Suspended hospital admin must see ZERO operational hospital rows');
-
-          await expectSqlError(c, () =>
-            c.query(
-              `insert into public.departments (hospital_id, branch_id, code, name, floor, wing)
-               values ($1, $2, 'ILL', 'Illegal Dept', '1', 'A')`,
-              [IDS.hospSusp, IDS.branchSusp1]
-            )
-          );
-        }
-      );
-    });
-
-    // -----------------------------------------------------------------------
-    // 9. COMPOSITE FOREIGN KEY CROSS-TENANT INTEGRITY
-    // -----------------------------------------------------------------------
-    await runTest('Schema/CompositeFK: Rejects cross-hospital department/branch and mismatched doctor/branch inserts', async () => {
-      // Department claiming Hospital A with Branch B1 (belongs to Hospital B) must fail
-      await expectSqlError(
-        client,
-        (c) =>
-          c.query(
-            `insert into public.departments (hospital_id, branch_id, code, name, floor, wing)
-             values ($1, $2, 'XBAD', 'Cross Tenant Dept', '1', 'X')`,
-            [IDS.hospA, IDS.branchB1]
-          ),
-        /foreign key|fk_departments_hospital_branch/i
-      );
-
-      // Appointment pairing Hospital A + Branch A1 + Dept A1 with Doctor B1 (Hospital B) must fail
-      await expectSqlError(
-        client,
-        (c) =>
-          c.query(
-            `insert into public.appointments (
-               hospital_id, branch_id, department_id, doctor_id, patient_id,
-               booking_code, appointment_date, time_slot
-             ) values ($1, $2, $3, $4, $5, 'BK-CROSS-BAD', current_date, '15:00')`,
-            [IDS.hospA, IDS.branchA1, IDS.deptA1, IDS.docB1, IDS.pat1]
-          ),
-        /foreign key|fk_appointments_doctor_scope/i
-      );
-    });
-
-    // -----------------------------------------------------------------------
-    // 10. TRANSACTIONAL RPC INVARIANTS (NEGATIVE STOCK + QUEUE CALL/NO-AUTO-CALL)
-    // -----------------------------------------------------------------------
-    await runTest('RPC/Transactions: Pharmacy inventory blocks negative stock & queue call enforces single active entry', async () => {
-      // Attempt to deduct 50 when quantity_on_hand is 10 -> must raise insufficient stock error
-      await expectSqlError(
-        client,
-        (c) =>
-          c.query(
-            `select public.rpc_pharmacy_adjust_inventory($1, -50, 'DISPENSED', $2, null, 'Over-deduct test')`,
-            [IDS.invA1, UIDS.pharmA1]
-          ),
-        /negative inventory|Insufficient stock/i
-      );
-
-      // Enqueue a second waiting patient on sessionA1, call next, then verify calling again while active fails
-      await client.query(
-        `select public.rpc_queue_enqueue($1, $2, 'walk-in', 'normal', null, null, 'Walk-in test', $3, 'receptionist')`,
-        [IDS.sessionA1, IDS.pat2, UIDS.recA1]
-      );
-      const called1 = await client.query<{ id: string; status: string }>(
-        `select id, status from public.rpc_queue_call_next($1, null, $2, 'doctor')`,
-        [IDS.sessionA1, UIDS.docA1]
-      );
-      assert.equal(called1.rows[0]?.status, 'called');
-
-      await expectSqlError(
-        client,
-        (c) =>
-          c.query(
-            `select public.rpc_queue_call_next($1, null, $2, 'doctor')`,
-            [IDS.sessionA1, UIDS.docA1]
-          ),
-        /already called or in consultation/i
-      );
-    });
-
-    // -----------------------------------------------------------------------
-    // 11. MIGRATION 006: PATIENT REGISTRATION APPROVAL & REVOCATION RLS
-    // -----------------------------------------------------------------------
-    const has006 = (
-      await client.query<{ exists: boolean }>(
-        `select exists (
-           select 1 from pg_proc p
-           join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and p.proname = 'is_approved_hospital_patient'
-         ) as exists`
-      )
-    ).rows[0]?.exists;
-
-    if (has006) {
-      await runTest('RLS/PatientApproval (006): Pending/Revoked patient loses hospital access and cannot self-approve', async () => {
-        // Patient 1 cannot self-insert an APPROVED registration for Hospital B
-        await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
-          await expectSqlError(c, () =>
-            c.query(
-              `insert into public.patient_hospital_registrations (
-                 patient_id, hospital_id, registration_status, active
-               ) values ($1, $2, 'APPROVED', true)`,
-              [IDS.pat1, IDS.hospB]
-            )
-          );
-        });
-
-        // Revoke Patient 1 at Hospital A -> immediately loses appointment visibility in Hospital A
-        await client.query(
-          `update public.patient_hospital_registrations
-           set registration_status = 'REVOKED', active = false, revoked_at = now()
-           where id = $1`,
-          [IDS.regPat1A]
-        );
-        await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
-          const appts = await c.query(
-            `select id from public.appointments where id = $1`,
-            [IDS.apptA1Pat1]
-          );
-          assert.equal(appts.rows.length, 0, 'Revoked patient must see ZERO Hospital A appointments');
-        });
-      });
+      await client.query('begin');
+      await seedFixture(client);
+      await runSuite(client, false);
+      await client.query('rollback');
+    } finally {
+      pgClient.release();
+      await pool.end();
     }
+  } else {
+    const pg = new PGlite({ extensions: { pgcrypto } });
+    await pg.waitReady;
+    const client = wrapPglite(pg);
+    try {
+      await ensureVanillaPostgresPrereqs(client, true);
+      await applyMigrationsAndVerifyLegacy006(client, true);
 
-    await client.query('rollback');
-  } finally {
-    client.release();
-    await pool.end();
+      await client.query('begin');
+      await seedFixture(client);
+      await runSuite(client, true);
+      await client.query('rollback');
+    } finally {
+      await pg.close();
+    }
   }
 
   const passed = results.filter((r) => r.passed).length;

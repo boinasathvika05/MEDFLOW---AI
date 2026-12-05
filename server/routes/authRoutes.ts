@@ -562,10 +562,18 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
       const targetUserUid = String(req.body?.userUid || '').trim();
       const branchId = String(req.body?.branchId || '').trim();
       const role = String(req.body?.role || '').trim();
-      const allowedRoles = ['hospital_admin', 'doctor', 'receptionist', 'pharmacist'];
+      const isSuperAdmin = user.platformRole === 'platform_super_admin';
+      const allowedRoles = isSuperAdmin
+        ? ['hospital_admin', 'doctor', 'receptionist', 'pharmacist']
+        : ['doctor', 'receptionist', 'pharmacist'];
 
       if (!targetUserUid || !isValidUuid(branchId) || !allowedRoles.includes(role)) {
-        res.status(400).json({ error: 'Valid userUid, branchId UUID, and hospital role are required.' });
+        res.status(role === 'hospital_admin' && !isSuperAdmin ? 403 : 400).json({
+          error:
+            role === 'hospital_admin' && !isSuperAdmin
+              ? 'Forbidden: only Platform Super Admin may assign hospital_admin memberships.'
+              : 'Valid userUid, branchId UUID, and hospital staff role are required.',
+        });
         return;
       }
 
@@ -573,6 +581,24 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
+      }
+
+      // Prevent a hospital_admin from overwriting an existing hospital_admin branch row
+      if (!isSuperAdmin) {
+        const { data: existingRow } = await sb
+          .from('user_branch_memberships')
+          .select('id, role')
+          .eq('user_uid', targetUserUid)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle();
+
+        if (existingRow?.role === 'hospital_admin') {
+          res.status(403).json({
+            error: 'Forbidden: only Platform Super Admin may modify a hospital_admin membership.',
+          });
+          return;
+        }
       }
 
       const initialStatus: MembershipLifecycleStatus =
@@ -646,6 +672,26 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const isSuperAdmin = user.platformRole === 'platform_super_admin';
+      const { data: existingTarget } = await sb
+        .from('user_branch_memberships')
+        .select('id, role, user_uid, branch_id')
+        .eq('id', membershipId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!existingTarget) {
+        res.status(404).json({ error: 'Branch membership not found in this hospital.' });
+        return;
+      }
+
+      if (!isSuperAdmin && existingTarget.role === 'hospital_admin') {
+        res.status(403).json({
+          error: 'Forbidden: only Platform Super Admin may approve, suspend, or revoke hospital_admin memberships.',
+        });
         return;
       }
 

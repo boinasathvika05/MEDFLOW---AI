@@ -1,8 +1,40 @@
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import type { createAuthMiddleware } from '../middleware/auth';
+import {
+  getAllUserMemberships,
+  isMembershipOperational,
+  type AuthenticatedUser,
+  type createAuthMiddleware,
+} from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import { isValidUuid } from '../utils/security';
+
+function resolveEffectiveBranchRole(
+  user: AuthenticatedUser,
+  hospitalId: string,
+  branchId: string,
+  allowedRoles: Array<'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist'>
+): 'platform_super_admin' | 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist' | null {
+  if (user.platformRole === 'platform_super_admin') {
+    return 'platform_super_admin';
+  }
+  const matches = getAllUserMemberships(user).filter(
+    (m) =>
+      isMembershipOperational(m) &&
+      m.hospitalId === hospitalId &&
+      allowedRoles.includes(m.role as 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist') &&
+      (Boolean(m.allBranchesAccess) ||
+        (m.role === 'hospital_admin' && m.branchId === null) ||
+        m.branchId === branchId)
+  );
+  // Prefer highest operational authority in the allowed list
+  for (const preferred of ['hospital_admin', 'doctor', 'receptionist', 'pharmacist'] as const) {
+    if (allowedRoles.includes(preferred) && matches.some((m) => m.role === preferred)) {
+      return preferred;
+    }
+  }
+  return null;
+}
 
 export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -35,18 +67,32 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         .order('appointment_date', { ascending: false })
         .range(offset, offset + limit - 1);
 
-      if (user.platformRole === 'patient') {
+      const staffRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
+        'hospital_admin',
+        'receptionist',
+        'doctor',
+      ]);
+
+      if (!staffRole && user.platformRole === 'patient') {
         if (!user.patientId) {
           res.json({ items: [], total: 0 });
           return;
         }
         query = query.eq('patient_id', user.patientId);
-      } else if (user.platformRole === 'doctor') {
-        if (!user.doctorId) {
+      } else if (staffRole === 'doctor') {
+        const { data: docRows } = await sb
+          .from('doctors')
+          .select('id')
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('user_uid', user.uid)
+          .eq('active', true);
+        const docIds = (docRows ?? []).map((d) => d.id);
+        if (docIds.length === 0) {
           res.json({ items: [], total: 0 });
           return;
         }
-        query = query.eq('doctor_id', user.doctorId);
+        query = query.in('doctor_id', docIds);
       }
 
       const { data, count, error } = await query;
@@ -58,7 +104,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
-  // Patient hospital registration (Admin or Branch Receptionist ONLY)
+  // Patient hospital registration (Hospital Admin may approve; Receptionist creates PENDING only)
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/patients/register',
     auth.authenticateFirebaseUser,
@@ -76,6 +122,15 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       if (!fullName?.trim() || !phone?.trim()) {
         res.status(400).json({ error: 'fullName and phone are required.' });
+        return;
+      }
+
+      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
+        'hospital_admin',
+        'receptionist',
+      ]);
+      if (!effectiveRole) {
+        res.status(403).json({ error: 'Forbidden: insufficient branch authorization.' });
         return;
       }
 
@@ -111,19 +166,37 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         patient = created;
       }
 
+      // Preserve any existing registration record cleanly; receptionists may never approve or mutate status
+      const { data: existingReg } = await sb
+        .from('patient_hospital_registrations')
+        .select('*')
+        .eq('patient_id', patient.id)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (existingReg) {
+        res.status(200).json({ patient, registration: existingReg, existing: true });
+        return;
+      }
+
+      const canApproveDirectly =
+        effectiveRole === 'platform_super_admin' || effectiveRole === 'hospital_admin';
+      const nowIso = new Date().toISOString();
       const mrn = `MRN-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+
       const { data: registration, error: regErr } = await sb
         .from('patient_hospital_registrations')
-        .upsert(
-          {
-            patient_id: patient.id,
-            hospital_id: hospitalId,
-            primary_branch_id: branchId,
-            hospital_mrn: mrn,
-            registered_by_uid: user.uid,
-          },
-          { onConflict: 'patient_id,hospital_id' }
-        )
+        .insert({
+          patient_id: patient.id,
+          hospital_id: hospitalId,
+          primary_branch_id: branchId,
+          hospital_mrn: mrn,
+          registered_by_uid: user.uid,
+          registration_status: canApproveDirectly ? 'APPROVED' : 'PENDING',
+          active: canApproveDirectly,
+          approved_by_uid: canApproveDirectly ? user.uid : null,
+          approved_at: canApproveDirectly ? nowIso : null,
+        })
         .select()
         .single();
 
@@ -135,8 +208,10 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
-        actorRole: user.platformRole,
-        action: 'PATIENT_HOSPITAL_REGISTERED',
+        actorRole: effectiveRole,
+        action: canApproveDirectly
+          ? 'PATIENT_HOSPITAL_REGISTERED_APPROVED'
+          : 'PATIENT_HOSPITAL_REGISTRATION_PENDING',
         targetType: 'patient_hospital_registrations',
         targetId: registration.id,
         hospitalId,
@@ -171,6 +246,16 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
+      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
+        'hospital_admin',
+        'receptionist',
+        'doctor',
+      ]);
+      if (!effectiveRole) {
+        res.status(403).json({ error: 'Forbidden: insufficient branch authorization to enqueue.' });
+        return;
+      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase database not configured.' });
@@ -188,11 +273,23 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      if (user.platformRole === 'doctor' && user.doctorId !== sessionRow.doctor_id) {
-        res.status(403).json({ error: 'Forbidden: doctors can only manage their own assigned queue.' });
-        return;
+      if (effectiveRole === 'doctor') {
+        const { data: doctorRow } = await sb
+          .from('doctors')
+          .select('id')
+          .eq('id', sessionRow.doctor_id)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('user_uid', user.uid)
+          .eq('active', true)
+          .maybeSingle();
+        if (!doctorRow) {
+          res.status(403).json({ error: 'Forbidden: doctors can only manage their own assigned queue.' });
+          return;
+        }
       }
 
+      // Actor identity is ALWAYS derived from the verified Firebase token (never request body)
       const { data, error } = await sb.rpc('rpc_queue_enqueue', {
         p_session_id: sessionId,
         p_patient_id: patientId,
@@ -202,18 +299,20 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         p_visit_id: visitId || null,
         p_reason: reason || null,
         p_actor_uid: user.uid,
-        p_actor_role: user.platformRole,
+        p_actor_role: effectiveRole,
       });
 
       if (error) {
-        res.status(409).json({ error: error.message || 'Queue check-in failed.' });
+        res.status(error.code === '42501' ? 403 : 409).json({
+          error: error.message || 'Queue check-in failed.',
+        });
         return;
       }
 
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
-        actorRole: user.platformRole,
+        actorRole: effectiveRole,
         action: 'QUEUE_ENQUEUE',
         targetType: 'queue_entries',
         targetId: data?.id || sessionId,
@@ -242,6 +341,15 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
+      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
+        'hospital_admin',
+        'doctor',
+      ]);
+      if (!effectiveRole) {
+        res.status(403).json({ error: 'Forbidden: only the assigned doctor or hospital admin may call patients.' });
+        return;
+      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase database not configured.' });
@@ -259,27 +367,41 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      if (user.platformRole === 'doctor' && user.doctorId !== sessionRow.doctor_id) {
-        res.status(403).json({ error: 'Forbidden: doctors can only call patients in their own queue.' });
-        return;
+      if (effectiveRole === 'doctor') {
+        const { data: doctorRow } = await sb
+          .from('doctors')
+          .select('id')
+          .eq('id', sessionRow.doctor_id)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('user_uid', user.uid)
+          .eq('active', true)
+          .maybeSingle();
+        if (!doctorRow) {
+          res.status(403).json({ error: 'Forbidden: doctors can only call patients in their own queue.' });
+          return;
+        }
       }
 
+      // Actor identity is ALWAYS derived from the verified Firebase token (never request body)
       const { data, error } = await sb.rpc('rpc_queue_call_next', {
         p_session_id: sessionId,
         p_entry_id: entryId && isValidUuid(entryId) ? entryId : null,
         p_actor_uid: user.uid,
-        p_actor_role: user.platformRole,
+        p_actor_role: effectiveRole,
       });
 
       if (error) {
-        res.status(409).json({ error: error.message || 'Unable to call next patient.' });
+        res.status(error.code === '42501' ? 403 : 409).json({
+          error: error.message || 'Unable to call next patient.',
+        });
         return;
       }
 
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
-        actorRole: user.platformRole,
+        actorRole: effectiveRole,
         action: 'QUEUE_CALL_NEXT',
         targetType: 'queue_entries',
         targetId: data?.id || sessionId,
