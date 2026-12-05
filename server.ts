@@ -3,7 +3,7 @@ import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { ENV } from './server/config/env';
+import { ENV, assertProductionSecurityConfig } from './server/config/env';
 import {
   createAuthMiddleware,
   ensureFirebaseAdminInitialized,
@@ -42,7 +42,13 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   app.use(requestIdMiddleware);
   app.use(securityHeadersMiddleware);
   app.use(corsMiddleware);
-  app.use(express.json({ limit: '15mb' }));
+  // Small default body limit; only the base64 document-upload route gets a larger cap.
+  const smallJson = express.json({ limit: '100kb' });
+  const uploadJson = express.json({ limit: '15mb' });
+  const UPLOAD_PATH = new RegExp(
+    '^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$'
+  );
+  app.use((req, res, next) => (UPLOAD_PATH.test(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next)));
 
   // Global sliding-window rate limit for API endpoints
   const globalApiLimiter = createRateLimiter({
@@ -55,7 +61,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   const auth = createAuthMiddleware(authDeps);
 
   // Mount domain routers
-  app.use(createHealthRouter());
+  app.use(createHealthRouter(auth));
   app.use(createDemoRouter());
   app.use(createAuthRouter(auth));
   app.use(createWorkspaceRouter(auth));
@@ -78,6 +84,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
 }
 
 async function startServer(): Promise<void> {
+  assertProductionSecurityConfig();
   const app = createApp();
   const port = ENV.PORT;
 

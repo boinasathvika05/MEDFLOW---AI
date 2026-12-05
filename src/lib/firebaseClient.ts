@@ -1,11 +1,14 @@
 import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
-import { initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from 'firebase/app-check';
+import {
+  getToken as getAppCheckToken,
+  initializeAppCheck,
+  ReCaptchaV3Provider,
+  type AppCheck,
+} from 'firebase/app-check';
 import {
   getAuth,
   setPersistence,
-  browserLocalPersistence,
-  browserSessionPersistence,
   inMemoryPersistence,
   GoogleAuthProvider,
   signInWithPopup,
@@ -178,6 +181,20 @@ export function ensureFirebaseAppCheck(app: FirebaseApp): AppCheck | null {
   }
 }
 
+export async function getFirebaseAppCheckToken(): Promise<string | null> {
+  if (!cachedAppCheck) {
+    const app = getFirebaseApp();
+    if (app) ensureFirebaseAppCheck(app);
+  }
+  if (!cachedAppCheck) return null;
+  try {
+    const res = await getAppCheckToken(cachedAppCheck, false);
+    return res.token || null;
+  } catch {
+    return null;
+  }
+}
+
 export function getFirebaseApp(): FirebaseApp | null {
   const resolved = resolveFirebaseWebConfig();
   if (resolved.source === 'unconfigured') return null;
@@ -222,12 +239,8 @@ export function getFirebaseAuth(): Auth | null {
   }
   if (!persistenceConfigured && typeof window !== 'undefined') {
     persistenceConfigured = true;
-    // Persist auth across tabs/reloads, gracefully degrading in strict iframe/private contexts
-    setPersistence(cachedAuth, browserLocalPersistence).catch(() =>
-      setPersistence(cachedAuth!, browserSessionPersistence).catch(() =>
-        setPersistence(cachedAuth!, inMemoryPersistence).catch(() => undefined)
-      )
-    );
+    // Security policy: keep Firebase auth tokens strictly in memory (zero tokens in localStorage/sessionStorage)
+    setPersistence(cachedAuth, inMemoryPersistence).catch(() => undefined);
   }
   return cachedAuth;
 }
@@ -272,27 +285,28 @@ export function getFirebaseAuthDiagnostics(): FirebaseConfigAudit {
   };
 }
 
+export const GENERIC_LOGIN_ERROR_MESSAGE =
+  'Invalid credentials. Please check your details and try again.';
+
 function formatFirebaseError(err: unknown, fallback: string): { message: string; code?: string } {
   const code = (err as { code?: string })?.code;
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return { message: 'Invalid email or password. Please verify your credentials.', code };
+    case 'auth/invalid-email':
+    case 'auth/user-disabled':
+      // Always return a single generic message so attackers cannot enumerate valid accounts
+      return { message: GENERIC_LOGIN_ERROR_MESSAGE, code: 'auth/invalid-credential' };
     case 'auth/email-already-in-use':
-      return { message: 'An account with this email already exists. Sign in instead.', code };
+      return { message: 'Unable to complete registration with these details. Sign in or reset your password.', code };
     case 'auth/account-exists-with-different-credential':
       return {
-        message:
-          'An account already exists with this email using a different sign-in provider. Sign in with your original method.',
+        message: 'Sign in with the authentication method originally linked to this account.',
         code,
       };
     case 'auth/weak-password':
-      return { message: 'Password must be at least 6 characters long.', code };
-    case 'auth/invalid-email':
-      return { message: 'Please enter a valid email address.', code };
-    case 'auth/user-disabled':
-      return { message: 'This account has been disabled by an administrator.', code };
+      return { message: 'Password must be at least 8 characters long.', code };
     case 'auth/invalid-phone-number':
       return {
         message: 'Enter a valid mobile number in international E.164 format (e.g. +15035550194 or +919876543210).',
@@ -414,11 +428,50 @@ export async function signInWithEmail(email: string, password: string): Promise<
   if (!auth) {
     return { ok: false, error: 'Firebase client configuration is unavailable.' };
   }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const appCheckToken = await getFirebaseAppCheckToken();
+
+  // Enforce server-side per-account + per-IP brute-force lockout & CAPTCHA/App Check after 3 failures
   try {
-    const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+    const preflightHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (appCheckToken) preflightHeaders['X-Firebase-AppCheck'] = appCheckToken;
+    const preflight = await fetch('/api/auth/login-preflight', {
+      method: 'POST',
+      headers: preflightHeaders,
+      body: JSON.stringify({ channel: 'email-login', accountIdentifier: normalizedEmail }),
+    });
+    if (!preflight.ok) {
+      const data = (await preflight.json().catch(() => ({}))) as { error?: string; code?: string };
+      return {
+        ok: false,
+        error:
+          data.error ||
+          'Too many authentication attempts or verification required. Please wait and try again.',
+        errorCode: data.code || 'auth/too-many-requests',
+      };
+    }
+  } catch {
+    // Allow Firebase client check when running in isolated unit tests
+  }
+
+  try {
+    const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password);
     return await userToAuthResult(credential.user);
   } catch (err: unknown) {
-    return handlePossibleMfaError(auth, err, 'Email/password sign-in failed.');
+    const code = (err as { code?: string })?.code;
+    if (code !== 'auth/multi-factor-auth-required') {
+      try {
+        await fetch('/api/auth/login-failure', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channel: 'email-login', accountIdentifier: normalizedEmail }),
+        });
+      } catch {
+        // non-fatal reporting failure
+      }
+    }
+    return handlePossibleMfaError(auth, err, GENERIC_LOGIN_ERROR_MESSAGE);
   }
 }
 
@@ -550,6 +603,11 @@ export async function sendPasswordReset(email: string): Promise<{ ok: boolean; e
     await sendPasswordResetEmail(auth, cleanEmail);
     return { ok: true };
   } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    // Prevent account enumeration via password reset
+    if (code === 'auth/user-not-found' || code === 'auth/invalid-email') {
+      return { ok: true };
+    }
     const formatted = formatFirebaseError(err, 'Unable to send password reset email.');
     return { ok: false, error: formatted.message };
   }
@@ -583,18 +641,24 @@ export async function sendRealPhoneOtp(
     };
   }
 
-  // Enforce backend OTP rate-limit preflight before dispatching SMS
+  // Enforce backend per-account + per-IP brute-force lockout & App Check preflight before dispatching SMS
+  const appCheckToken = await getFirebaseAppCheckToken();
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (appCheckToken) headers['X-Firebase-AppCheck'] = appCheckToken;
     const preflight = await fetch('/api/auth/otp-preflight', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: 'phone-otp' }),
+      headers,
+      body: JSON.stringify({ channel: 'phone-otp', accountIdentifier: normalized }),
     });
-    if (preflight.status === 429) {
+    if (!preflight.ok) {
+      const data = (await preflight.json().catch(() => ({}))) as { error?: string; code?: string };
       return {
         ok: false,
-        error: 'Too many OTP requests from this network. Please wait 15 minutes before trying again.',
-        errorCode: 'auth/too-many-requests',
+        error:
+          data.error ||
+          'Too many OTP requests. Please wait before trying again.',
+        errorCode: data.code || 'auth/too-many-requests',
       };
     }
   } catch {

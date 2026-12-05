@@ -3,23 +3,70 @@ import type { NextFunction, Request, Response } from 'express';
 import { ENV } from '../config/env';
 
 /**
- * Secure HTTP headers without breaking AI Studio iframe embedding.
+ * Secure HTTP headers.
+ * In production a strict CSP, clickjacking protection and cross-origin isolation are enforced.
+ * In development they are skipped so the Vite dev server / AI Studio preview iframe keep working.
+ * Set CSP_REPORT_ONLY=true to trial the policy without enforcing it.
  */
+function buildContentSecurityPolicy(): string {
+  const supabaseOrigin = ENV.SUPABASE_URL ? new URL(ENV.SUPABASE_URL).origin : '';
+  const supabaseWs = supabaseOrigin.replace(/^http/, 'ws');
+  const connect = [
+    "'self'",
+    'https://*.googleapis.com',
+    'https://*.firebaseio.com',
+    'https://*.firebaseapp.com',
+    'https://*.gstatic.com',
+    supabaseOrigin,
+    supabaseWs,
+  ].filter(Boolean);
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    `connect-src ${connect.join(' ')}`,
+    "frame-src https://*.firebaseapp.com https://accounts.google.com",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    'upgrade-insecure-requests',
+  ].join('; ');
+}
+
 export function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (ENV.IS_PRODUCTION) {
+    const reportOnly = process.env.CSP_REPORT_ONLY === 'true';
+    res.setHeader(
+      reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy',
+      buildContentSecurityPolicy()
+    );
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  }
   next();
 }
 
 /**
- * Approved-origin CORS middleware (never uses wildcard `*` on authenticated endpoints).
+ * Approved-origin CORS middleware (never uses wildcard `*`, never trusts hosting-provider
+ * wildcard domains). Only exact origins from APP_URL / ALLOWED_ORIGINS are accepted;
+ * localhost origins are allowed outside production only.
  */
 export function corsMiddleware(req: Request, res: Response, next: NextFunction): void {
   const origin = req.headers.origin;
-  const allowedOrigins = new Set<string>(['http://localhost:3000', 'http://127.0.0.1:3000']);
+  const allowedOrigins = new Set<string>();
+  if (!ENV.IS_PRODUCTION) {
+    allowedOrigins.add('http://localhost:3000');
+    allowedOrigins.add('http://127.0.0.1:3000');
+  }
   if (ENV.APP_URL) {
     try {
       allowedOrigins.add(new URL(ENV.APP_URL).origin);
@@ -33,13 +80,13 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
     .filter(Boolean);
   for (const o of extraOrigins) allowedOrigins.add(o);
 
-  if (origin && (allowedOrigins.has(origin) || origin.endsWith('.run.app'))) {
+  if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Authorization, Content-Type, X-Request-Id, Idempotency-Key'
+      'Authorization, Content-Type, X-Request-Id, Idempotency-Key, X-Firebase-AppCheck'
     );
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   }
@@ -53,6 +100,7 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
 
 /**
  * Sliding-window in-memory rate limiter keyed by authenticated UID or client IP.
+ * NOTE: state is per server instance; use a shared store (Redis/Upstash) when running >1 instance.
  */
 interface Bucket {
   timestamps: number[];
@@ -68,10 +116,8 @@ export function createRateLimiter(opts: {
   const middleware = (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
     const uid = (req as Request & { authUser?: { uid?: string } }).authUser?.uid;
-    const ip =
-      (typeof req.headers['x-forwarded-for'] === 'string'
-        ? req.headers['x-forwarded-for'].split(',')[0].trim()
-        : req.socket.remoteAddress) || 'unknown';
+    // req.ip honours the `trust proxy` setting; never read X-Forwarded-For directly (spoofable).
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${opts.keyPrefix}:${uid || ip}`;
 
     const bucket = buckets.get(key) ?? { timestamps: [] };

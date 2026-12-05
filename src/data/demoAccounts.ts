@@ -33,7 +33,7 @@ export const DEMO_ACCOUNTS: DemoAccountCredential[] = [
     portalLabel: 'Platform Super Admin',
     name: 'MediFlow Platform Owner',
     subtitle: 'Global Governance · Hospital Approvals & Audit Logs',
-    email: PLATFORM_SUPER_ADMIN_EMAIL,
+    email: PLATFORM_SUPER_ADMIN_EMAIL || 'platform.demo@waitlessturn.test',
     password: 'DemoModeEnabled',
     branchLabel: 'All Hospitals (Platform)',
     accentBg: 'bg-slate-900',

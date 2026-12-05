@@ -173,6 +173,7 @@ import {
   reconcileWorkspaceTables,
   recordPharmacyPaymentApi,
   requestMedicalDocAccessApi,
+  revokeAllSessionsApi,
   revokeHospitalAdminApi,
   revokeMedicalDocSessionApi,
   setHospitalStatusApi,
@@ -280,6 +281,7 @@ interface MediFlowContextValue {
     gender: Patient['gender'];
   }) => ActionResult<AuthSession>;
   logout: () => void;
+  signOutAllDevices: () => Promise<void>;
 
   // Platform Super Admin & Hospital Onboarding (Admin Phase 1)
   saveOrSubmitHospitalApplication: (
@@ -698,15 +700,28 @@ function loadUiPreferences(): { activeHospitalId?: string; activeBranchId?: stri
   }
 }
 
+const STAFF_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const PATIENT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+
+function purgeSensitiveBrowserStorage(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
 function loadInitialState(): MediFlowState {
-  // Production / Live mode NEVER loads clinical records, memberships, or auth decisions from localStorage.
-  // PostgreSQL (via /api/workspace/bootstrap) is the sole authoritative application database.
+  // Security policy: NEVER read or persist PHI, clinical records, or auth tokens in localStorage/sessionStorage.
+  purgeSensitiveBrowserStorage();
   if (!IS_DEMO_MODE) {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore storage cleanup errors
-    }
     const empty = createEmptyLiveState();
     const prefs = loadUiPreferences();
     return {
@@ -715,39 +730,13 @@ function loadInitialState(): MediFlowState {
       activeBranchId: prefs.activeBranchId || empty.activeBranchId,
     };
   }
-
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSeedData();
-    const parsed = JSON.parse(raw) as MediFlowState;
-    if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.hospitals)) {
-      return createSeedData();
-    }
-    return parsed;
-  } catch {
-    return createSeedData();
-  }
+  return createSeedData();
 }
 
 function loadInitialSession(): AuthSession | null {
-  // Never trust localStorage as production authentication truth — only restore cached sessions in explicit demo mode.
-  if (!IS_DEMO_MODE) {
-    try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-    return null;
-  }
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (!parsed?.role || !parsed?.userId) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  // Security policy: NEVER restore authentication sessions or tokens from localStorage/sessionStorage.
+  purgeSensitiveBrowserStorage();
+  return null;
 }
 
 function createNotification(
@@ -847,23 +836,21 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   useEffect(() => {
+    // Security policy: NEVER write clinical state (PHI) or tokens to localStorage/sessionStorage.
+    // Only non-sensitive UI hospital/branch dropdown preferences are kept in UI_PREFS_KEY.
+    if (IS_DEMO_MODE) return;
     try {
-      if (IS_DEMO_MODE) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } else {
-        // Live mode: ONLY store non-sensitive UI hospital/branch selection preferences in localStorage
-        localStorage.setItem(
-          UI_PREFS_KEY,
-          JSON.stringify({
-            activeHospitalId: state.activeHospitalId,
-            activeBranchId: state.activeBranchId,
-          })
-        );
-      }
+      localStorage.setItem(
+        UI_PREFS_KEY,
+        JSON.stringify({
+          activeHospitalId: state.activeHospitalId,
+          activeBranchId: state.activeBranchId,
+        })
+      );
     } catch {
       // ignore storage restrictions
     }
-  }, [state]);
+  }, [state.activeHospitalId, state.activeBranchId]);
 
   // Subscribe to authenticated Supabase Realtime updates and reconcile affected PostgreSQL tables
   useEffect(() => {
@@ -944,18 +931,58 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearInterval(timer);
   }, []);
 
+  // Enforce client-side idle session timeout (15 min staff, 30 min patient)
   useEffect(() => {
-    if (!IS_DEMO_MODE) return;
-    try {
-      if (session) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-      } else {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-      }
-    } catch {
-      // ignore
+    if (!session || isLiveDemoSession) return undefined;
+    const timeoutMs =
+      session.role === 'patient' ? PATIENT_IDLE_TIMEOUT_MS : STAFF_IDLE_TIMEOUT_MS;
+    let idleTimer: number | null = null;
+    let lastResetAt = 0;
+
+    const triggerIdleLogout = () => {
+      notifyToast(
+        `Session timed out after ${Math.round(timeoutMs / 60000)} minutes of inactivity. Please sign in again.`,
+        'warning'
+      );
+      void auditLogoutApi().finally(() => {
+        void signOutFirebaseClient();
+      });
+      purgeSensitiveBrowserStorage();
+      setSession(null);
+      const empty = createEmptyLiveState();
+      stateRef.current = empty;
+      setState(empty);
+      setPendingOtps({});
+      databaseReadyRef.current = false;
+      setDatabaseReady(false);
+    };
+
+    const resetTimer = () => {
+      const now = Date.now();
+      if (now - lastResetAt < 1000 && idleTimer !== null) return;
+      lastResetAt = now;
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(triggerIdleLogout, timeoutMs);
+    };
+
+    resetTimer();
+    const events: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'keydown',
+      'mousedown',
+      'touchstart',
+      'scroll',
+    ];
+    for (const evt of events) {
+      window.addEventListener(evt, resetTimer, { passive: true });
     }
-  }, [session]);
+    return () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      for (const evt of events) {
+        window.removeEventListener(evt, resetTimer);
+      }
+    };
+  }, [session?.role, session?.userId, isLiveDemoSession]);
 
   const activeHospital = useMemo(
     () =>
@@ -1290,6 +1317,19 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setState((prev) => ({ ...prev, selectedPatientId: nextSession.userId }));
     }
     setSession(nextSession);
+    if (res.data.newDeviceAlert?.detected) {
+      notifyToast(
+        res.data.newDeviceAlert.message ||
+          'New device sign-in detected on your account. Revoke all sessions if unrecognized.',
+        'warning'
+      );
+    }
+    if (res.data.mfaRequired) {
+      notifyToast(
+        'Multi-Factor Authentication (MFA) is required for staff operations. Enroll TOTP or phone MFA before proceeding.',
+        'warning'
+      );
+    }
     await hydrateFromPostgres(idToken);
     notifyToast(resolved.message, 'success');
     return resolved;
@@ -1871,12 +1911,17 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logout = () => {
+    purgeSensitiveBrowserStorage();
     setSession(null);
-    if (!IS_DEMO_MODE) {
-      const empty = createEmptyLiveState();
-      stateRef.current = empty;
-      setState(empty);
-    }
+    setPendingOtps({});
+    setDemoServerState(null);
+    setDemoOverview(null);
+    setToasts([]);
+    databaseReadyRef.current = false;
+    setDatabaseReady(false);
+    const cleared = IS_DEMO_MODE ? createSeedData() : createEmptyLiveState();
+    stateRef.current = cleared;
+    setState(cleared);
     notifyToast('Signed out securely', 'info');
   };
 
@@ -2570,11 +2615,6 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     stateRef.current = res.nextState;
     setState(res.nextState);
     if (IS_DEMO_MODE) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(res.nextState));
-      } catch {
-        // ignore storage restrictions
-      }
       const meta = opts.doctorId ? res.nextState.queueMeta[opts.doctorId] : undefined;
       realtimeAdapter.publishSync({
         doctorId: opts.doctorId,
@@ -3590,7 +3630,6 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     stateRef.current = fresh;
     setState(fresh);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
       realtimeAdapter.publishSync({ hospitalId: fresh.activeHospitalId });
     } catch {
       // ignore
@@ -3657,7 +3696,6 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState(next);
     if (IS_DEMO_MODE) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         realtimeAdapter.publishSync({ hospitalId: next.activeHospitalId });
       } catch {
         // ignore
@@ -4902,6 +4940,18 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     logout();
   };
 
+  const signOutAllDevices = async (): Promise<void> => {
+    if (!isLiveDemoSession) {
+      try {
+        await revokeAllSessionsApi('USER_REQUESTED_SIGN_OUT_ALL');
+      } catch {
+        // still complete local sign-out & memory wipe
+      }
+    }
+    logoutWithCleanup();
+    notifyToast('All active sessions across all devices have been revoked.', 'info');
+  };
+
   return (
     <MediFlowContext.Provider
       value={{
@@ -4938,6 +4988,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         verifyPatientOtp,
         registerAndLoginPatient,
         logout: logoutWithCleanup,
+        signOutAllDevices,
         saveOrSubmitHospitalApplication,
         uploadHospitalVerificationDocument,
         authorizeHospitalDocumentPreview,

@@ -12,14 +12,23 @@ import {
 
 /**
  * Single immutable Platform Super Admin account (application creator).
- * No other user may create, invite, or promote a Super Admin.
+ * Configured strictly via environment variables (no hardcoded personal email fallback).
+ * Server-side PLATFORM_SUPER_ADMIN_EMAIL is the sole authoritative check.
  */
-export const PLATFORM_SUPER_ADMIN_EMAIL = 'boinasathvika05@gmail.com';
+function readConfiguredOwnerEmail(): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    const val = (import.meta.env as Record<string, unknown>).VITE_PLATFORM_SUPER_ADMIN_EMAIL;
+    if (typeof val === 'string') return val.trim().toLowerCase();
+  }
+  return '';
+}
+
+export const PLATFORM_SUPER_ADMIN_EMAIL = readConfiguredOwnerEmail();
 export const PLATFORM_SUPER_ADMIN_USER_ID = 'platform-super-admin-owner';
 
 export function isPlatformSuperAdminEmail(email?: string | null): boolean {
-  if (!email) return false;
-  return email.trim().toLowerCase() === PLATFORM_SUPER_ADMIN_EMAIL.toLowerCase();
+  if (!email || !PLATFORM_SUPER_ADMIN_EMAIL) return false;
+  return email.trim().toLowerCase() === PLATFORM_SUPER_ADMIN_EMAIL;
 }
 
 export function isPlatformSuperAdmin(session: AuthSession | null): boolean {

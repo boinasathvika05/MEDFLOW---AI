@@ -10,6 +10,21 @@ import {
   type ServerPlatformRole,
 } from '../middleware/auth';
 import { hashIpAddress, recordAuditLog } from '../services/auditService';
+import {
+  evaluateAuthAttempt,
+  GENERIC_AUTH_ERROR,
+  recordAuthFailure,
+  recordAuthSuccess,
+} from '../services/authBruteForceService';
+import {
+  clearSessionActivityForUser,
+  detectAndRecordDeviceLogin,
+  getAbsoluteLifetimeSecForRole,
+  getIdleTimeoutMsForRole,
+  isStaffRole,
+  revokeUserSessions,
+  SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC,
+} from '../services/sessionSecurityService';
 import { createRateLimiter, isValidUuid } from '../utils/security';
 
 function signHs256Jwt(payload: Record<string, unknown>, secret: string): string {
@@ -41,33 +56,160 @@ export interface AuthorizedHospitalContext {
 export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
-  // Strict OTP & Login rate limiter: max 8 attempts per 15 minutes per IP
+  // Strict OTP & Login rate limiter: max 15 preflight calls per 15 minutes per IP (layered under progressive lockout)
   const otpPreflightLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
-    maxRequests: 8,
+    maxRequests: 15,
     keyPrefix: 'auth-otp-preflight',
   });
 
-  // Pre-flight rate-limit gate before client initiates Firebase Phone OTP / login
-  router.post('/api/auth/otp-preflight', otpPreflightLimiter, async (req: Request, res: Response) => {
-    const channel = String(req.body?.channel || 'phone-otp').slice(0, 32);
+  // Pre-flight brute-force + progressive lockout + CAPTCHA/App Check gate for Login & Phone OTP
+  const handleAuthPreflight = async (req: Request, res: Response): Promise<void> => {
+    const channel = String(req.body?.channel || 'email-login').slice(0, 32);
+    const accountIdentifier =
+      typeof req.body?.accountIdentifier === 'string'
+        ? req.body.accountIdentifier
+        : typeof req.body?.email === 'string'
+          ? req.body.email
+          : typeof req.body?.phone === 'string'
+            ? req.body.phone
+            : null;
+    const appCheckToken =
+      req.get('x-firebase-appcheck') ||
+      (typeof req.body?.appCheckToken === 'string' ? req.body.appCheckToken : null);
+
+    const evaluation = await evaluateAuthAttempt({
+      accountIdentifier,
+      ip: req.ip,
+      appCheckToken,
+    });
+
+    if (!evaluation.allowed) {
+      if (evaluation.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(evaluation.retryAfterSeconds));
+      }
+      await recordAuditLog({
+        actorRole: 'anonymous',
+        action:
+          evaluation.code === 'AUTH_LOCKED_OUT'
+            ? 'AUTH_BRUTE_FORCE_LOCKOUT'
+            : 'AUTH_CAPTCHA_CHALLENGE_REQUIRED',
+        targetType: 'auth_rate_limit',
+        targetId: channel,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+        details: {
+          channel,
+          failureCount: evaluation.failureCount,
+          retryAfterSeconds: evaluation.retryAfterSeconds,
+        },
+      });
+      res.status(evaluation.status).json({
+        allowed: false,
+        error: evaluation.error,
+        code: evaluation.code,
+        captchaRequired: evaluation.captchaRequired,
+        retryAfterSeconds: evaluation.retryAfterSeconds,
+      });
+      return;
+    }
+
     await recordAuditLog({
       actorRole: 'anonymous',
-      action: 'AUTH_OTP_PREFLIGHT_ALLOWED',
+      action: 'AUTH_PREFLIGHT_ALLOWED',
       targetType: 'auth_rate_limit',
       targetId: channel,
       outcome: 'SUCCESS',
       requestId: req.requestId,
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
+      details: { channel, captchaRequired: evaluation.captchaRequired },
     });
-    res.json({ allowed: true, channel });
+
+    res.json({
+      allowed: true,
+      channel,
+      captchaRequired: evaluation.captchaRequired,
+    });
+  };
+
+  router.post('/api/auth/otp-preflight', otpPreflightLimiter, handleAuthPreflight);
+  router.post('/api/auth/login-preflight', otpPreflightLimiter, handleAuthPreflight);
+
+  // Records a failed login or OTP verification attempt (per-account + per-IP progressive lockout)
+  // Always returns a generic error message to prevent account enumeration.
+  router.post('/api/auth/login-failure', async (req: Request, res: Response) => {
+    const channel = String(req.body?.channel || 'email-login').slice(0, 32);
+    const accountIdentifier =
+      typeof req.body?.accountIdentifier === 'string'
+        ? req.body.accountIdentifier
+        : typeof req.body?.email === 'string'
+          ? req.body.email
+          : typeof req.body?.phone === 'string'
+            ? req.body.phone
+            : null;
+
+    const status = recordAuthFailure({
+      accountIdentifier,
+      ip: req.ip,
+    });
+
+    await recordAuditLog({
+      actorRole: 'anonymous',
+      action: 'AUTH_LOGIN_FAILURE_RECORDED',
+      targetType: 'auth_rate_limit',
+      targetId: channel,
+      outcome: 'DENIED',
+      requestId: req.requestId,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      details: {
+        channel,
+        failureCount: status.failureCount,
+        captchaRequired: status.captchaRequired,
+        locked: status.retryAfterSeconds > 0,
+      },
+    });
+
+    if (status.retryAfterSeconds > 0) {
+      res.setHeader('Retry-After', String(status.retryAfterSeconds));
+      res.status(429).json({
+        error: 'Too many authentication attempts. Please wait before trying again.',
+        code: 'AUTH_LOCKED_OUT',
+        captchaRequired: true,
+        retryAfterSeconds: status.retryAfterSeconds,
+      });
+      return;
+    }
+
+    res.status(200).json({
+      error: GENERIC_AUTH_ERROR,
+      captchaRequired: status.captchaRequired,
+      locked: false,
+    });
   });
 
   // Authoritative session verification: returns server-resolved profile, role, and active memberships
   router.get('/api/auth/me', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
     const user = req.authUser!;
     const surface = req.query.surface === 'control-center' ? 'control-center' : 'hospital-app';
+
+    // Reset brute-force failure counters after a verified authentication
+    recordAuthSuccess({ accountIdentifier: user.email || user.phone, ip: req.ip });
+
+    // Detect unrecognized device sign-ins and record security alert
+    const newDeviceAlert = await detectAndRecordDeviceLogin({
+      uid: user.uid,
+      email: user.email,
+      role: user.platformRole,
+      userAgent: req.get('user-agent'),
+      acceptLanguage: req.get('accept-language'),
+      platform: req.get('sec-ch-ua-platform'),
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
 
     await recordAuditLog({
       actorUid: user.uid,
@@ -80,7 +222,11 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
       requestId: req.requestId,
       ipAddress: req.ip,
       userAgent: req.get('user-agent'),
-      details: { surface, mfaVerified: Boolean(user.mfaVerified) },
+      details: {
+        surface,
+        mfaVerified: Boolean(user.mfaVerified),
+        newDeviceDetected: newDeviceAlert.detected,
+      },
     });
 
     // Persist login activity history when Migration 005 table is present
@@ -90,7 +236,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         await sb.from('user_login_history').insert({
           user_uid: user.uid,
           email: user.email,
-          auth_provider: 'firebase',
+          auth_provider: user.signInProvider || 'firebase',
           surface,
           mfa_verified: Boolean(user.mfaVerified),
           ip_hash: hashIpAddress(req.ip),
@@ -103,6 +249,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     }
 
     const activeMemberships = getAllUserMemberships(user).filter((m) => isMembershipOperational(m));
+    const mfaRequired = isStaffRole(user.platformRole) && !user.mfaVerified;
 
     res.json({
       uid: user.uid,
@@ -113,7 +260,13 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
       platformRole: user.platformRole,
       active: user.active,
       mfaVerified: Boolean(user.mfaVerified),
+      mfaFactor: user.mfaFactor ?? null,
+      mfaRequired,
+      mfaRecommended: !isStaffRole(user.platformRole) && !user.mfaVerified,
       authTimeSec: user.authTimeSec ?? null,
+      idleTimeoutMinutes: Math.round(getIdleTimeoutMsForRole(user.platformRole) / 60000),
+      absoluteSessionMaxHours: Math.round(getAbsoluteLifetimeSecForRole(user.platformRole) / 3600),
+      newDeviceAlert: newDeviceAlert.detected ? newDeviceAlert : null,
       memberships: activeMemberships,
       patientRegistrations: user.patientRegistrations ?? [],
       patientId: user.patientId ?? null,
@@ -334,7 +487,8 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     }
   );
 
-  // Module 1: Server-side session revocation (invalidates all existing tokens issued prior to now)
+  // Module 1: Logout-everywhere & administrative session revocation
+  // Revokes Firebase refresh tokens AND records durable + immediate revocation cutoff.
   router.post(
     '/api/auth/revoke-sessions',
     auth.authenticateFirebaseUser,
@@ -344,35 +498,38 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         user.platformRole === 'platform_super_admin' && req.body?.targetUid
           ? String(req.body.targetUid).trim()
           : user.uid;
-      const reason = String(req.body?.reason || 'USER_REQUESTED_SIGN_OUT_ALL').slice(0, 120);
-      const revokedBefore = new Date().toISOString();
 
-      const sb = getSupabaseServerClient();
-      if (sb) {
-        await sb.from('user_session_revocations').upsert({
-          user_uid: targetUid,
-          revoked_before: revokedBefore,
-          reason,
-          revoked_by_uid: user.uid,
-          updated_at: revokedBefore,
-        });
+      // Require recent re-authentication when revoking another user's sessions
+      if (targetUid !== user.uid) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (!user.authTimeSec || nowSec - user.authTimeSec > SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC) {
+          res.status(403).json({
+            error: 'Recent re-authentication is required before revoking another user\'s sessions.',
+            code: 'REAUTH_REQUIRED',
+            maxAgeSeconds: SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC,
+          });
+          return;
+        }
       }
 
-      await recordAuditLog({
+      const reason = String(req.body?.reason || 'USER_REQUESTED_SIGN_OUT_ALL').slice(0, 120);
+      const result = await revokeUserSessions({
+        targetUid,
         actorUid: user.uid,
         actorEmail: user.email,
         actorRole: user.platformRole,
-        action: 'AUTH_SESSIONS_REVOKED',
-        targetType: 'user_profiles',
-        targetId: targetUid,
-        outcome: 'SUCCESS',
+        reason,
         requestId: req.requestId,
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
-        details: { reason, revokedBefore },
       });
 
-      res.json({ ok: true, targetUid, revokedBefore });
+      res.json({
+        ok: true,
+        targetUid,
+        revokedBefore: result.revokedBefore,
+        firebaseTokensRevoked: result.firebaseTokensRevoked,
+      });
     }
   );
 
@@ -412,6 +569,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/hospitals/:hospitalId/memberships',
     auth.authenticateFirebaseUser,
+    auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -459,6 +617,19 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         return;
       }
 
+      // Force re-login on role/membership change by revoking target user's refresh tokens & sessions
+      await revokeUserSessions({
+        targetUid: targetUserUid,
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: `MEMBERSHIP_CREATED_${role.toUpperCase()}`,
+        hospitalId,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
@@ -480,6 +651,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/hospitals/:hospitalId/memberships/:membershipId/decision',
     auth.authenticateFirebaseUser,
+    auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -529,6 +701,19 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         return;
       }
 
+      // Force re-login on membership decision change by revoking target user's refresh tokens & sessions
+      await revokeUserSessions({
+        targetUid: data.user_uid,
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: `HOSPITAL_MEMBERSHIP_${decision}`,
+        hospitalId,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
@@ -555,6 +740,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/hospitals/:hospitalId/branch-memberships',
     auth.authenticateFirebaseUser,
+    auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -630,6 +816,19 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         return;
       }
 
+      // Force re-login on branch membership change
+      await revokeUserSessions({
+        targetUid: targetUserUid,
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: `BRANCH_MEMBERSHIP_${role.toUpperCase()}_${initialStatus}`,
+        hospitalId,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
@@ -651,6 +850,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/hospitals/:hospitalId/branch-memberships/:membershipId/decision',
     auth.authenticateFirebaseUser,
+    auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -714,6 +914,19 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         res.status(404).json({ error: 'Branch membership not found in this hospital.' });
         return;
       }
+
+      // Force re-login on branch membership decision change
+      await revokeUserSessions({
+        targetUid: data.user_uid,
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: `BRANCH_MEMBERSHIP_${decision}`,
+        hospitalId,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
 
       await recordAuditLog({
         actorUid: user.uid,
@@ -1159,9 +1372,10 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     res.json({ ...data, persisted: true });
   });
 
-  // Audit logout event
+  // Audit logout event & clear server-side idle tracker
   router.post('/api/auth/logout-audit', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
     const user = req.authUser!;
+    clearSessionActivityForUser(user.uid);
     await recordAuditLog({
       actorUid: user.uid,
       actorEmail: user.email,

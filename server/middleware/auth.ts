@@ -4,10 +4,19 @@ import { getAuth } from 'firebase-admin/auth';
 import {
   ENV,
   getActiveFirebaseProjectId,
+  getPlatformSuperAdminEmail,
+  getSuperAdminAllowedIps,
   getSupabaseServerClient,
-  isFirebaseConfigured,
+  isSuperAdminHardwareKeyRequired,
 } from '../config/env';
 import { recordAuditLog } from '../services/auditService';
+import {
+  checkAndTouchSessionActivity,
+  isIpAllowedForSuperAdmin,
+  isSessionRevoked,
+  isStaffRole,
+  SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC,
+} from '../services/sessionSecurityService';
 
 export type ServerPlatformRole =
   | 'platform_super_admin'
@@ -73,6 +82,8 @@ export interface AuthenticatedUser {
   patientId?: string | null;
   doctorId?: string | null;
   mfaVerified?: boolean;
+  mfaFactor?: string | null;
+  signInProvider?: string | null;
   authTimeSec?: number;
   sessionRevokedBefore?: string | null;
   authSource: 'firebase-id-token';
@@ -101,11 +112,21 @@ export interface DecodedFirebaseToken {
   };
 }
 
-export type TokenVerifierFn = (idToken: string) => Promise<DecodedFirebaseToken>;
+export type TokenVerifierFn = (idToken: string, checkRevoked?: boolean) => Promise<DecodedFirebaseToken>;
 export type ProfileResolverFn = (decoded: DecodedFirebaseToken) => Promise<AuthenticatedUser | null>;
 
 /** Maximum session age (in seconds) allowed for Platform Control Center privileged operations (30 minutes). */
 export const CONTROL_CENTER_MAX_SESSION_AGE_SEC = 30 * 60;
+
+/** Second-factor identifiers accepted as hardware security keys / passkeys for Super Admin. */
+const HARDWARE_KEY_FACTORS = new Set(['webauthn', 'security_key', 'passkey', 'fido2']);
+
+/** Auth lifecycle routes allowed prior to completing staff MFA enrollment/challenge. */
+const MFA_ENROLLMENT_ALLOWLIST = new Set([
+  '/api/auth/me',
+  '/api/auth/logout-audit',
+  '/api/auth/revoke-sessions',
+]);
 
 /**
  * Helper to determine if a staff membership row is currently authorized for operational access.
@@ -175,11 +196,14 @@ export function ensureFirebaseAdminInitialized(): boolean {
   return true;
 }
 
-const defaultVerifyFirebaseToken: TokenVerifierFn = async (idToken: string) => {
+const defaultVerifyFirebaseToken: TokenVerifierFn = async (
+  idToken: string,
+  checkRevoked = true
+) => {
   if (!ensureFirebaseAdminInitialized()) {
     throw new Error('Firebase Admin SDK is not initialized.');
   }
-  const decoded = await getAuth().verifyIdToken(idToken);
+  const decoded = await getAuth().verifyIdToken(idToken, checkRevoked);
   return {
     uid: decoded.uid,
     email: decoded.email,
@@ -205,8 +229,11 @@ const defaultVerifyFirebaseToken: TokenVerifierFn = async (idToken: string) => {
  */
 const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFirebaseToken) => {
   const email = (decoded.email || '').trim().toLowerCase();
-  const isOwnerEmail = Boolean(email && email === ENV.PLATFORM_SUPER_ADMIN_EMAIL);
-  const tokenHasSecondFactor = Boolean(decoded.firebase?.sign_in_second_factor);
+  const configuredOwnerEmail = getPlatformSuperAdminEmail();
+  const isOwnerEmail = Boolean(configuredOwnerEmail && email && email === configuredOwnerEmail);
+  const mfaFactor = decoded.firebase?.sign_in_second_factor ?? null;
+  const tokenHasSecondFactor = Boolean(mfaFactor);
+  const signInProvider = decoded.firebase?.sign_in_provider ?? null;
 
   const sb = getSupabaseServerClient();
   if (sb) {
@@ -225,7 +252,7 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
     // everyone else defaults strictly to 'patient' until approved for a hospital membership)
     if (!resolvedProfile) {
       const assignedRole: ServerPlatformRole =
-        isOwnerEmail && decoded.email_verified !== false ? 'platform_super_admin' : 'patient';
+        isOwnerEmail && decoded.email_verified === true ? 'platform_super_admin' : 'patient';
       const { data: inserted, error: insertErr } = await sb
         .from('user_profiles')
         .insert({
@@ -415,7 +442,10 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
     return {
       uid: resolvedProfile.firebase_uid,
       email: resolvedProfile.email,
-      emailVerified: Boolean(decoded.email_verified || resolvedProfile.email_verified),
+      emailVerified:
+        decoded.email !== undefined
+          ? decoded.email_verified === true
+          : Boolean(resolvedProfile.email_verified),
       fullName: resolvedProfile.full_name,
       phone: resolvedProfile.phone,
       platformRole: resolvedProfile.platform_role as ServerPlatformRole,
@@ -426,6 +456,8 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
       patientId,
       doctorId: doctorRow?.id ?? null,
       mfaVerified: tokenHasSecondFactor,
+      mfaFactor,
+      signInProvider,
       authTimeSec: decoded.auth_time,
       sessionRevokedBefore,
       authSource: 'firebase-id-token',
@@ -441,10 +473,10 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
   return {
     uid: decoded.uid,
     email: email || `${decoded.uid}@phone.mediflow.local`,
-    emailVerified: Boolean(decoded.email_verified),
+    emailVerified: decoded.email_verified === true,
     fullName: decoded.name || (isOwnerEmail ? 'Platform Super Admin (Owner)' : 'Verified Patient'),
     phone: decoded.phone_number || null,
-    platformRole: isOwnerEmail && decoded.email_verified !== false ? 'platform_super_admin' : 'patient',
+    platformRole: isOwnerEmail && decoded.email_verified === true ? 'platform_super_admin' : 'patient',
     active: true,
     memberships: [],
     branchMemberships: [],
@@ -452,6 +484,8 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
     patientId: isOwnerEmail ? null : decoded.uid,
     doctorId: null,
     mfaVerified: tokenHasSecondFactor,
+    mfaFactor,
+    signInProvider,
     authTimeSec: decoded.auth_time,
     sessionRevokedBefore: null,
     authSource: 'firebase-id-token',
@@ -495,27 +529,38 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
 
     let decoded: DecodedFirebaseToken;
     try {
-      decoded = await verifyToken(idToken);
+      // Always verify with checkRevoked = true so revoked refresh tokens fail immediately
+      decoded = await verifyToken(idToken, true);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
+      const isRevoked =
+        code === 'auth/id-token-revoked' ||
+        (err instanceof Error && /revoked/i.test(err.message));
       const isExpired =
-        code.includes('expired') || (err instanceof Error && /expired/i.test(err.message));
+        !isRevoked &&
+        (code.includes('expired') || (err instanceof Error && /expired/i.test(err.message)));
       await recordAuditLog({
         actorRole: 'anonymous',
-        action: 'AUTH_TOKEN_REJECTED',
+        action: isRevoked ? 'AUTH_TOKEN_REVOKED' : 'AUTH_TOKEN_REJECTED',
         targetType: 'session',
         targetId: req.path,
         outcome: 'DENIED',
         requestId: req.requestId,
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
-        details: { reason: isExpired ? 'expired' : 'invalid' },
+        details: { reason: isRevoked ? 'revoked' : isExpired ? 'expired' : 'invalid' },
       });
       res.status(401).json({
-        error: isExpired
-          ? 'Your session token has expired. Please refresh your sign-in.'
-          : 'Invalid or tampered Firebase authentication token.',
-        code: isExpired ? 'AUTH_EXPIRED_TOKEN' : 'AUTH_INVALID_TOKEN',
+        error: isRevoked
+          ? 'Your session has been revoked. Please sign in again.'
+          : isExpired
+            ? 'Your session token has expired. Please refresh your sign-in.'
+            : 'Invalid or tampered Firebase authentication token.',
+        code: isRevoked
+          ? 'AUTH_TOKEN_REVOKED'
+          : isExpired
+            ? 'AUTH_EXPIRED_TOKEN'
+            : 'AUTH_INVALID_TOKEN',
       });
       return;
     }
@@ -564,101 +609,226 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       return;
     }
 
-    // Enforce server-side session revocation (works reliably across all Firebase tiers)
-    if (user.sessionRevokedBefore) {
-      const revokedMs = Date.parse(user.sessionRevokedBefore);
-      const tokenAuthMs = (decoded.auth_time ?? user.authTimeSec ?? 0) * 1000;
-      if (!Number.isNaN(revokedMs) && (tokenAuthMs === 0 || tokenAuthMs < revokedMs)) {
-        await recordAuditLog({
-          actorUid: user.uid,
-          actorEmail: user.email,
-          actorRole: user.platformRole,
-          action: 'AUTH_REVOKED_SESSION_BLOCKED',
-          targetType: 'session',
-          targetId: user.uid,
-          outcome: 'DENIED',
-          requestId: req.requestId,
-          ipAddress: req.ip,
-          userAgent: req.get('user-agent'),
-        });
-        res.status(401).json({
-          error: 'Your session has been revoked. Please sign in again.',
-          code: 'AUTH_SESSION_REVOKED',
-        });
-        return;
-      }
+    // Reject unverified email addresses (allow phone-only OTP patients without an email)
+    const isPhoneOnlyAccount =
+      (decoded.firebase?.sign_in_provider === 'phone' ||
+        user.signInProvider === 'phone' ||
+        user.email.endsWith('@phone.mediflow.local')) &&
+      !decoded.email &&
+      Boolean(decoded.phone_number || user.phone);
+    const effectiveEmailVerified =
+      decoded.email_verified !== undefined ? decoded.email_verified === true : Boolean(user.emailVerified);
+
+    if (!isPhoneOnlyAccount && !effectiveEmailVerified) {
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'AUTH_UNVERIFIED_EMAIL_BLOCKED',
+        targetType: 'user_profiles',
+        targetId: user.uid,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.status(403).json({
+        error: 'Email verification is required before accessing MediFlow AI.',
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+      return;
+    }
+
+    const effectiveAuthTimeSec = user.authTimeSec ?? decoded.auth_time;
+
+    // Enforce server-side session revocation (durable DB cutoff + immediate in-process cutoff)
+    if (isSessionRevoked(user.uid, effectiveAuthTimeSec, user.sessionRevokedBefore)) {
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'AUTH_REVOKED_SESSION_BLOCKED',
+        targetType: 'session',
+        targetId: user.uid,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.status(401).json({
+        error: 'Your session has been revoked. Please sign in again.',
+        code: 'AUTH_SESSION_REVOKED',
+      });
+      return;
+    }
+
+    // Enforce idle timeout (15m staff, 30m patient) & absolute session lifetime (8h staff, 12h patient)
+    const activityCheck = checkAndTouchSessionActivity(
+      user.uid,
+      user.platformRole,
+      effectiveAuthTimeSec
+    );
+    if (!activityCheck.ok) {
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action:
+          activityCheck.code === 'AUTH_SESSION_IDLE_EXPIRED'
+            ? 'AUTH_IDLE_TIMEOUT_EXPIRED'
+            : 'AUTH_ABSOLUTE_SESSION_EXPIRED',
+        targetType: 'session',
+        targetId: user.uid,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.status(401).json({
+        error: activityCheck.error || 'Your session has expired. Please sign in again.',
+        code: activityCheck.code || 'AUTH_SESSION_EXPIRED',
+      });
+      return;
+    }
+
+    const effectiveMfaFactor = user.mfaFactor ?? decoded.firebase?.sign_in_second_factor ?? null;
+    const effectiveMfaVerified =
+      user.mfaVerified !== undefined ? Boolean(user.mfaVerified) : Boolean(effectiveMfaFactor);
+
+    // Mandatory MFA for all staff roles & Platform Super Admin (deny-by-default on operational routes).
+    // Allow auth lifecycle endpoints (/api/auth/me, logout, revoke) so UI can guide enrollment,
+    // and let /api/control-center/* run its dedicated owner+MFA check.
+    const requestPath = req.path;
+    const isExemptForMfa =
+      MFA_ENROLLMENT_ALLOWLIST.has(requestPath) || requestPath.startsWith('/api/control-center');
+    if (isStaffRole(user.platformRole) && !effectiveMfaVerified && !isExemptForMfa) {
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'AUTH_STAFF_MFA_REQUIRED',
+        targetType: 'session',
+        targetId: requestPath,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+      res.status(403).json({
+        error:
+          'Multi-Factor Authentication (TOTP or phone MFA) is mandatory for all staff and administrator accounts.',
+        code: 'MFA_REQUIRED',
+      });
+      return;
     }
 
     req.authUser = {
       ...user,
-      authTimeSec: user.authTimeSec ?? decoded.auth_time,
-      mfaVerified: user.mfaVerified ?? Boolean(decoded.firebase?.sign_in_second_factor),
+      emailVerified: effectiveEmailVerified,
+      authTimeSec: effectiveAuthTimeSec,
+      mfaVerified: effectiveMfaVerified,
+      mfaFactor: effectiveMfaFactor,
+      signInProvider: user.signInProvider ?? decoded.firebase?.sign_in_provider ?? null,
     };
     next();
   };
 
   /**
-   * 2. requirePlatformSuperAdmin — strictly enforces single-owner verified Platform Super Admin.
+   * 1b. requireRecentReauth — requires fresh authentication (`auth_time` within maxAgeSec)
+   *     before performing sensitive operations (role/membership changes, hospital status,
+   *     medical record sharing approvals, or revoking another user's sessions).
    */
-  const requirePlatformSuperAdmin = async (
-    req: Request,
-    res: Response,
-    next: NextFunction
-  ): Promise<void> => {
-    const user = req.authUser;
-    if (
-      !user ||
-      user.platformRole !== 'platform_super_admin' ||
-      user.email.toLowerCase() !== ENV.PLATFORM_SUPER_ADMIN_EMAIL ||
-      !user.emailVerified
-    ) {
-      await recordAuditLog({
-        actorUid: user?.uid,
-        actorEmail: user?.email,
-        actorRole: user?.platformRole || 'unknown',
-        action: 'UNAUTHORIZED_SUPER_ADMIN_ACCESS',
-        targetType: 'platform_governance',
-        targetId: req.path,
-        outcome: 'DENIED',
-        requestId: req.requestId,
-        ipAddress: req.ip,
-        userAgent: req.get('user-agent'),
-      });
-      res.status(403).json({
-        error: 'Forbidden: Platform Super Admin owner privileges are required.',
-        code: 'FORBIDDEN_SUPER_ADMIN_ONLY',
-      });
-      return;
-    }
-    next();
+  const requireRecentReauth = (maxAgeSec: number = SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC) => {
+    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      const user = req.authUser;
+      if (!user) {
+        res.status(401).json({ error: 'Authentication required.', code: 'AUTH_MISSING_TOKEN' });
+        return;
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (!user.authTimeSec || nowSec - user.authTimeSec > maxAgeSec) {
+        await recordAuditLog({
+          actorUid: user.uid,
+          actorEmail: user.email,
+          actorRole: user.platformRole,
+          action: 'AUTH_REAUTH_REQUIRED',
+          targetType: 'sensitive_action',
+          targetId: req.path,
+          outcome: 'DENIED',
+          requestId: req.requestId,
+          ipAddress: req.ip,
+          userAgent: req.get('user-agent'),
+          details: { maxAgeSec },
+        });
+        res.status(403).json({
+          error:
+            'Recent re-authentication is required before performing this sensitive action. Please sign in again.',
+          code: 'REAUTH_REQUIRED',
+          maxAgeSeconds: maxAgeSec,
+        });
+        return;
+      }
+
+      next();
+    };
   };
 
   /**
-   * 2b. requireControlCenterOwner — hardened authorization guard exclusively for the
-   *     separate Platform Control Center (`MEDIFLOW CONTROL CENTER`).
-   *     Enforces:
-   *       1. Single verified Platform Owner identity
-   *       2. Mandatory MFA (`mfaVerified === true`)
-   *       3. Short privileged session (authenticated within the last 30 minutes)
+   * Shared hardened Super Admin owner validation (single configured owner, optional IP allow-list,
+   * mandatory MFA, optional hardware security key / passkey enforcement, and mandatory audit logging).
    */
-  const requireControlCenterOwner = async (
+  const validateSuperAdminAccess = async (
     req: Request,
     res: Response,
-    next: NextFunction
-  ): Promise<void> => {
+    options: { isControlCenter: boolean }
+  ): Promise<boolean> => {
     const user = req.authUser;
+    const configuredOwnerEmail = getPlatformSuperAdminEmail();
+    const targetType = options.isControlCenter ? 'control_center' : 'platform_governance';
+
     if (
+      !configuredOwnerEmail ||
       !user ||
       user.platformRole !== 'platform_super_admin' ||
-      user.email.toLowerCase() !== ENV.PLATFORM_SUPER_ADMIN_EMAIL ||
+      user.email.toLowerCase() !== configuredOwnerEmail ||
       !user.emailVerified
     ) {
       await recordAuditLog({
         actorUid: user?.uid,
         actorEmail: user?.email,
         actorRole: user?.platformRole || 'unknown',
-        action: 'CONTROL_CENTER_UNAUTHORIZED_ACCESS',
-        targetType: 'control_center',
+        action: options.isControlCenter
+          ? 'CONTROL_CENTER_UNAUTHORIZED_ACCESS'
+          : 'UNAUTHORIZED_SUPER_ADMIN_ACCESS',
+        targetType,
+        targetId: req.path,
+        outcome: 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+        details: { ownerConfigured: Boolean(configuredOwnerEmail) },
+      });
+      res.status(403).json({
+        error: options.isControlCenter
+          ? 'Forbidden: MediFlow Control Center is restricted strictly to the Platform Owner.'
+          : 'Forbidden: Platform Super Admin owner privileges are required.',
+        code: options.isControlCenter
+          ? 'FORBIDDEN_CONTROL_CENTER_OWNER_ONLY'
+          : 'FORBIDDEN_SUPER_ADMIN_ONLY',
+      });
+      return false;
+    }
+
+    // Optional IP allow-list enforcement (deny-by-default when SUPER_ADMIN_ALLOWED_IPS is set)
+    const allowedIps = getSuperAdminAllowedIps();
+    if (!isIpAllowedForSuperAdmin(req.ip, allowedIps)) {
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'SUPER_ADMIN_IP_DENIED',
+        targetType,
         targetId: req.path,
         outcome: 'DENIED',
         requestId: req.requestId,
@@ -666,10 +836,10 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         userAgent: req.get('user-agent'),
       });
       res.status(403).json({
-        error: 'Forbidden: MediFlow Control Center is restricted strictly to the Platform Owner.',
-        code: 'FORBIDDEN_CONTROL_CENTER_OWNER_ONLY',
+        error: 'Forbidden: Platform Super Admin access is not permitted from this IP address.',
+        code: 'FORBIDDEN_SUPER_ADMIN_IP',
       });
-      return;
+      return false;
     }
 
     if (!user.mfaVerified) {
@@ -677,8 +847,8 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         actorUid: user.uid,
         actorEmail: user.email,
         actorRole: user.platformRole,
-        action: 'CONTROL_CENTER_MFA_REQUIRED',
-        targetType: 'control_center',
+        action: options.isControlCenter ? 'CONTROL_CENTER_MFA_REQUIRED' : 'SUPER_ADMIN_MFA_REQUIRED',
+        targetType,
         targetId: req.path,
         outcome: 'DENIED',
         requestId: req.requestId,
@@ -686,34 +856,103 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         userAgent: req.get('user-agent'),
       });
       res.status(403).json({
-        error: 'Multi-Factor Authentication (MFA) is required to access MediFlow Control Center.',
-        code: 'CONTROL_CENTER_MFA_REQUIRED',
+        error: options.isControlCenter
+          ? 'Multi-Factor Authentication (MFA) is required to access MediFlow Control Center.'
+          : 'Multi-Factor Authentication (MFA) is mandatory for Platform Super Admin actions.',
+        code: options.isControlCenter ? 'CONTROL_CENTER_MFA_REQUIRED' : 'MFA_REQUIRED',
       });
-      return;
+      return false;
     }
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (!user.authTimeSec || nowSec - user.authTimeSec > CONTROL_CENTER_MAX_SESSION_AGE_SEC) {
+    if (
+      isSuperAdminHardwareKeyRequired() &&
+      !HARDWARE_KEY_FACTORS.has(String(user.mfaFactor || '').toLowerCase())
+    ) {
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
         actorRole: user.platformRole,
-        action: 'CONTROL_CENTER_SESSION_EXPIRED',
-        targetType: 'control_center',
+        action: 'SUPER_ADMIN_HARDWARE_KEY_REQUIRED',
+        targetType,
         targetId: req.path,
         outcome: 'DENIED',
         requestId: req.requestId,
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
+        details: { actualFactor: user.mfaFactor || 'none' },
       });
-      res.status(401).json({
-        error: 'Control Center privileged session expired (30-minute limit). Please re-authenticate.',
-        code: 'CONTROL_CENTER_REAUTH_REQUIRED',
+      res.status(403).json({
+        error: 'A hardware security key / passkey (WebAuthn) is required for Platform Super Admin access.',
+        code: 'HARDWARE_KEY_REQUIRED',
       });
-      return;
+      return false;
     }
 
-    next();
+    if (options.isControlCenter) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (!user.authTimeSec || nowSec - user.authTimeSec > CONTROL_CENTER_MAX_SESSION_AGE_SEC) {
+        await recordAuditLog({
+          actorUid: user.uid,
+          actorEmail: user.email,
+          actorRole: user.platformRole,
+          action: 'CONTROL_CENTER_SESSION_EXPIRED',
+          targetType,
+          targetId: req.path,
+          outcome: 'DENIED',
+          requestId: req.requestId,
+          ipAddress: req.ip,
+          userAgent: req.get('user-agent'),
+        });
+        res.status(401).json({
+          error: 'Control Center privileged session expired (30-minute limit). Please re-authenticate.',
+          code: 'CONTROL_CENTER_REAUTH_REQUIRED',
+        });
+        return false;
+      }
+    }
+
+    // Audit every authorized Super Admin action (both reads and writes)
+    await recordAuditLog({
+      actorUid: user.uid,
+      actorEmail: user.email,
+      actorRole: user.platformRole,
+      action: options.isControlCenter ? 'CONTROL_CENTER_ACCESS' : 'SUPER_ADMIN_ACTION',
+      targetType,
+      targetId: `${req.method} ${req.path}`,
+      outcome: 'SUCCESS',
+      requestId: req.requestId,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      details: { method: req.method, path: req.path, mfaFactor: user.mfaFactor || 'verified' },
+    });
+
+    return true;
+  };
+
+  /**
+   * 2. requirePlatformSuperAdmin — strictly enforces single-owner verified Platform Super Admin
+   *    with mandatory MFA, optional IP allow-list, optional hardware key, and full audit logging.
+   */
+  const requirePlatformSuperAdmin = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    const allowed = await validateSuperAdminAccess(req, res, { isControlCenter: false });
+    if (allowed) next();
+  };
+
+  /**
+   * 2b. requireControlCenterOwner — hardened authorization guard exclusively for the
+   *     separate Platform Control Center (`MEDIFLOW CONTROL CENTER`).
+   */
+  const requireControlCenterOwner = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    const allowed = await validateSuperAdminAccess(req, res, { isControlCenter: true });
+    if (allowed) next();
   };
 
   /**
@@ -1070,6 +1309,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
 
   return {
     authenticateFirebaseUser,
+    requireRecentReauth,
     requirePlatformSuperAdmin,
     requireControlCenterOwner,
     requireHospitalRole,

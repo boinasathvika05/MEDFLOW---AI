@@ -67,6 +67,20 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Platform Owner',
     platformRole: 'platform_super_admin',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
+    memberships: [],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-owner-no-mfa-1234567890': {
+    uid: 'uid-super-admin-no-mfa',
+    email: 'boinasathvika05@gmail.com',
+    emailVerified: true,
+    fullName: 'Platform Owner (No MFA)',
+    platformRole: 'platform_super_admin',
+    active: true,
+    mfaVerified: false,
     memberships: [],
     authSource: 'firebase-id-token',
     databaseConfigured: true,
@@ -78,6 +92,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Hospital A Admin',
     platformRole: 'hospital_admin',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mem-admin-a',
@@ -99,6 +115,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Revoked Admin',
     platformRole: 'hospital_admin',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mem-revoked',
@@ -120,6 +138,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Suspended Hospital Admin',
     platformRole: 'hospital_admin',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mem-suspended',
@@ -141,6 +161,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Branch A1 Receptionist',
     platformRole: 'receptionist',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mem-rec-a1',
@@ -162,6 +184,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Dr. A1',
     platformRole: 'doctor',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     doctorId: DOCTOR_A1_ID,
     memberships: [
       {
@@ -184,6 +208,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Branch A1 Pharmacist',
     platformRole: 'pharmacist',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mem-pharm-a1',
@@ -381,6 +407,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Dr. Multi Branch',
     platformRole: 'doctor',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [],
     branchMemberships: [
       {
@@ -415,6 +443,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Dual Role Clinician',
     platformRole: 'doctor',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mh-doc-a',
@@ -448,6 +478,8 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     fullName: 'Partially Suspended Staff',
     platformRole: 'receptionist',
     active: true,
+    mfaVerified: true,
+    mfaFactor: 'totp',
     memberships: [
       {
         id: 'mh-susp-a',
@@ -476,6 +508,7 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
 };
 
 async function main() {
+  process.env.PLATFORM_SUPER_ADMIN_EMAIL = 'boinasathvika05@gmail.com';
   console.log('\n=== MediFlow AI — Security, Migration, API & Domain Verification ===\n');
 
   // -------------------------------------------------------------------------
@@ -623,11 +656,58 @@ async function main() {
       const res = await reqJson('/api/health');
       assert.equal(res.status, 200);
       assert.equal(res.json?.applicationRunning, true);
-      assert.equal(res.json?.authenticationConfigured, true);
+      assert.equal(res.json?.authenticationConfigured, undefined, 'public health must not leak config');
+      assert.equal(res.json?.firebaseProjectId, undefined);
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
       assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
       assert.ok(res.headers.get('strict-transport-security'));
       assert.ok(res.headers.get('x-request-id'));
+    });
+
+    await runTest('Medical records: role gates, category allowlist and signed-URL role blocking', async () => {
+      const uuid = '11111111-1111-4111-8111-111111111111';
+      const PAT = 'token-patient-a-valid-1234567890';
+      const DOC = 'token-doctor-a1-valid-1234567890';
+      const PHARM = 'token-pharmacist-a1-valid-1234567890';
+      const REC = 'token-receptionist-a1-valid-1234567890';
+      // Only the owning patient may approve; a doctor must be refused
+      const a1 = await reqJson(`/api/medical-records/requests/${uuid}/approve`, {
+        method: 'POST', token: DOC, body: { approvedCategories: ['Lab Report'] },
+      });
+      assert.equal(a1.status, 403);
+      // Unsupported / injected category values are rejected before any DB access
+      const a2 = await reqJson(`/api/medical-records/requests/${uuid}/approve`, {
+        method: 'POST', token: PAT, body: { approvedCategories: ['Lab Report', 'ALL_RECORDS'] },
+      });
+      assert.equal(a2.status, 400);
+      const a3 = await reqJson(`/api/medical-records/requests/${uuid}/approve`, {
+        method: 'POST', token: PAT, body: { approvedCategories: [{ $ne: null }] },
+      });
+      assert.equal(a3.status, 400);
+      // Only the requesting doctor may verify codes
+      const v1 = await reqJson(`/api/medical-records/requests/${uuid}/verify-code`, {
+        method: 'POST', token: PAT, body: { rawCode: 'MF-AAAAAA' },
+      });
+      assert.equal(v1.status, 403);
+      // Pharmacists and receptionists can never fetch private medical documents
+      for (const token of [PHARM, REC]) {
+        const r = await reqJson(`/api/medical-records/${uuid}/signed-url`, { method: 'POST', token });
+        assert.equal(r.status, 403);
+      }
+      // Only patients revoke sessions
+      const rv = await reqJson(`/api/medical-records/sessions/${uuid}/revoke`, { method: 'POST', token: DOC, body: {} });
+      assert.equal(rv.status, 403);
+    });
+
+    await runTest('Security: CORS rejects *.run.app and unknown origins; oversize JSON rejected', async () => {
+      const evil = await reqJson('/api/health', { headers: { Origin: 'https://evil.run.app' } });
+      assert.equal(evil.headers.get('access-control-allow-origin'), null);
+      const big = await fetch(`${baseUrl}/api/auth/otp-preflight`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ x: 'a'.repeat(200_000) }),
+      });
+      assert.equal(big.status, 413);
     });
 
     await runTest('Auth: Unauthenticated requests rejected with 401', async () => {
@@ -965,7 +1045,7 @@ async function main() {
 
       // Owner without MFA denied 403
       const noMfa = await reqJson('/api/control-center/overview', {
-        token: 'token-super-admin-valid-1234567890',
+        token: 'token-owner-no-mfa-1234567890',
       });
       assert.equal(noMfa.status, 403);
       assert.equal(noMfa.json?.code, 'CONTROL_CENTER_MFA_REQUIRED');
@@ -1737,7 +1817,7 @@ async function main() {
 
   await runTest('Firebase Multi-Platform: Attached Android & iOS config files share medflow-ai-d2e10 project and sender ID', async () => {
     const androidJsonRaw = await fs.readFile(
-      path.resolve('public/assets/aistudio/google-services_d019d939.json'),
+      path.resolve('mobile-config/google-services.json'),
       'utf8'
     );
     const androidJson = JSON.parse(androidJsonRaw) as {
@@ -1745,7 +1825,7 @@ async function main() {
       client: Array<{ client_info: { android_client_info: { package_name: string } } }>;
     };
     const iosPlist = await fs.readFile(
-      path.resolve('public/assets/aistudio/GoogleService-Info_b87c6c35.plist'),
+      path.resolve('mobile-config/GoogleService-Info.plist'),
       'utf8'
     );
 

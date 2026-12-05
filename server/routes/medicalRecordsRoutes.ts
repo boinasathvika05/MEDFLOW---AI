@@ -22,6 +22,17 @@ import {
 
 export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
+  const ALLOWED_RECORD_CATEGORIES = [
+    'Prescription',
+    'Lab Report',
+    'Radiology / Imaging',
+    'Discharge Summary',
+    'Vaccination Record',
+    'Insurance / Referral',
+    'Previous Clinical Summary',
+    'Other',
+  ];
+
   const verifyCodeLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 10,
@@ -192,10 +203,11 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
     }
   );
 
-  // Patient approves doctor access request -> generates one-time code, stores salted SHA-256 hash ONLY
+  // Patient approves doctor access request -> requires recent re-auth, generates one-time code, stores salted SHA-256 hash ONLY
   router.post(
     '/api/medical-records/requests/:requestId/approve',
     auth.authenticateFirebaseUser,
+    auth.requireRecentReauth(),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { requestId } = req.params;
@@ -207,6 +219,13 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
       }
       if (!isValidUuid(requestId) || !Array.isArray(approvedCategories) || approvedCategories.length === 0) {
         res.status(400).json({ error: 'Valid requestId UUID and non-empty approvedCategories are required.' });
+        return;
+      }
+      if (
+        approvedCategories.length > ALLOWED_RECORD_CATEGORIES.length ||
+        !approvedCategories.every((c) => typeof c === 'string' && ALLOWED_RECORD_CATEGORIES.includes(c))
+      ) {
+        res.status(400).json({ error: 'approvedCategories contains an unsupported record category.' });
         return;
       }
 
@@ -226,6 +245,18 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         res.status(403).json({ error: 'Forbidden: you do not own this access request.' });
         return;
       }
+      // Only a request still awaiting the patient's decision may be approved
+      // (blocks re-opening denied / revoked / expired / already-active requests).
+      if (reqRow.status !== 'PENDING_PATIENT_APPROVAL') {
+        res.status(409).json({ error: 'This access request is no longer awaiting approval.' });
+        return;
+      }
+      // Never leave an older ACTIVE code alive for the same request.
+      await sb
+        .from('document_auth_codes')
+        .update({ status: 'REVOKED', revoked_at: new Date().toISOString() })
+        .eq('request_id', requestId)
+        .eq('status', 'ACTIVE');
 
       const rawCode = `MF-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const { hash, salt } = hashOneTimeCode(rawCode);
@@ -334,12 +365,35 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
+      // Atomically CLAIM one attempt before checking the code (compare-and-set on attempt_count).
+      // Parallel guesses cannot exceed max_attempts because each must win this update.
+      const { data: claimed } = await sb
+        .from('document_auth_codes')
+        .update({ attempt_count: (codeRow.attempt_count ?? 0) + 1 })
+        .eq('id', codeRow.id)
+        .eq('status', 'ACTIVE')
+        .eq('attempt_count', codeRow.attempt_count ?? 0)
+        .select('id')
+        .maybeSingle();
+      if (!claimed) {
+        res.status(409).json({ error: 'Concurrent verification detected. Please retry once.' });
+        return;
+      }
+
       const matched = verifyOneTimeCodeHash(rawCode, codeRow.code_hash, codeRow.code_salt);
       if (!matched) {
-        await sb
-          .from('document_auth_codes')
-          .update({ attempt_count: (codeRow.attempt_count ?? 0) + 1 })
-          .eq('id', codeRow.id);
+        await recordAuditLog({
+          actorUid: user.uid,
+          actorEmail: user.email,
+          actorRole: user.platformRole,
+          action: 'MEDICAL_RECORD_CODE_VERIFY_FAILED',
+          targetType: 'document_access_requests',
+          targetId: requestId,
+          hospitalId: codeRow.hospital_id,
+          branchId: codeRow.branch_id,
+          outcome: 'DENIED',
+          requestId: req.requestId,
+        });
         res.status(403).json({ error: 'Invalid authorization code.' });
         return;
       }
@@ -347,7 +401,18 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
       const nowIso = new Date().toISOString();
       const sessionExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-      await sb.from('document_auth_codes').update({ status: 'USED', used_at: nowIso }).eq('id', codeRow.id);
+      // Atomically CONSUME the code: only one concurrent request can flip ACTIVE -> USED.
+      const { data: consumed } = await sb
+        .from('document_auth_codes')
+        .update({ status: 'USED', used_at: nowIso })
+        .eq('id', codeRow.id)
+        .eq('status', 'ACTIVE')
+        .select('id')
+        .maybeSingle();
+      if (!consumed) {
+        res.status(409).json({ error: 'Authorization code was already used.' });
+        return;
+      }
 
       const { data: approvalRow } = await sb
         .from('document_access_approvals')
@@ -374,6 +439,19 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         .single();
 
       await sb.from('document_access_requests').update({ status: 'ACTIVE' }).eq('id', requestId);
+
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'MEDICAL_RECORD_ACCESS_SESSION_OPENED',
+        targetType: 'document_access_sessions',
+        targetId: accessSession?.id ?? requestId,
+        hospitalId: codeRow.hospital_id,
+        branchId: codeRow.branch_id,
+        outcome: 'SUCCESS',
+        requestId: req.requestId,
+      });
 
       res.json({ session: accessSession });
     }

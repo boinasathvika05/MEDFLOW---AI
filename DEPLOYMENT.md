@@ -73,7 +73,7 @@ Configure these in your hosting environment (never commit secrets to git):
 - **Install & Build**: `npm install && npm run build`
 - **Run API & Domain Regression Tests**: `npx tsx tests/security-and-domain.test.ts`
 - **Run Real PostgreSQL RLS Integration Tests** (disposable test DB only): `TEST_DATABASE_URL="postgresql://..." npx tsx tests/postgres-rls-integration.test.ts`
-- **Start Production**: `NODE_ENV=production npm start`
+- **Start Production**: `NODE_ENV=production npm start` (runs via tsx)
 - **Health Probes**:
   - `GET /api/health` — verifies `applicationRunning`, `databaseReachable`, `databaseSchemaReady`, `authenticationConfigured`, `storageConfigured`, `realtimeConfigured`, `aiConfigured`, and `productionReady`.
   - `GET /api/supabase/health` — read-only Supabase connectivity check.

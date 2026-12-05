@@ -43,14 +43,42 @@ export function getFirebaseConfigSource(): 'env' | 'applet-config' | 'unconfigur
   return 'unconfigured';
 }
 
+/**
+ * Returns the single configured Platform Super Admin email from process.env.
+ * Fails closed (returns empty string) when unset so NO account can assume
+ * platform_super_admin privileges without explicit server configuration.
+ */
+export function getPlatformSuperAdminEmail(): string {
+  return (process.env.PLATFORM_SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+}
+
+/**
+ * Optional comma-separated IP / CIDR allow-list for Platform Super Admin endpoints.
+ * When empty, IP restriction is disabled; when non-empty, only listed IPs/CIDRs are permitted.
+ */
+export function getSuperAdminAllowedIps(): string[] {
+  return (process.env.SUPER_ADMIN_ALLOWED_IPS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Optional strict enforcement requiring a hardware security key / WebAuthn / passkey
+ * second factor for Platform Super Admin accounts (standard MFA is always mandatory).
+ */
+export function isSuperAdminHardwareKeyRequired(): boolean {
+  return (process.env.SUPER_ADMIN_REQUIRE_HARDWARE_KEY || '').trim().toLowerCase() === 'true';
+}
+
 export const ENV = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   IS_PRODUCTION: process.env.NODE_ENV === 'production',
   PORT: Number(process.env.PORT) || 3000,
   APP_URL: process.env.APP_URL?.trim() || '',
-  PLATFORM_SUPER_ADMIN_EMAIL: (
-    process.env.PLATFORM_SUPER_ADMIN_EMAIL?.trim() || 'boinasathvika05@gmail.com'
-  ).toLowerCase(),
+  get PLATFORM_SUPER_ADMIN_EMAIL(): string {
+    return getPlatformSuperAdminEmail();
+  },
   DOCUMENT_SIGNING_SECRET:
     process.env.DOCUMENT_SIGNING_SECRET?.trim() || crypto.randomBytes(32).toString('hex'),
   SUPABASE_URL: normalizeSupabaseOriginUrl(
@@ -130,3 +158,21 @@ export function getSupabaseServerClient(): SupabaseClient | null {
   }
   return cachedServiceClient;
 }
+
+/**
+ * Fail fast in production when critical secrets are missing/placeholder or demo mode is on.
+ */
+export function assertProductionSecurityConfig(): void {
+  if (!ENV.IS_PRODUCTION) return;
+  const problems: string[] = [];
+  const bad = (v: string | undefined) => !v || v.trim().length < 16 || /YOUR_|MY_|changeme|example/i.test(v);
+  if (bad(process.env.DOCUMENT_SIGNING_SECRET)) problems.push('DOCUMENT_SIGNING_SECRET');
+  if (bad(process.env.SUPABASE_SERVICE_ROLE_KEY)) problems.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (!process.env.PLATFORM_SUPER_ADMIN_EMAIL?.trim()) problems.push('PLATFORM_SUPER_ADMIN_EMAIL');
+  if (!process.env.APP_URL?.trim()) problems.push('APP_URL');
+  if (process.env.VITE_ENABLE_DEMO_MODE === 'true') problems.push('VITE_ENABLE_DEMO_MODE must be "false"');
+  if (problems.length > 0) {
+    throw new Error(`Refusing to start in production. Fix configuration: ${problems.join(', ')}`);
+  }
+}
+

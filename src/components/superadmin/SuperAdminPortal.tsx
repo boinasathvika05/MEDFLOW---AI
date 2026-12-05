@@ -987,7 +987,10 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                     Single Platform Super Admin Lock
                   </h2>
                   <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                    Authorized owner account: <span className="font-mono text-[#0F172A]">{PLATFORM_SUPER_ADMIN_EMAIL}</span>.
+                    Authorized owner account:{' '}
+                    <span className="font-mono text-[#0F172A]">
+                      {PLATFORM_SUPER_ADMIN_EMAIL || 'Configured via PLATFORM_SUPER_ADMIN_EMAIL'}
+                    </span>.
                     No other user can be created or promoted to Platform Super Admin in application logic or database schema.
                   </p>
                   <div className="mt-4">

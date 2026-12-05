@@ -272,7 +272,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
         setErr(res.error || 'Unable to send password reset email.');
         return;
       }
-      setInfo(`Password reset link sent to ${email.trim()}. Check your inbox.`);
+      setInfo(
+        'If an account exists for that email address, a password reset link has been sent. Check your inbox.'
+      );
     } finally {
       setBusy(false);
     }
@@ -371,7 +373,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   required
                   value={saEmail}
                   onChange={(e) => setSaEmail(e.target.value)}
-                  placeholder={PLATFORM_SUPER_ADMIN_EMAIL}
+                  placeholder={PLATFORM_SUPER_ADMIN_EMAIL || 'owner@organization.org'}
                   className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
                 />
               </div>

@@ -11,9 +11,10 @@ import {
   isSupabaseConfigured,
   isSupabaseJwtBridgeConfigured,
 } from '../config/env';
+import type { createAuthMiddleware } from '../middleware/auth';
 import { REQUIRED_STORAGE_BUCKETS } from '../services/storageService';
 
-export function createHealthRouter(): Router {
+export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
   const probeSupabase = async () => {
@@ -124,8 +125,13 @@ export function createHealthRouter(): Router {
     }
   };
 
-  // Comprehensive honest readiness report (never exposes keys, URLs, or internal secrets)
-  router.get('/api/health', async (_req: Request, res: Response) => {
+  // Public liveness probe: reveals nothing about configuration.
+  router.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok', applicationRunning: true, checkedAt: new Date().toISOString() });
+  });
+
+  // Detailed readiness report (Super Admin only; never exposes keys, URLs, or internal secrets)
+  router.get('/api/health/details', auth.authenticateFirebaseUser, auth.requirePlatformSuperAdmin, async (_req: Request, res: Response) => {
     const db = await probeSupabase();
     res.json({
       applicationRunning: true,

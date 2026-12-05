@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import { revokeUserSessions } from '../services/sessionSecurityService';
 import {
   createPrivateSignedUrl,
   revokePrivateDocument,
@@ -130,11 +131,12 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
-  // Activate / Suspend / Deactivate hospital (Super Admin ONLY)
+  // Activate / Suspend / Deactivate hospital (Super Admin ONLY + recent re-auth)
   router.patch(
     '/api/platform/hospitals/:hospitalId/status',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    auth.requireRecentReauth(),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
@@ -431,11 +433,12 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
-  // Assign / Revoke Hospital Admin membership (Super Admin ONLY — cannot assign platform_super_admin)
+  // Assign / Revoke Hospital Admin membership (Super Admin ONLY + recent re-auth)
   router.post(
     '/api/platform/admins/assign',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    auth.requireRecentReauth(),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, targetUid, branchId } = req.body as {
@@ -476,6 +479,19 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
+      // Force re-login for newly assigned Hospital Admin
+      await revokeUserSessions({
+        targetUid: targetUid.trim(),
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: 'ASSIGN_HOSPITAL_ADMIN',
+        hospitalId,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
+
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
@@ -496,6 +512,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/platform/admins/:membershipId/revoke',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    auth.requireRecentReauth(),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { membershipId } = req.params;
@@ -520,6 +537,19 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         res.status(404).json({ error: 'Membership not found.' });
         return;
       }
+
+      // Force immediate re-login / session termination for revoked Hospital Admin
+      await revokeUserSessions({
+        targetUid: data.user_uid,
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        reason: 'REVOKE_HOSPITAL_ADMIN',
+        hospitalId: data.hospital_id,
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      });
 
       await recordAuditLog({
         actorUid: user.uid,

@@ -35,6 +35,19 @@ export interface ServerAuthProfile {
     hospitalStatus: string;
     hospitalOperationalActive: boolean;
   }>;
+  mfaVerified?: boolean;
+  mfaFactor?: string | null;
+  mfaRequired?: boolean;
+  mfaRecommended?: boolean;
+  idleTimeoutMinutes?: number;
+  absoluteSessionMaxHours?: number;
+  newDeviceAlert?: {
+    detected: boolean;
+    deviceFingerprint: string;
+    detectedAt: string;
+    userAgentSummary: string;
+    message?: string;
+  } | null;
   databaseConfigured?: boolean;
   authSource: 'firebase-id-token';
 }
