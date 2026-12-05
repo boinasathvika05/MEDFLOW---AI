@@ -420,7 +420,13 @@ export function verifySignedDemoDocumentToken(
 
 export function isDemoModeEnabledOnServer(): boolean {
   const disabled = (process.env.DISABLE_DEMO_ENVIRONMENT || '').trim().toLowerCase();
-  return disabled !== 'true';
+  if (disabled === 'true') return false;
+  // Fail closed in production: the demo environment (public demo logins) must be switched ON
+  // explicitly with ENABLE_DEMO_ENVIRONMENT=true. Outside production it stays on by default.
+  if (process.env.NODE_ENV === 'production') {
+    return (process.env.ENABLE_DEMO_ENVIRONMENT || '').trim().toLowerCase() === 'true';
+  }
+  return true;
 }
 
 export function extractBearerToken(req: Request): string | null {

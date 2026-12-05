@@ -10,13 +10,26 @@ import {
   uploadPrivateDocument,
   validateAndDecodeUpload,
 } from '../services/storageService';
-import { isValidUuid } from '../utils/security';
+import { createRateLimiter, isValidUuid } from '../utils/security';
+import {
+  validateBody,
+  adminAssignBody,
+  applicationDecisionBody,
+  documentUploadBody,
+  hospitalApplicationBody,
+  hospitalStatusBody,
+  simpleUploadBody,
+  superAdminPromoteBody,
+} from '../utils/validate';
 
 export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
+  // Unauthenticated endpoint that writes an audit row: cap it so it cannot flood the audit log.
+  const promoteLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 10, keyPrefix: 'super-admin-promote' });
+
   // Permanently block any attempt to create or promote another Platform Super Admin
-  router.post('/api/platform/super-admin/promote', async (req: Request, res: Response) => {
+  router.post('/api/platform/super-admin/promote', promoteLimiter, validateBody(superAdminPromoteBody), async (req: Request, res: Response) => {
     await recordAuditLog({
       actorUid: req.authUser?.uid ?? null,
       actorRole: req.authUser?.platformRole ?? 'anonymous',
@@ -137,7 +150,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
     auth.requireRecentReauth(),
-    async (req: Request, res: Response) => {
+    validateBody(hospitalStatusBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { action, reason } = req.body as {
@@ -219,7 +232,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/platform/applications',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(hospitalApplicationBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const body = req.body as {
         legalName?: string;
@@ -308,7 +321,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/platform/applications/:applicationId/decision',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
-    async (req: Request, res: Response) => {
+    validateBody(applicationDecisionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { applicationId } = req.params;
       const { decision, notes } = req.body as {
@@ -439,7 +452,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
     auth.requireRecentReauth(),
-    async (req: Request, res: Response) => {
+    validateBody(adminAssignBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, targetUid, branchId } = req.body as {
         hospitalId?: string;
@@ -571,7 +584,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/platform/documents/upload',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(documentUploadBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { applicationId, fileName, mimeType, base64Data, documentType } = req.body as {
         applicationId?: string;
@@ -796,7 +809,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/logo',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(simpleUploadBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { fileName, mimeType, base64Data } = req.body as {
@@ -852,7 +865,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/patients/:patientId/avatar',
     auth.authenticateFirebaseUser,
     auth.requirePatientOwnership('patientId'),
-    async (req: Request, res: Response) => {
+    validateBody(simpleUploadBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { patientId } = req.params;
       const { fileName, mimeType, base64Data } = req.body as {

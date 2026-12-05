@@ -710,6 +710,30 @@ async function main() {
       assert.equal(big.status, 413);
     });
 
+    await runTest('Validation (zod): bad types/enums rejected with 400, unauthenticated still 401, secrets not echoed', async () => {
+      const uuid = '11111111-1111-4111-8111-111111111111';
+      const SA = 'token-super-admin-valid-1234567890';
+      const bad1 = await reqJson(`/api/platform/hospitals/${uuid}/status`, {
+        method: 'PATCH', token: SA, body: { action: 'DELETE_EVERYTHING' },
+      });
+      assert.equal(bad1.status, 400);
+      assert.equal(bad1.json?.code, 'VALIDATION_FAILED');
+      assert.ok(!JSON.stringify(bad1.json).includes('DELETE_EVERYTHING'), 'submitted value must not be echoed');
+      const bad2 = await reqJson(`/api/platform/applications/${uuid}/decision`, {
+        method: 'POST', token: SA, body: { decision: { $ne: null } },
+      });
+      assert.equal(bad2.status, 400);
+      const bad3 = await reqJson('/api/auth/profile', {
+        method: 'PATCH', token: 'token-patient-a-valid-1234567890', body: { fullName: 'x'.repeat(5000) },
+      });
+      assert.equal(bad3.status, 400);
+      // Auth runs before validation: no token -> 401, not 400
+      const unauth = await reqJson(`/api/platform/hospitals/${uuid}/status`, {
+        method: 'PATCH', body: { action: 'BOGUS' },
+      });
+      assert.equal(unauth.status, 401);
+    });
+
     await runTest('Auth: Unauthenticated requests rejected with 401', async () => {
       const r1 = await reqJson('/api/auth/me');
       const r2 = await reqJson('/api/platform/hospitals/generate-id', { method: 'POST', body: {} });

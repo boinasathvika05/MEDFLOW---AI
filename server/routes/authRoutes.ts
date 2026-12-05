@@ -26,6 +26,19 @@ import {
   SENSITIVE_ACTION_REAUTH_MAX_AGE_SEC,
 } from '../services/sessionSecurityService';
 import { createRateLimiter, isValidUuid } from '../utils/security';
+import {
+  validateBody,
+  authPreflightBody,
+  branchMembershipBody,
+  hospitalMembershipBody,
+  membershipDecisionBody,
+  patientRegistrationBody,
+  profileUpdateBody,
+  realtimeTokenBody,
+  registrationDecisionBody,
+  revokeSessionsBody,
+  switchContextBody,
+} from '../utils/validate';
 
 function signHs256Jwt(payload: Record<string, unknown>, secret: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -135,12 +148,12 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     });
   };
 
-  router.post('/api/auth/otp-preflight', otpPreflightLimiter, handleAuthPreflight);
-  router.post('/api/auth/login-preflight', otpPreflightLimiter, handleAuthPreflight);
+  router.post('/api/auth/otp-preflight', otpPreflightLimiter, validateBody(authPreflightBody), handleAuthPreflight);
+  router.post('/api/auth/login-preflight', otpPreflightLimiter, validateBody(authPreflightBody), handleAuthPreflight);
 
   // Records a failed login or OTP verification attempt (per-account + per-IP progressive lockout)
   // Always returns a generic error message to prevent account enumeration.
-  router.post('/api/auth/login-failure', async (req: Request, res: Response) => {
+  router.post('/api/auth/login-failure', validateBody(authPreflightBody), async (req: Request, res: Response) => {
     const channel = String(req.body?.channel || 'email-login').slice(0, 32);
     const accountIdentifier =
       typeof req.body?.accountIdentifier === 'string'
@@ -357,7 +370,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/auth/switch-context',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(switchContextBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.body?.hospitalId || '').trim();
       const branchId = req.body?.branchId ? String(req.body.branchId).trim() : null;
@@ -492,7 +505,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/auth/revoke-sessions',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(revokeSessionsBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const targetUid =
         user.platformRole === 'platform_super_admin' && req.body?.targetUid
@@ -571,7 +584,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     auth.authenticateFirebaseUser,
     auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(hospitalMembershipBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const targetUserUid = String(req.body?.userUid || '').trim();
@@ -653,7 +666,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     auth.authenticateFirebaseUser,
     auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(membershipDecisionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const membershipId = String(req.params.membershipId);
@@ -742,7 +755,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     auth.authenticateFirebaseUser,
     auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(branchMembershipBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const targetUserUid = String(req.body?.userUid || '').trim();
@@ -852,7 +865,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     auth.authenticateFirebaseUser,
     auth.requireRecentReauth(),
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(membershipDecisionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const membershipId = String(req.params.membershipId);
@@ -989,7 +1002,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/patients/hospital-registrations',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(patientRegistrationBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       if (user.platformRole !== 'patient' || !user.patientId) {
         res.status(403).json({
@@ -1165,7 +1178,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     '/api/hospitals/:hospitalId/patient-registrations/:registrationId/decision',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(registrationDecisionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const registrationId = String(req.params.registrationId);
@@ -1242,7 +1255,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/auth/realtime-token',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(realtimeTokenBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const requestedHospitalId = req.body?.hospitalId ? String(req.body.hospitalId).trim() : null;
       const requestedBranchId = req.body?.branchId ? String(req.body.branchId).trim() : null;
@@ -1337,7 +1350,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   );
 
   // Update own non-privileged profile fields (role/active escalation strictly ignored & blocked)
-  router.patch('/api/auth/profile', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
+  router.patch('/api/auth/profile', auth.authenticateFirebaseUser, validateBody(profileUpdateBody), async (req: Request, res: Response) => {
     const user = req.authUser!;
     const { fullName, phone } = req.body as { fullName?: string; phone?: string };
     const cleanName = typeof fullName === 'string' ? fullName.trim().slice(0, 120) : undefined;

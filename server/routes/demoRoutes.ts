@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { createRateLimiter } from '../utils/security';
 import {
   authenticateDemoUser,
   DEMO_ACCOUNT_REGISTRY,
@@ -39,6 +40,9 @@ import {
 export function createDemoRouter(): Router {
   const router = Router();
 
+  // Public demo endpoints: cap session issuance and reset so they cannot be abused.
+  const demoSessionLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 30, keyPrefix: 'demo-session' });
+
   // Guard all /api/demo/* endpoints when demo mode is explicitly disabled on server
   router.use('/api/demo', (_req: Request, res: Response, next) => {
     if (!isDemoModeEnabledOnServer()) {
@@ -61,7 +65,7 @@ export function createDemoRouter(): Router {
    * Accepts ONLY an `accountKey` from the server-side registry.
    * NEVER trusts client-supplied role, uid, or hospitalId.
    */
-  router.post('/api/demo/session', (req: Request, res: Response) => {
+  router.post('/api/demo/session', demoSessionLimiter, (req: Request, res: Response) => {
     const accountKey = String(req.body?.accountKey || '').trim() as DemoAccountKey;
     if (!accountKey || !Object.prototype.hasOwnProperty.call(DEMO_ACCOUNT_REGISTRY, accountKey)) {
       res.status(400).json({
@@ -125,7 +129,7 @@ export function createDemoRouter(): Router {
   });
 
   // Safe repeatable reset of ONLY the dedicated demo tenant
-  router.post('/api/demo/reset', async (req: Request, res: Response) => {
+  router.post('/api/demo/reset', demoSessionLimiter, async (req: Request, res: Response) => {
     if (req.body?.confirm !== true) {
       res.status(400).json({
         error: 'Explicit confirmation ({ confirm: true }) is required to reset Demo Mode data.',
