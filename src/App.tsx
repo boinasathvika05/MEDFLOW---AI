@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 import { MediFlowProvider, useMediFlow } from './context/MediFlowContext';
 import { AuthFlow } from './components/auth/AuthFlow';
+import { DemoControlDashboard } from './components/demo/DemoControlDashboard';
+import { DemoWorkflowBar } from './components/demo/DemoWorkflowBar';
 import {
   AdminLayout,
   DoctorLayout,
@@ -62,7 +64,7 @@ const ToastStack: React.FC = () => {
 };
 
 const MediFlowRouter: React.FC = () => {
-  const { session, authInitializing } = useMediFlow();
+  const { session, authInitializing, demoDashboardOpen } = useMediFlow();
   const [unauthRedirect, setUnauthRedirect] = useState<{
     portal?: PortalLoginTarget;
     notice?: string;
@@ -103,6 +105,10 @@ const MediFlowRouter: React.FC = () => {
     window.addEventListener('popstate', evaluateUnauthPath);
     return () => window.removeEventListener('popstate', evaluateUnauthPath);
   }, [session, authInitializing]);
+
+  if (demoDashboardOpen) {
+    return <DemoControlDashboard />;
+  }
 
   if (authInitializing) {
     return (
@@ -151,6 +157,7 @@ export default function App() {
   return (
     <MediFlowProvider>
       <MediFlowRouter />
+      <DemoWorkflowBar />
       <ToastStack />
     </MediFlowProvider>
   );

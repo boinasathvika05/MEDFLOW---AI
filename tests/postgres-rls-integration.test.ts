@@ -198,14 +198,28 @@ const IDS = {
   floorA2: '21000000-0000-4000-8000-000000001102',
   floorB1: '21000000-0000-4000-8000-000000001103',
   nodeA1: '22000000-0000-4000-8000-000000001201',
+  nodeA1b: '22000000-0000-4000-8000-000000001211',
   nodeA2: '22000000-0000-4000-8000-000000001202',
+  nodeA2b: '22000000-0000-4000-8000-000000001212',
   nodeB1: '22000000-0000-4000-8000-000000001203',
+  edgeA1: '22000000-0000-4000-8000-000000001221',
+  edgeA2: '22000000-0000-4000-8000-000000001222',
   beaconA1: '23000000-0000-4000-8000-000000001301',
+  beaconA2: '23000000-0000-4000-8000-000000001302',
+  promoA1: '24000000-0000-4000-8000-000000001401',
+  promoA2: '24000000-0000-4000-8000-000000001402',
+  promoHospWide: '24000000-0000-4000-8000-000000001403',
+  auditEventA1: '25000000-0000-4000-8000-000000001501',
+  auditEventA2: '25000000-0000-4000-8000-000000001502',
+  docUbmA1: 'a1000000-0000-4000-8000-000000000311',
+  docPendingA1: 'a1000000-0000-4000-8000-000000000312',
+  docSuspendedA1: 'a1000000-0000-4000-8000-000000000313',
 };
 
 const UIDS = {
   superAdmin: 'rls-test-uid-super-admin',
   adminA: 'rls-test-uid-admin-a',
+  adminA1Only: 'rls-test-uid-admin-a1-only',
   adminB: 'rls-test-uid-admin-b',
   adminRevoked: 'rls-test-uid-admin-revoked',
   adminSuspended: 'rls-test-uid-admin-suspended',
@@ -213,6 +227,9 @@ const UIDS = {
   pharmA1: 'rls-test-uid-pharm-a1',
   docA1: 'rls-test-uid-doc-a1',
   docB1: 'rls-test-uid-doc-b1',
+  branchOnlyUbmA1: 'rls-test-uid-ubm-doc-a1',
+  pendingDocA1: 'rls-test-uid-pending-doc-a1',
+  suspendedDocA1: 'rls-test-uid-suspended-doc-a1',
   pat1: 'rls-test-uid-pat-1',
   pat2: 'rls-test-uid-pat-2',
   pat3: 'rls-test-uid-pat-3',
@@ -353,11 +370,27 @@ async function applyMigrationsAndVerifyLegacy006(client: SqlClient, applyMigrati
     );
     await client.exec(sql006);
 
-    // Re-apply 004, 005, 006 once more to verify strict idempotency!
+    // Run read-only preflight_migration_007.sql before applying Migration 007
+    const preflight007Sql = await fs.readFile(path.resolve('supabase/scripts/preflight_migration_007.sql'), 'utf8');
+    const preflight007Res = await client.query<{ check_name: string; violation_count: number }>(preflight007Sql);
+    const blocking007 = preflight007Res.rows.filter(
+      (r) => !r.check_name.startsWith('13_') && Number(r.violation_count) > 0
+    );
+    assert.deepEqual(blocking007, [], `Preflight 007 must have zero blocking violations: ${JSON.stringify(blocking007)}`);
+
+    // Apply Migration 007
+    const sql007 = await fs.readFile(
+      path.resolve('supabase/migrations', '007_mediflow_rls_fk_and_schema_hardening.sql'),
+      'utf8'
+    );
+    await client.exec(sql007);
+
+    // Re-apply 004, 005, 006, 007 once more to verify strict idempotency!
     for (const file of [
       '004_mediflow_rls_and_transactional_ops.sql',
       '005_mediflow_enterprise_expansion.sql',
       '006_mediflow_patient_registration_approval.sql',
+      '007_mediflow_rls_fk_and_schema_hardening.sql',
     ]) {
       const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
       await client.exec(sql);
@@ -409,6 +442,7 @@ async function seedFixture(client: SqlClient): Promise<void> {
 
   const users: Array<[string, string, string, string]> = [
     [UIDS.adminA, 'rls-admin-a@mediflow.test', 'Admin A', 'hospital_admin'],
+    [UIDS.adminA1Only, 'rls-admin-a1-only@mediflow.test', 'Admin A1 Branch-Only', 'hospital_admin'],
     [UIDS.adminB, 'rls-admin-b@mediflow.test', 'Admin B', 'hospital_admin'],
     [UIDS.adminRevoked, 'rls-admin-revoked@mediflow.test', 'Revoked Admin', 'hospital_admin'],
     [UIDS.adminSuspended, 'rls-admin-susp@mediflow.test', 'Suspended Admin', 'hospital_admin'],
@@ -416,6 +450,9 @@ async function seedFixture(client: SqlClient): Promise<void> {
     [UIDS.pharmA1, 'rls-pharm-a1@mediflow.test', 'Pharmacist A1', 'pharmacist'],
     [UIDS.docA1, 'rls-doc-a1@mediflow.test', 'Doctor A1', 'doctor'],
     [UIDS.docB1, 'rls-doc-b1@mediflow.test', 'Doctor B1', 'doctor'],
+    [UIDS.branchOnlyUbmA1, 'rls-ubm-doc-a1@mediflow.test', 'UBM Doctor A1 Only', 'doctor'],
+    [UIDS.pendingDocA1, 'rls-pending-doc-a1@mediflow.test', 'Pending Doctor A1', 'doctor'],
+    [UIDS.suspendedDocA1, 'rls-suspended-doc-a1@mediflow.test', 'Suspended Doctor A1', 'doctor'],
     [UIDS.pat1, 'rls-pat-1@mediflow.test', 'Patient One', 'patient'],
     [UIDS.pat2, 'rls-pat-2@mediflow.test', 'Patient Two', 'patient'],
     [UIDS.pat3, 'rls-pat-3@mediflow.test', 'Patient Three (Pending)', 'patient'],
@@ -460,7 +497,7 @@ async function seedFixture(client: SqlClient): Promise<void> {
     [IDS.branchA1, IDS.branchA2, IDS.branchB1, IDS.branchSusp1, IDS.hospA, IDS.hospB, IDS.hospSusp]
   );
 
-  // Memberships (including revoked admin, suspended hospital admin, and Hospital B doctor)
+  // Memberships (including branch-restricted admin A1, UBM-only doctor A1, pending/suspended/revoked memberships)
   await client.query(
     `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, revoked_at, membership_status, all_branches_access)
      values
@@ -471,7 +508,10 @@ async function seedFixture(client: SqlClient): Promise<void> {
        ($5, $9, $12, 'receptionist', true, null, 'APPROVED', false),
        ($6, $9, $12, 'pharmacist', true, null, 'APPROVED', false),
        ($7, $9, $12, 'doctor', true, null, 'APPROVED', false),
-       ($8, $10, $13, 'doctor', true, null, 'APPROVED', false)`,
+       ($8, $10, $13, 'doctor', true, null, 'APPROVED', false),
+       ($15, $9, $12, 'hospital_admin', true, null, 'APPROVED', false),
+       ($16, $9, $12, 'doctor', false, null, 'PENDING', false),
+       ($17, $9, $12, 'doctor', false, null, 'SUSPENDED', false)`,
     [
       UIDS.adminA,
       UIDS.adminB,
@@ -487,7 +527,19 @@ async function seedFixture(client: SqlClient): Promise<void> {
       IDS.branchA1,
       IDS.branchB1,
       IDS.branchSusp1,
+      UIDS.adminA1Only,
+      UIDS.pendingDocA1,
+      UIDS.suspendedDocA1,
     ]
+  );
+
+  // Branch-only membership via user_branch_memberships (NO hospital_memberships row) + pending UBM row
+  await client.query(
+    `insert into public.user_branch_memberships (user_uid, hospital_id, branch_id, role, membership_status, active)
+     values
+       ($1, $3, $4, 'doctor', 'APPROVED', true),
+       ($2, $3, $4, 'doctor', 'PENDING', false)`,
+    [UIDS.branchOnlyUbmA1, UIDS.pendingDocA1, IDS.hospA, IDS.branchA1]
   );
 
   // Departments
@@ -500,7 +552,7 @@ async function seedFixture(client: SqlClient): Promise<void> {
     [IDS.deptA1, IDS.deptA2, IDS.deptB1, IDS.hospA, IDS.hospB, IDS.branchA1, IDS.branchA2, IDS.branchB1]
   );
 
-  // Doctors
+  // Doctors (including UBM-only doctor A1, pending doctor A1, and suspended doctor A1)
   await client.query(
     `insert into public.doctors (
        id, hospital_id, branch_id, department_id, user_uid,
@@ -508,7 +560,10 @@ async function seedFixture(client: SqlClient): Promise<void> {
      ) values
        ($1, $4, $6, $9, $12, 'Dr. Alpha One', 'doc-a1@mediflow.test', 'Cardiology', 'LIC-A1-99', '201'),
        ($2, $4, $7, $10, null, 'Dr. Alpha Two', 'doc-a2@mediflow.test', 'Orthopedics', 'LIC-A2-99', '301'),
-       ($3, $5, $8, $11, $13, 'Dr. Beta One', 'doc-b1@mediflow.test', 'Neurology', 'LIC-B1-99', '401')`,
+       ($3, $5, $8, $11, $13, 'Dr. Beta One', 'doc-b1@mediflow.test', 'Neurology', 'LIC-B1-99', '401'),
+       ($14, $4, $6, $9, $17, 'Dr. UBM Alpha One', 'ubm-doc-a1@mediflow.test', 'Cardiology', 'LIC-A1-UBM', '202'),
+       ($15, $4, $6, $9, $18, 'Dr. Pending Alpha One', 'pending-doc-a1@mediflow.test', 'Cardiology', 'LIC-A1-PEND', '203'),
+       ($16, $4, $6, $9, $19, 'Dr. Suspended Alpha One', 'suspended-doc-a1@mediflow.test', 'Cardiology', 'LIC-A1-SUSP', '204')`,
     [
       IDS.docA1,
       IDS.docA2,
@@ -523,6 +578,12 @@ async function seedFixture(client: SqlClient): Promise<void> {
       IDS.deptB1,
       UIDS.docA1,
       UIDS.docB1,
+      IDS.docUbmA1,
+      IDS.docPendingA1,
+      IDS.docSuspendedA1,
+      UIDS.branchOnlyUbmA1,
+      UIDS.pendingDocA1,
+      UIDS.suspendedDocA1,
     ]
   );
 
@@ -721,7 +782,7 @@ async function seedFixture(client: SqlClient): Promise<void> {
     [IDS.docReq1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA1, IDS.deptA1]
   );
 
-  // Indoor Navigation Floors & Nodes (Hospital A1, A2, and Hospital B1)
+  // Indoor Navigation Floors, Nodes, Edges & Beacons (Hospital A1, A2, and Hospital B1)
   await client.query(
     `insert into public.indoor_floors (id, hospital_id, branch_id, floor_number, floor_name, created_by_uid)
      values
@@ -735,10 +796,77 @@ async function seedFixture(client: SqlClient): Promise<void> {
     `insert into public.indoor_navigation_nodes (
        id, hospital_id, branch_id, floor_id, x, y, location_name, location_type
      ) values
-       ($1, $4, $6, $9, 10, 10, 'Alpha North Lobby', 'ENTRANCE'),
-       ($2, $4, $7, $10, 20, 20, 'Alpha South Lobby', 'ENTRANCE'),
-       ($3, $5, $8, $11, 30, 30, 'Beta Lobby', 'ENTRANCE')`,
-    [IDS.nodeA1, IDS.nodeA2, IDS.nodeB1, IDS.hospA, IDS.hospB, IDS.branchA1, IDS.branchA2, IDS.branchB1, IDS.floorA1, IDS.floorA2, IDS.floorB1]
+       ($1, $6, $8, $11, 10, 10, 'Alpha North Lobby', 'ENTRANCE'),
+       ($2, $6, $8, $11, 15, 15, 'Alpha North Lab', 'LABORATORY'),
+       ($3, $6, $9, $12, 20, 20, 'Alpha South Lobby', 'ENTRANCE'),
+       ($4, $6, $9, $12, 25, 25, 'Alpha South Lab', 'LABORATORY'),
+       ($5, $7, $10, $13, 30, 30, 'Beta Lobby', 'ENTRANCE')`,
+    [
+      IDS.nodeA1,
+      IDS.nodeA1b,
+      IDS.nodeA2,
+      IDS.nodeA2b,
+      IDS.nodeB1,
+      IDS.hospA,
+      IDS.hospB,
+      IDS.branchA1,
+      IDS.branchA2,
+      IDS.branchB1,
+      IDS.floorA1,
+      IDS.floorA2,
+      IDS.floorB1,
+    ]
+  );
+
+  await client.query(
+    `insert into public.indoor_navigation_edges (
+       id, hospital_id, branch_id, from_node_id, to_node_id, distance_meters
+     ) values
+       ($1, $3, $4, $6, $7, 12.5),
+       ($2, $3, $5, $8, $9, 14.0)`,
+    [IDS.edgeA1, IDS.edgeA2, IDS.hospA, IDS.branchA1, IDS.branchA2, IDS.nodeA1, IDS.nodeA1b, IDS.nodeA2, IDS.nodeA2b]
+  );
+
+  await client.query(
+    `insert into public.indoor_positioning_beacons (
+       id, hospital_id, branch_id, floor_id, node_id, protocol, hardware_identifier, x, y
+     ) values
+       ($1, $2, $3, $4, $5, 'BLE_IBEACON', 'HW-SEED-A2', 20, 20)`,
+    [IDS.beaconA2, IDS.hospA, IDS.branchA2, IDS.floorA2, IDS.nodeA2]
+  );
+
+  // Hospital Promotions (Branch A1, Branch A2, and Hospital-Wide branch_id IS NULL)
+  await client.query(
+    `insert into public.hospital_promotions (
+       id, hospital_id, branch_id, title, description, category, valid_from, valid_until, active, created_by_uid
+     ) values
+       ($1, $4, $5, 'Branch A1 Cardio Camp', 'North wing screening', 'preventive-campaign', current_date, current_date + 30, true, $7),
+       ($2, $4, $6, 'Branch A2 Ortho Camp', 'South wing screening', 'preventive-campaign', current_date, current_date + 30, true, $7),
+       ($3, $4, null, 'Hospital A Annual Checkup', 'All branches campaign', 'health-package', current_date, current_date + 30, true, $7)`,
+    [IDS.promoA1, IDS.promoA2, IDS.promoHospWide, IDS.hospA, IDS.branchA1, IDS.branchA2, UIDS.adminA]
+  );
+
+  // Document Access Audit Events (Branch A1 and Branch A2)
+  await client.query(
+    `insert into public.document_access_audit_events (
+       id, hospital_id, branch_id, patient_id, doctor_id, document_id, event_type, actor_uid, actor_role
+     ) values
+       ($1, $3, $4, $6, $8, $9, 'SIGNED_URL_ISSUED', $11, 'patient'),
+       ($2, $3, $5, $7, null, $10, 'SIGNED_URL_ISSUED', $12, 'patient')`,
+    [
+      IDS.auditEventA1,
+      IDS.auditEventA2,
+      IDS.hospA,
+      IDS.branchA1,
+      IDS.branchA2,
+      IDS.pat1,
+      IDS.pat2,
+      IDS.docA1,
+      IDS.medDocPat1Lab,
+      IDS.medDocPat2Lab,
+      UIDS.pat1,
+      UIDS.pat2,
+    ]
   );
 
   // Seed one audit log row for immutability tests
@@ -778,6 +906,7 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
       'public.is_active_user()',
       'public.is_active_hospital_member(uuid)',
       'public.has_hospital_role(uuid, public.platform_role[])',
+      'public.has_hospital_wide_role(uuid, public.platform_role[])',
       'public.has_branch_access(uuid, uuid, public.platform_role[])',
       'public.has_any_branch_access(uuid, uuid)',
       'public.is_own_patient_record(uuid)',
@@ -787,6 +916,7 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
       'public.can_manage_pharmacy_branch(uuid, uuid)',
       'public.is_approved_hospital_patient(uuid)',
       'public.is_approved_patient_for_hospital(uuid, uuid)',
+      'public.can_patient_log_document_audit_event(uuid, uuid, uuid, uuid, uuid, uuid, uuid, text)',
       'public.rpc_queue_enqueue(uuid, uuid, text, text, uuid, uuid, text, text, public.platform_role)',
       'public.rpc_queue_call_next(uuid, uuid, text, public.platform_role)',
       'public.rpc_pharmacy_adjust_inventory(uuid, integer, text, text, uuid, text)',
@@ -1308,14 +1438,21 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
     );
 
     // Deleting nodeA1 sets ONLY node_id = NULL without failing on NOT NULL hospital_id/branch_id
-    await client.query(`delete from public.indoor_navigation_nodes where id = $1`, [IDS.nodeA1]);
-    const beaconAfter = await client.query<{ hospital_id: string; branch_id: string; node_id: string | null }>(
-      `select hospital_id, branch_id, node_id from public.indoor_positioning_beacons where id = $1`,
-      [IDS.beaconA1]
-    );
-    assert.equal(beaconAfter.rows[0]?.hospital_id, IDS.hospA);
-    assert.equal(beaconAfter.rows[0]?.branch_id, IDS.branchA1);
-    assert.equal(beaconAfter.rows[0]?.node_id, null);
+    // (wrapped in savepoint so seeded nodeA1 / edgeA1 remain intact for downstream branch-isolation tests)
+    await client.query(`savepoint sp_beacon_del`);
+    try {
+      await client.query(`delete from public.indoor_navigation_nodes where id = $1`, [IDS.nodeA1]);
+      const beaconAfter = await client.query<{ hospital_id: string; branch_id: string; node_id: string | null }>(
+        `select hospital_id, branch_id, node_id from public.indoor_positioning_beacons where id = $1`,
+        [IDS.beaconA1]
+      );
+      assert.equal(beaconAfter.rows[0]?.hospital_id, IDS.hospA);
+      assert.equal(beaconAfter.rows[0]?.branch_id, IDS.branchA1);
+      assert.equal(beaconAfter.rows[0]?.node_id, null);
+    } finally {
+      await client.query(`rollback to savepoint sp_beacon_del`);
+      await client.query(`release savepoint sp_beacon_del`);
+    }
   });
 
   // -----------------------------------------------------------------------
@@ -1499,6 +1636,648 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
           [IDS.hospA, IDS.branchA1, IDS.deptA1, IDS.docB1, IDS.pat1]
         ),
       /foreign key|fk_appointments_doctor_scope/i
+    );
+  });
+
+  // -----------------------------------------------------------------------
+  // 14. MIGRATION 007: VERIFY_MIGRATIONS.SQL & PREFLIGHT_MIGRATION_007.SQL
+  // -----------------------------------------------------------------------
+  await runTest('Scripts/007 VerifyAndPreflight: verify_migrations.sql passes all 12 checks and preflight_migration_007.sql reports zero blocking anomalies', async () => {
+    const preflightSql = await fs.readFile(path.resolve('supabase/scripts/preflight_migration_007.sql'), 'utf8');
+    const preRes = await client.query<{ check_name: string; violation_count: number }>(preflightSql);
+    const blocking = preRes.rows.filter(
+      (r) => !r.check_name.startsWith('13_') && Number(r.violation_count) > 0
+    );
+    assert.deepEqual(blocking, [], `Preflight 007 blocking violations: ${JSON.stringify(blocking)}`);
+
+    const verifySql = await fs.readFile(path.resolve('supabase/scripts/verify_migrations.sql'), 'utf8');
+    const verRes = await client.query<{ check_name: string; status: string; details: string }>(verifySql);
+    assert.equal(verRes.rows.length, 12, 'verify_migrations.sql must return all 12 checks');
+    const failedChecks = verRes.rows.filter((r) => r.status !== 'PASS');
+    assert.deepEqual(failedChecks, [], `verify_migrations.sql failures: ${JSON.stringify(failedChecks)}`);
+  });
+
+  // -----------------------------------------------------------------------
+  // 15. MIGRATION 007: STRICT BRANCH A1 vs BRANCH A2 ISOLATION (COMBINED EFFECTIVE RLS)
+  // -----------------------------------------------------------------------
+  await runTest('RLS/007 BranchIsolation: Branch A1-only users (hospital_memberships & user_branch_memberships) cannot read or modify Branch A2 across any helper or policy', async () => {
+    // 15a. Verify Branch A1-only users get FALSE from hospital-wide helpers, TRUE from is_approved_hospital_member
+    for (const [uid, email] of [
+      [UIDS.adminA1Only, 'rls-admin-a1-only@mediflow.test'],
+      [UIDS.branchOnlyUbmA1, 'rls-ubm-doc-a1@mediflow.test'],
+      [UIDS.docA1, 'rls-doc-a1@mediflow.test'],
+    ] as const) {
+      await asAuthenticatedUser(client, uid, email, async (c) => {
+        const helperCheck = await c.query<{
+          active_wide: boolean;
+          wide_admin: boolean;
+          approved_hosp: boolean;
+          branch_a1: boolean;
+          branch_a2: boolean;
+        }>(
+          `select
+             public.is_active_hospital_member($1) as active_wide,
+             public.has_hospital_wide_role($1, array['hospital_admin'::public.platform_role]) as wide_admin,
+             public.is_approved_hospital_member($1) as approved_hosp,
+             public.has_any_branch_access($1, $2) as branch_a1,
+             public.has_any_branch_access($1, $3) as branch_a2`,
+          [IDS.hospA, IDS.branchA1, IDS.branchA2]
+        );
+        assert.equal(helperCheck.rows[0]?.active_wide, false, `${uid} must NOT pass hospital-wide is_active_hospital_member`);
+        assert.equal(helperCheck.rows[0]?.wide_admin, false, `${uid} must NOT pass has_hospital_wide_role`);
+        assert.equal(helperCheck.rows[0]?.approved_hosp, true, `${uid} must still read parent hospitals row`);
+        assert.equal(helperCheck.rows[0]?.branch_a1, true, `${uid} must have Branch A1 access`);
+        assert.equal(helperCheck.rows[0]?.branch_a2, false, `${uid} must NOT have Branch A2 access`);
+
+        // Parent hospitals row IS readable (genuinely hospital-wide)
+        const hosps = await c.query<{ id: string }>(`select id from public.hospitals where id = $1`, [IDS.hospA]);
+        assert.deepEqual(hosps.rows.map((r) => r.id), [IDS.hospA]);
+
+        // Combined effective RLS SELECT isolation across every affected branch-scoped table:
+        const branches = await c.query<{ id: string }>(`select id from public.hospital_branches where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(branches.rows.map((r) => r.id), [IDS.branchA1], `${uid} must ONLY see Branch A1`);
+
+        const depts = await c.query<{ id: string }>(`select id from public.departments where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(depts.rows.map((r) => r.id), [IDS.deptA1], `${uid} must ONLY see Dept A1`);
+
+        const docs = await c.query<{ branch_id: string }>(`select distinct branch_id from public.doctors where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(docs.rows.map((r) => r.branch_id), [IDS.branchA1], `${uid} must ONLY see Branch A1 doctors`);
+
+        const promos = await c.query<{ id: string }>(`select id from public.hospital_promotions where hospital_id = $1 order by id`, [IDS.hospA]);
+        assert.deepEqual(
+          promos.rows.map((r) => r.id).sort(),
+          [IDS.promoA1, IDS.promoHospWide].sort(),
+          `${uid} must see Branch A1 + hospital-wide promo, NEVER Branch A2 promo`
+        );
+
+        const floors = await c.query<{ id: string }>(`select id from public.indoor_floors where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(floors.rows.map((r) => r.id), [IDS.floorA1], `${uid} must ONLY see Floor A1`);
+
+        const nodes = await c.query<{ branch_id: string }>(`select distinct branch_id from public.indoor_navigation_nodes where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(nodes.rows.map((r) => r.branch_id), [IDS.branchA1], `${uid} must ONLY see Branch A1 nodes`);
+
+        const edges = await c.query<{ id: string }>(`select id from public.indoor_navigation_edges where hospital_id = $1`, [IDS.hospA]);
+        assert.deepEqual(edges.rows.map((r) => r.id), [IDS.edgeA1], `${uid} must ONLY see Branch A1 edges`);
+      });
+    }
+
+    // 15b. Branch A1-restricted hospital_admin CANNOT read or modify Branch A2 records across ALL affected tables
+    await asAuthenticatedUser(client, UIDS.adminA1Only, 'rls-admin-a1-only@mediflow.test', async (c) => {
+      // Cannot see Branch A2 beacons, Branch A2 audit events, or Branch A2 patient (Patient 2)
+      const beaconsA2 = await c.query(`select id from public.indoor_positioning_beacons where branch_id = $1`, [IDS.branchA2]);
+      assert.equal(beaconsA2.rows.length, 0, 'Branch A1 admin must NOT read Branch A2 beacons');
+
+      const auditEvents = await c.query<{ id: string }>(`select id from public.document_access_audit_events where hospital_id = $1`, [IDS.hospA]);
+      assert.deepEqual(auditEvents.rows.map((r) => r.id), [IDS.auditEventA1], 'Branch A1 admin must ONLY see Branch A1 document audit events');
+
+      const visiblePats = await c.query<{ id: string }>(`select id from public.patients where id in ($1, $2)`, [IDS.pat1, IDS.pat2]);
+      assert.deepEqual(visiblePats.rows.map((r) => r.id), [IDS.pat1], 'Branch A1 admin must ONLY see Branch A1 patient');
+
+      // Cannot INSERT/UPDATE/DELETE Branch A2 indoor navigation (floors, nodes, edges, beacons)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.indoor_floors (hospital_id, branch_id, floor_number, floor_name, created_by_uid)
+           values ($1, $2, 9, 'Illegal Floor A2', $3)`,
+          [IDS.hospA, IDS.branchA2, UIDS.adminA1Only]
+        )
+      );
+      const updFloorA2 = await c.query(
+        `update public.indoor_floors set floor_name = 'Hijacked A2' where id = $1`,
+        [IDS.floorA2]
+      );
+      assert.equal(updFloorA2.rowCount, 0, 'Branch A1 admin must affect 0 rows on Branch A2 floor UPDATE');
+
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.indoor_navigation_nodes (hospital_id, branch_id, floor_id, x, y, location_name, location_type)
+           values ($1, $2, $3, 5, 5, 'Illegal Node A2', 'ROOM')`,
+          [IDS.hospA, IDS.branchA2, IDS.floorA2]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.indoor_navigation_edges (hospital_id, branch_id, from_node_id, to_node_id, distance_meters)
+           values ($1, $2, $3, $4, 5.0)`,
+          [IDS.hospA, IDS.branchA2, IDS.nodeA2b, IDS.nodeA2]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.indoor_positioning_beacons (hospital_id, branch_id, floor_id, node_id, protocol, hardware_identifier, x, y)
+           values ($1, $2, $3, $4, 'BLE_IBEACON', 'HW-ILLEGAL-A2', 1, 1)`,
+          [IDS.hospA, IDS.branchA2, IDS.floorA2, IDS.nodeA2]
+        )
+      );
+
+      // Cannot modify Branch A2 hospital_branches, departments, doctors, promotions, hospital-wide promos, audit events, or medical docs
+      const updBranchA2 = await c.query(`update public.hospital_branches set name = 'Hijacked A2' where id = $1`, [IDS.branchA2]);
+      assert.equal(updBranchA2.rowCount, 0);
+
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.departments (hospital_id, branch_id, code, name, floor, wing)
+           values ($1, $2, 'BAD2', 'Illegal A2 Dept', '2', 'S')`,
+          [IDS.hospA, IDS.branchA2]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.doctors (hospital_id, branch_id, department_id, full_name, email, specialization, license_number)
+           values ($1, $2, $3, 'Illegal Doc A2', 'bad-a2@mediflow.test', 'Ortho', 'LIC-BAD-A2')`,
+          [IDS.hospA, IDS.branchA2, IDS.deptA2]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.hospital_promotions (hospital_id, branch_id, title, description, category, valid_from, valid_until, created_by_uid)
+           values ($1, $2, 'Illegal A2 Promo', 'No access', 'hospital-announcement', current_date, current_date + 10, $3)`,
+          [IDS.hospA, IDS.branchA2, UIDS.adminA1Only]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.hospital_promotions (hospital_id, branch_id, title, description, category, valid_from, valid_until, created_by_uid)
+           values ($1, null, 'Illegal Hospital-Wide Promo', 'No hospital-wide role', 'hospital-announcement', current_date, current_date + 10, $2)`,
+          [IDS.hospA, UIDS.adminA1Only]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, branch_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'FORGED_A2', $3, 'hospital_admin')`,
+          [IDS.hospA, IDS.branchA2, UIDS.adminA1Only]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, branch_id, event_type, actor_uid, actor_role)
+           values ($1, null, 'FORGED_WIDE', $2, 'hospital_admin')`,
+          [IDS.hospA, UIDS.adminA1Only]
+        )
+      );
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.patient_medical_documents (
+             hospital_id, branch_id, patient_id, category, title, file_name,
+             mime_type, file_size_bytes, storage_path, uploaded_by_uid, uploaded_by_role
+           ) values (
+             $1, $2, $3, 'Lab Report', 'Illegal A2 Doc', 'a2.pdf',
+             'application/pdf', 256, 'rls-test/pat2/illegal-a2.pdf', $4, 'hospital_admin'
+           )`,
+          [IDS.hospA, IDS.branchA2, IDS.pat2, UIDS.adminA1Only]
+        )
+      );
+
+      // CAN manage own Branch A1 indoor navigation & promotions & audit events
+      const okFloorA1 = await c.query(
+        `insert into public.indoor_floors (hospital_id, branch_id, floor_number, floor_name, created_by_uid)
+         values ($1, $2, 2, 'Alpha North Level 2', $3) returning id`,
+        [IDS.hospA, IDS.branchA1, UIDS.adminA1Only]
+      );
+      assert.equal(okFloorA1.rows.length, 1);
+
+      const okAuditA1 = await c.query(
+        `insert into public.document_access_audit_events (hospital_id, branch_id, event_type, actor_uid, actor_role)
+         values ($1, $2, 'VALID_A1_AUDIT', $3, 'hospital_admin') returning id`,
+        [IDS.hospA, IDS.branchA1, UIDS.adminA1Only]
+      );
+      assert.equal(okAuditA1.rows.length, 1);
+    });
+
+    // 15c. Hospital-wide admin (adminA) & Platform Super Admin CAN manage both Branch A1 and Branch A2
+    await asAuthenticatedUser(client, UIDS.adminA, 'rls-admin-a@mediflow.test', async (c) => {
+      const okFloorA2 = await c.query(
+        `insert into public.indoor_floors (hospital_id, branch_id, floor_number, floor_name, created_by_uid)
+         values ($1, $2, 2, 'Alpha South Level 2', $3) returning id`,
+        [IDS.hospA, IDS.branchA2, UIDS.adminA]
+      );
+      assert.equal(okFloorA2.rows.length, 1);
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 16. MIGRATION 007: PENDING, SUSPENDED & REVOKED MEMBERSHIP DENIAL
+  // -----------------------------------------------------------------------
+  await runTest('RLS/007 MembershipLifecycle: CHECK blocks active non-APPROVED rows; PENDING/SUSPENDED/REVOKED memberships lose all data & doc-session access immediately', async () => {
+    // 16a. hospital_memberships CHECK constraint blocks active=true when PENDING/SUSPENDED/REVOKED
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, membership_status)
+           values ($1, $2, $3, 'receptionist', true, 'PENDING')`,
+          [UIDS.pat4, IDS.hospA, IDS.branchA1]
+        ),
+      /chk_hospital_memberships_active_requires_approved/i
+    );
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, membership_status)
+           values ($1, $2, $3, 'doctor', true, 'SUSPENDED')`,
+          [UIDS.pat4, IDS.hospA, IDS.branchA1]
+        ),
+      /chk_hospital_memberships_active_requires_approved/i
+    );
+
+    // 16b. PENDING and SUSPENDED doctors receive FALSE from every helper and 0 rows across protected tables
+    for (const [uid, email, docId] of [
+      [UIDS.pendingDocA1, 'rls-pending-doc-a1@mediflow.test', IDS.docPendingA1],
+      [UIDS.suspendedDocA1, 'rls-suspended-doc-a1@mediflow.test', IDS.docSuspendedA1],
+    ] as const) {
+      await asAuthenticatedUser(client, uid, email, async (c) => {
+        const flags = await c.query<{
+          active_hosp: boolean;
+          own_doc: boolean;
+          assigned_pat: boolean;
+          doc_session: boolean;
+        }>(
+          `select
+             public.is_active_hospital_member($1) as active_hosp,
+             public.is_own_doctor_record($2) as own_doc,
+             public.can_access_assigned_patient($1, $3) as assigned_pat,
+             public.has_active_document_session($1, $3, 'Lab Report') as doc_session`,
+          [IDS.hospA, docId, IDS.pat1]
+        );
+        assert.equal(flags.rows[0]?.active_hosp, false);
+        assert.equal(flags.rows[0]?.own_doc, false);
+        assert.equal(flags.rows[0]?.assigned_pat, false);
+        assert.equal(flags.rows[0]?.doc_session, false);
+
+        const branches = await c.query(`select id from public.hospital_branches where hospital_id = $1`, [IDS.hospA]);
+        assert.equal(branches.rows.length, 0);
+        const depts = await c.query(`select id from public.departments where hospital_id = $1`, [IDS.hospA]);
+        assert.equal(depts.rows.length, 0);
+        const docs = await c.query(`select id from public.doctors where hospital_id = $1`, [IDS.hospA]);
+        assert.equal(docs.rows.length, 0);
+        const pats = await c.query(`select id from public.patients where id = $1`, [IDS.pat1]);
+        assert.equal(pats.rows.length, 0);
+      });
+    }
+
+    // 16c. Suspending an APPROVED doctor who holds an ACTIVE non-expired document_access_sessions row immediately revokes document access
+    await client.query(`savepoint sp_susp_doc_test`);
+    try {
+      await client.query(
+        `update public.document_access_sessions
+         set status = 'ACTIVE', revoked_at = null, expires_at = now() + interval '30 minutes'
+         where id = $1`,
+        [IDS.docSession1]
+      );
+      // Confirm Doctor A1 CAN read Lab Report before suspension (and NEVER Prescription!)
+      await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+        const docs = await c.query<{ id: string }>(
+          `select id from public.patient_medical_documents where patient_id = $1`,
+          [IDS.pat1]
+        );
+        assert.deepEqual(docs.rows.map((r) => r.id), [IDS.medDocPat1Lab]);
+      });
+
+      // Suspend Doctor A1 membership
+      await client.query(
+        `update public.hospital_memberships
+         set membership_status = 'SUSPENDED', active = false
+         where user_uid = $1 and hospital_id = $2 and role = 'doctor'`,
+        [UIDS.docA1, IDS.hospA]
+      );
+      await asAuthenticatedUser(client, UIDS.docA1, 'rls-doc-a1@mediflow.test', async (c) => {
+        const docsAfterSusp = await c.query(
+          `select id from public.patient_medical_documents where patient_id = $1`,
+          [IDS.pat1]
+        );
+        assert.equal(docsAfterSusp.rows.length, 0, 'Suspended doctor must lose active document session access immediately');
+        const apptsAfterSusp = await c.query(
+          `select id from public.appointments where doctor_id = $1`,
+          [IDS.docA1]
+        );
+        assert.equal(apptsAfterSusp.rows.length, 0, 'Suspended doctor must lose appointment access immediately');
+      });
+    } finally {
+      await client.query(`rollback to savepoint sp_susp_doc_test`);
+      await client.query(`release savepoint sp_susp_doc_test`);
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // 17. MIGRATION 007: PATIENT DOCUMENT AUDIT EVENT BRANCH & TARGET VALIDATION
+  // -----------------------------------------------------------------------
+  await runTest('RLS/007 PatientAuditEventIntegrity: Approved patient can log own Branch A1 doc event; blocked from unauthorized/inconsistent branch, forged role, or another patient doc', async () => {
+    await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+      // Valid: own Branch A1 document + matching Branch A1 + actor_role='patient'
+      const valid = await c.query(
+        `insert into public.document_access_audit_events (
+           hospital_id, branch_id, patient_id, document_id, event_type, actor_uid, actor_role
+         ) values ($1, $2, $3, $4, 'PATIENT_VIEWED_DOC', $5, 'patient') returning id`,
+        [IDS.hospA, IDS.branchA1, IDS.pat1, IDS.medDocPat1Lab, UIDS.pat1]
+      );
+      assert.equal(valid.rows.length, 1);
+
+      // Blocked: inconsistent branch (Branch A2 tagged on a Branch A1 document)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (
+             hospital_id, branch_id, patient_id, document_id, event_type, actor_uid, actor_role
+           ) values ($1, $2, $3, $4, 'INCONSISTENT_BRANCH', $5, 'patient')`,
+          [IDS.hospA, IDS.branchA2, IDS.pat1, IDS.medDocPat1Lab, UIDS.pat1]
+        )
+      );
+
+      // Blocked: unauthorized branch (Patient 1 has NO registration/visit/appointment/doc at Branch A2)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (
+             hospital_id, branch_id, patient_id, event_type, actor_uid, actor_role
+           ) values ($1, $2, $3, 'UNAUTHORIZED_BRANCH', $4, 'patient')`,
+          [IDS.hospA, IDS.branchA2, IDS.pat1, UIDS.pat1]
+        )
+      );
+
+      // Blocked: forged actor_role='hospital_admin'
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (
+             hospital_id, branch_id, patient_id, document_id, event_type, actor_uid, actor_role
+           ) values ($1, $2, $3, $4, 'FORGED_ROLE', $5, 'hospital_admin')`,
+          [IDS.hospA, IDS.branchA1, IDS.pat1, IDS.medDocPat1Lab, UIDS.pat1]
+        )
+      );
+
+      // Blocked: referencing another patient's document (Patient 2's doc)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (
+             hospital_id, branch_id, patient_id, document_id, event_type, actor_uid, actor_role
+           ) values ($1, $2, $3, $4, 'OTHER_PATIENT_DOC', $5, 'patient')`,
+          [IDS.hospA, IDS.branchA2, IDS.pat1, IDS.medDocPat2Lab, UIDS.pat1]
+        )
+      );
+
+      // Blocked: cross-hospital event (Hospital B where Patient 1 is NOT approved)
+      await expectSqlError(c, () =>
+        c.query(
+          `insert into public.document_access_audit_events (
+             hospital_id, branch_id, patient_id, event_type, actor_uid, actor_role
+           ) values ($1, $2, $3, 'CROSS_HOSPITAL', $4, 'patient')`,
+          [IDS.hospB, IDS.branchB1, IDS.pat1, UIDS.pat1]
+        )
+      );
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // 18. MIGRATION 007: COMPOSITE FKS, MATCH SIMPLE, SET NULL(col), POSTGREST DISAMBIGUATION & STORAGE COLUMNS
+  // -----------------------------------------------------------------------
+  await runTest('Schema/007 CompositeFKsAndStorageCols: Rejects all cross-tenant FK links, preserves ON DELETE SET NULL(col), eliminates duplicate FKs, and validates logo/avatar columns', async () => {
+    // 1. hospital_memberships cross-hospital branch rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.hospital_memberships (user_uid, hospital_id, branch_id, role, active, membership_status)
+           values ($1, $2, $3, 'doctor', true, 'APPROVED')`,
+          [UIDS.pat4, IDS.hospA, IDS.branchB1]
+        ),
+      /fk_hospital_memberships_hospital_branch/i
+    );
+
+    // 2. hospital_promotions cross-hospital branch rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.hospital_promotions (hospital_id, branch_id, title, description, category, valid_from, valid_until, created_by_uid)
+           values ($1, $2, 'Cross Promo', 'Bad', 'hospital-announcement', current_date, current_date + 5, $3)`,
+          [IDS.hospA, IDS.branchB1, UIDS.adminA]
+        ),
+      /fk_hospital_promotions_hospital_branch/i
+    );
+
+    // 3. pharmacy_order_items cross-branch inventory_item_id rejected (Order A1 referencing Inventory A2!)
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.pharmacy_order_items (
+             hospital_id, branch_id, pharmacy_order_id, inventory_item_id, medicine_name, requested_qty
+           ) values ($1, $2, $3, $4, 'Cross Branch Med', 1)`,
+          [IDS.hospA, IDS.branchA1, IDS.orderA1Pat1, IDS.invA2]
+        ),
+      /fk_pharmacy_order_items_inventory_tenant/i
+    );
+
+    // 4. document_access_approvals mismatched branch/hospital against parent request rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_approvals (
+             request_id, hospital_id, branch_id, patient_id, doctor_id, approved_categories, status
+           ) values ($1, $2, $3, $4, $5, array['Lab Report'], 'APPROVED')`,
+          [IDS.docReq1, IDS.hospA, IDS.branchA2, IDS.pat1, IDS.docA1]
+        ),
+      /fk_doc_access_approvals_req_tenant/i
+    );
+
+    // 5. document_auth_codes mismatched doctor against parent approval rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_auth_codes (
+             request_id, approval_id, hospital_id, branch_id, patient_id, doctor_id,
+             code_hash, code_salt, code_hint, status, expires_at
+           ) values ($1, $2, $3, $4, $5, $6, 'h', 's', 'XX****', 'ACTIVE', now() + interval '10 min')`,
+          [IDS.docReq1, IDS.docApproval1, IDS.hospA, IDS.branchA1, IDS.pat1, IDS.docA2]
+        ),
+      /fk_doc_auth_codes_approval_tenant/i
+    );
+
+    // 6. document_access_sessions mismatched patient against parent auth_code rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_sessions (
+             request_id, approval_id, auth_code_id, hospital_id, branch_id, patient_id, doctor_id,
+             approved_categories, status, expires_at
+           ) values ($1, $2, $3, $4, $5, $6, $7, array['Lab Report'], 'ACTIVE', now() + interval '10 min')`,
+          [IDS.docReq1, IDS.docApproval1, IDS.docAuthCode1, IDS.hospA, IDS.branchA1, IDS.pat2, IDS.docA1]
+        ),
+      /fk_doc_access_sessions_auth_code_tenant/i
+    );
+
+    // 7–11. document_access_audit_events cross-hospital branch, doctor, document, request, session rejected
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, branch_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'BAD_BR', $3, 'hospital_admin')`,
+          [IDS.hospA, IDS.branchB1, UIDS.adminA]
+        ),
+      /fk_doc_audit_hospital_branch/i
+    );
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, doctor_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'BAD_DOC', $3, 'hospital_admin')`,
+          [IDS.hospA, IDS.docB1, UIDS.adminA]
+        ),
+      /fk_doc_audit_hospital_doctor/i
+    );
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, document_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'BAD_MEDDOC', $3, 'hospital_admin')`,
+          [IDS.hospB, IDS.medDocPat1Lab, UIDS.adminB]
+        ),
+      /fk_doc_audit_hospital_document/i
+    );
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, request_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'BAD_REQ', $3, 'hospital_admin')`,
+          [IDS.hospB, IDS.docReq1, UIDS.adminB]
+        ),
+      /fk_doc_audit_hospital_request/i
+    );
+    await expectSqlError(
+      client,
+      (c) =>
+        c.query(
+          `insert into public.document_access_audit_events (hospital_id, session_id, event_type, actor_uid, actor_role)
+           values ($1, $2, 'BAD_SESS', $3, 'hospital_admin')`,
+          [IDS.hospB, IDS.docSession1, UIDS.adminB]
+        ),
+      /fk_doc_audit_hospital_session/i
+    );
+
+    // Verify ON DELETE SET NULL (column) on composite FK clears ONLY nullable column without failing on hospital_id NOT NULL
+    await client.query(`savepoint sp_setnull_test`);
+    try {
+      const tempBranch = '98000000-0000-4000-8000-000000000099';
+      const tempPromo = '98000000-0000-4000-8000-000000000098';
+      await client.query(
+        `insert into public.hospital_branches (id, hospital_id, branch_code, name, address, city, phone)
+         values ($1, $2, 'TMP', 'Temp Branch', '1 Tmp', 'CityT', '+1555999')`,
+        [tempBranch, IDS.hospA]
+      );
+      await client.query(
+        `insert into public.hospital_promotions (id, hospital_id, branch_id, title, description, category, valid_from, valid_until, created_by_uid)
+         values ($1, $2, $3, 'Temp Promo', 'Desc', 'hospital-announcement', current_date, current_date + 10, $4)`,
+        [tempPromo, IDS.hospA, tempBranch, UIDS.adminA]
+      );
+      await client.query(`delete from public.hospital_branches where id = $1`, [tempBranch]);
+      const promoAfter = await client.query<{ hospital_id: string; branch_id: string | null }>(
+        `select hospital_id, branch_id from public.hospital_promotions where id = $1`,
+        [tempPromo]
+      );
+      assert.equal(promoAfter.rows[0]?.hospital_id, IDS.hospA);
+      assert.equal(promoAfter.rows[0]?.branch_id, null);
+    } finally {
+      await client.query(`rollback to savepoint sp_setnull_test`);
+      await client.query(`release savepoint sp_setnull_test`);
+    }
+
+    // Verify PostgREST disambiguation: exactly ONE FK exists between pharmacy_order_items and pharmacy_orders
+    const poiFks = await client.query<{ conname: string }>(
+      `select conname from pg_constraint
+       where conrelid = 'public.pharmacy_order_items'::regclass
+         and confrelid = 'public.pharmacy_orders'::regclass
+         and contype = 'f'`
+    );
+    assert.deepEqual(poiFks.rows.map((r) => r.conname), ['fk_pharmacy_order_items_order_tenant']);
+
+    // Verify Phase 4 additive logo/avatar storage columns & constraints
+    await client.query(`savepoint sp_storage_cols`);
+    try {
+      await client.query(
+        `update public.hospitals set logo_storage_bucket = 'hospital-assets', logo_storage_path = 'hospA/logo.png' where id = $1`,
+        [IDS.hospA]
+      );
+      await client.query(
+        `update public.patients set avatar_storage_bucket = 'patient-avatars', avatar_storage_path = 'pat1/avatar.png' where id = $1`,
+        [IDS.pat1]
+      );
+      await expectSqlError(
+        client,
+        (c) => c.query(`update public.hospitals set logo_storage_bucket = 'wrong-bucket', logo_storage_path = 'x.png' where id = $1`, [IDS.hospA]),
+        /chk_hospitals_logo_storage_bucket/i
+      );
+      await expectSqlError(
+        client,
+        (c) => c.query(`update public.patients set avatar_storage_bucket = 'patient-avatars', avatar_storage_path = null where id = $1`, [IDS.pat1]),
+        /chk_patients_avatar_storage_pair/i
+      );
+    } finally {
+      await client.query(`rollback to savepoint sp_storage_cols`);
+      await client.query(`release savepoint sp_storage_cols`);
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // 19. MIGRATION 007: AUDIT LOG PRIVILEGES (PUBLIC/anon/authenticated/service_role) & TRUST BOUNDARY
+  // -----------------------------------------------------------------------
+  await runTest('AuditLogs/007 PrivilegesAndTrustBoundary: Revokes UPDATE/DELETE/TRUNCATE from PUBLIC, anon, authenticated & service_role; distinguishes owner/superuser boundary', async () => {
+    // Verify effective privileges (including inherited PUBLIC grants) are FALSE for all non-owner roles
+    for (const role of ['anon', 'authenticated', 'service_role'] as const) {
+      for (const priv of ['UPDATE', 'DELETE', 'TRUNCATE'] as const) {
+        const res = await client.query<{ has_priv: boolean }>(
+          `select has_table_privilege($1, 'public.audit_logs', $2) as has_priv`,
+          [role, priv]
+        );
+        assert.equal(res.rows[0]?.has_priv, false, `${role} must NOT have ${priv} on public.audit_logs`);
+      }
+    }
+
+    // Verify zero PUBLIC (=...) ACL grant remains on public.audit_logs
+    const pubAcl = await client.query<{ has_public_grant: boolean }>(
+      `select exists (
+         select 1
+         from unnest(coalesce((select relacl::text[] from pg_class where oid = 'public.audit_logs'::regclass), array[]::text[])) acl_entry
+         where acl_entry like '=%'
+       ) as has_public_grant`
+    );
+    assert.equal(pubAcl.rows[0]?.has_public_grant, false, 'PUBLIC must have zero grants on public.audit_logs');
+
+    // Under authenticated AND service_role: UPDATE, DELETE, TRUNCATE, and DISABLE TRIGGER are ALL rejected
+    for (const role of ['authenticated', 'service_role'] as const) {
+      await asRole(client, role, async (c) => {
+        await expectSqlError(c, () => c.query(`update public.audit_logs set action = 'TAMPERED' where hospital_id = $1`, [IDS.hospA]));
+        await expectSqlError(c, () => c.query(`delete from public.audit_logs where hospital_id = $1`, [IDS.hospA]));
+        await expectSqlError(c, () => c.query(`truncate table public.audit_logs`));
+        await expectSqlError(
+          c,
+          () => c.query(`alter table public.audit_logs disable trigger all`),
+          /must be owner|permission denied/i
+        );
+      });
+    }
+
+    // Trust-boundary check: under the table owner / superuser connection, normal DML still trips
+    // trg_audit_logs_append_only / trg_audit_logs_no_truncate, while DDL trigger management remains
+    // an administrative owner/superuser capability outside RLS/trigger immutability guarantees.
+    await expectSqlError(
+      client,
+      (c) => c.query(`update public.audit_logs set action = 'OWNER_ACCIDENT' where hospital_id = $1`, [IDS.hospA]),
+      /append-only.*UPDATE/i
+    );
+    await expectSqlError(
+      client,
+      (c) => c.query(`delete from public.audit_logs where hospital_id = $1`, [IDS.hospA]),
+      /append-only.*DELETE/i
+    );
+    await expectSqlError(
+      client,
+      (c) => c.query(`truncate table public.audit_logs`),
+      /append-only.*TRUNCATE/i
     );
   });
 }

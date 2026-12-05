@@ -13,6 +13,7 @@ import { createAiRouter } from './server/routes/aiRoutes';
 import { createAnalyticsAndControlCenterRouter } from './server/routes/analyticsRoutes';
 import { createAuthRouter } from './server/routes/authRoutes';
 import { createClinicalRouter } from './server/routes/clinicalRoutes';
+import { createDemoRouter } from './server/routes/demoRoutes';
 import { createHealthRouter } from './server/routes/healthRoutes';
 import { createMedicalRecordsRouter } from './server/routes/medicalRecordsRoutes';
 import { createNavigationRouter } from './server/routes/navigationRoutes';
@@ -55,6 +56,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
 
   // Mount domain routers
   app.use(createHealthRouter());
+  app.use(createDemoRouter());
   app.use(createAuthRouter(auth));
   app.use(createWorkspaceRouter(auth));
   app.use(createPlatformRouter(auth));

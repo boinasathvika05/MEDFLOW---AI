@@ -17,6 +17,7 @@ import {
   Network,
   Package,
   Pill,
+  Play,
   ShieldCheck,
   Stethoscope,
   UserCheck,
@@ -28,6 +29,10 @@ import {
   HeroDashboardPreview,
   PatientPreviewCard,
 } from './LandingPreviews';
+import { useMediFlow } from '../../context/MediFlowContext';
+import { PRIMARY_DEMO_ACCOUNTS_BY_ROLE } from '../../data/demoAccounts';
+import { useDemoAccountLogin } from '../demo/DemoWorkflowBar';
+import { UserRole } from '../../types/mediflow';
 
 export type PortalTarget =
   | 'super-admin-login'
@@ -120,6 +125,7 @@ const HEALTHCARE_ENVIRONMENTS = [
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
+  const { isDemoMode, openDemoDashboard, enterDemoPortal } = useMediFlow();
   const [portalModalOpen, setPortalModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -127,6 +133,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
     setPortalModalOpen(false);
     setMobileMenuOpen(false);
     onSelectPortal(portal);
+  };
+
+  const launchDemoRole = (role: UserRole) => {
+    setPortalModalOpen(false);
+    setMobileMenuOpen(false);
+    const keyMap = {
+      'super-admin': 'super-admin',
+      admin: 'hospital-admin',
+      receptionist: 'receptionist',
+      doctor: 'doctor',
+      pharmacist: 'pharmacist',
+      patient: 'patient',
+    } as const;
+    void enterDemoPortal(keyMap[role]);
   };
 
   return (
@@ -172,7 +192,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             </button>
           </nav>
 
-          <div className="hidden md:flex items-center gap-3 shrink-0">
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void openDemoDashboard()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Explore Live Demo
+            </button>
             <button
               type="button"
               onClick={() => openPortal('hospital-register')}
@@ -270,6 +298,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
+                    onClick={() => void openDemoDashboard()}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-xl transition-colors shadow-xs whitespace-nowrap"
+                  >
+                    <Play className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    Explore Live Demo
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setPortalModalOpen(true)}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-xl transition-colors shadow-xs whitespace-nowrap"
                   >
@@ -328,6 +364,53 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   >
                     Patient
                   </button>
+                </div>
+
+                <div className="mt-2 p-4 rounded-2xl bg-white border border-blue-200/80 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-display font-bold text-[#0F172A] flex items-center gap-1.5">
+                        <Play className="w-3.5 h-3.5 text-[#2563EB] fill-[#2563EB]" />
+                        WaitLessTurn Live Demo · Sunrise Multispeciality Hospital
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        One-click portal access across all 6 accounts &amp; 9 live workflows
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void openDemoDashboard()}
+                      className="px-3 py-1.5 text-[11px] font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Demo Dashboard →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { role: 'super-admin' as UserRole, label: 'Super Admin', actor: 'Demo Platform Owner' },
+                        { role: 'admin' as UserRole, label: 'Hospital Admin', actor: 'Dr. Arjun Rao' },
+                        { role: 'receptionist' as UserRole, label: 'Receptionist', actor: 'Priya Sharma' },
+                        { role: 'doctor' as UserRole, label: 'Doctor', actor: 'Dr. Ananya Reddy' },
+                        { role: 'pharmacist' as UserRole, label: 'Pharmacist', actor: 'Rahul Verma' },
+                        { role: 'patient' as UserRole, label: 'Patient', actor: 'Kiran Kumar' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.role}
+                        type="button"
+                        onClick={() => launchDemoRole(item.role)}
+                        className="px-2.5 py-2 text-left rounded-lg border border-slate-200 hover:border-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
+                      >
+                        <div className="text-[11px] font-bold text-[#0F172A] truncate">
+                          {item.label}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {item.actor}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </motion.div>
 
@@ -698,30 +781,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 {[
                   {
                     target: 'admin-login' as PortalTarget,
+                    role: 'admin' as UserRole,
                     icon: ShieldCheck,
                     title: 'Hospital Administrator Login',
                     subtitle: 'Hospital command center, branches, queues, staff & campaigns',
                   },
                   {
                     target: 'receptionist-login' as PortalTarget,
+                    role: 'receptionist' as UserRole,
                     icon: ClipboardList,
                     title: 'Receptionist Portal Login',
                     subtitle: 'Front desk registration, appointments, walk-ins & check-in',
                   },
                   {
                     target: 'doctor-login' as PortalTarget,
+                    role: 'doctor' as UserRole,
                     icon: Stethoscope,
                     title: 'Doctor Portal Login',
                     subtitle: 'Clinician workspace, live queue & schedule control',
                   },
                   {
                     target: 'pharmacist-login' as PortalTarget,
+                    role: 'pharmacist' as UserRole,
                     icon: Pill,
                     title: 'Pharmacist Portal Login',
                     subtitle: 'Branch-isolated prescriptions, orders, inventory & billing',
                   },
                   {
                     target: 'patient-login' as PortalTarget,
+                    role: 'patient' as UserRole,
                     icon: UserCheck,
                     title: 'Patient Portal Login',
                     subtitle: 'Appointments, live queue tracking, pharmacy & navigation',
@@ -729,25 +817,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
-                    <button
+                    <div
                       key={item.target}
-                      type="button"
-                      onClick={() => openPortal(item.target)}
-                      className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-[#2563EB] hover:bg-[#EFF6FF]/60 transition-colors flex items-center justify-between gap-4 group"
+                      className="w-full p-3.5 rounded-xl border border-slate-200 hover:border-[#2563EB] hover:bg-[#EFF6FF]/40 transition-colors flex items-center justify-between gap-3 group"
                     >
-                      <div className="flex items-center gap-3.5">
+                      <button
+                        type="button"
+                        onClick={() => openPortal(item.target)}
+                        className="flex-1 text-left flex items-center gap-3.5 min-w-0"
+                      >
                         <span className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0">
                           <Icon className="w-5 h-5" />
                         </span>
-                        <div>
-                          <div className="text-sm font-display font-bold text-[#0F172A]">
+                        <div className="min-w-0">
+                          <div className="text-sm font-display font-bold text-[#0F172A] truncate">
                             {item.title}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5">{item.subtitle}</div>
+                          <div className="text-xs text-slate-500 mt-0.5 truncate">{item.subtitle}</div>
                         </div>
+                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isDemoMode && (
+                          <button
+                            type="button"
+                            onClick={() => launchDemoRole(item.role)}
+                            className="px-2.5 py-1.5 text-[11px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            1-Click Demo
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openPortal(item.target)}
+                          aria-label={`Open ${item.title}`}
+                          className="p-1 text-slate-400 group-hover:text-[#2563EB] transition-colors"
+                        >
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] group-hover:translate-x-0.5 transition-all shrink-0" />
-                    </button>
+                    </div>
                   );
                 })}
 
@@ -765,19 +873,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       Submit verification documents for onboarding
                     </p>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => openPortal('super-admin-login')}
-                    className="p-3 rounded-xl border border-slate-200 bg-[#0F172A] hover:bg-slate-800 text-left transition-colors"
-                  >
-                    <p className="text-xs font-display font-bold text-white flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-blue-400" />
-                      Platform Super Admin
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Application owner governance only
-                    </p>
-                  </button>
+                  <div className="p-3 rounded-xl border border-slate-200 bg-[#0F172A] text-left flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPortal('super-admin-login')}
+                      className="text-left min-w-0 flex-1"
+                    >
+                      <p className="text-xs font-display font-bold text-white flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                        Platform Super Admin
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                        Application owner governance
+                      </p>
+                    </button>
+                    {isDemoMode && (
+                      <button
+                        type="button"
+                        onClick={() => launchDemoRole('super-admin')}
+                        className="px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg transition-colors shrink-0"
+                      >
+                        Demo
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </motion.div>

@@ -188,6 +188,26 @@ import {
   type ServerAuthProfile,
 } from '../services/apiClient';
 import { applyWorkspaceTables } from '../services/workspaceMapper';
+import {
+  populateDemoDataInSupabase,
+  type PopulateDemoSupabaseReport,
+} from '../services/demoData';
+import {
+  createDemoSessionApi,
+  fetchDemoOverviewApi,
+  fetchDemoStateApi,
+  getInMemoryDemoToken,
+  resetDemoEnvironmentApi,
+  setInMemoryDemoToken,
+  subscribeToDemoEvents,
+  type DemoAccountKey,
+  type DemoOverviewResponse,
+  type DemoServerState,
+} from '../services/demoApiClient';
+import {
+  buildMediFlowStateFromDemoServer,
+  mapDemoSessionToAuthSession,
+} from '../services/demoStateAdapter';
 import { UserRole } from '../types/mediflow';
 
 export interface ToastMessage {
@@ -216,6 +236,18 @@ interface MediFlowContextValue {
   authInitializing: boolean;
   isDemoMode: boolean;
   databaseReady: boolean;
+
+  // Isolated Server-Backed WaitLessTurn Demo Environment
+  isLiveDemoSession: boolean;
+  demoDashboardOpen: boolean;
+  demoOverview: DemoOverviewResponse | null;
+  demoServerState: DemoServerState | null;
+  openDemoDashboard: () => Promise<void>;
+  closeDemoDashboard: () => void;
+  enterDemoPortal: (accountKey: DemoAccountKey) => Promise<ActionResult<AuthSession>>;
+  refreshDemoServerState: () => Promise<void>;
+  resetServerDemoEnvironment: () => Promise<ActionResult>;
+  exitDemoMode: () => void;
   authenticateWithFirebase: (input: {
     expectedRole: UserRole;
     idToken?: string;
@@ -236,6 +268,7 @@ interface MediFlowContextValue {
   loginAsReceptionist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsPharmacist: (email: string, password: string) => ActionResult<AuthSession>;
   loginAsDoctor: (identifier: string, password: string) => ActionResult<AuthSession>;
+  loginAsPatientDemo: (identifier: string) => ActionResult<AuthSession>;
   activateDoctorInvitation: (token: string, password: string) => ActionResult<AuthSession>;
   requestPatientOtp: (identifier: string) => ActionResult<{ otp: string; patientName?: string }>;
   verifyPatientOtp: (identifier: string, otp: string) => ActionResult<AuthSession>;
@@ -508,6 +541,7 @@ interface MediFlowContextValue {
   }) => void;
   triggerDemoNotification: (type: NotificationType, doctorId?: string) => ActionResult;
   resetDemoData: () => void;
+  populateDemoDataToSupabase: () => Promise<ActionResult<PopulateDemoSupabaseReport>>;
 
   // Module 1: Patient Medical Records & Patient-Controlled Document Access
   uploadMedicalDocument: (input: {
@@ -752,6 +786,13 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [databaseReady, setDatabaseReady] = useState<boolean>(false);
   const databaseReadyRef = useRef<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // WaitLessTurn Isolated Server-Side Demo Environment State (token kept strictly in memory)
+  const [isLiveDemoSession, setIsLiveDemoSession] = useState<boolean>(false);
+  const [demoDashboardOpen, setDemoDashboardOpen] = useState<boolean>(false);
+  const [demoOverview, setDemoOverview] = useState<DemoOverviewResponse | null>(null);
+  const [demoServerState, setDemoServerState] = useState<DemoServerState | null>(null);
+  const demoAccountKeyRef = useRef<DemoAccountKey | null>(null);
   const [pendingOtps, setPendingOtps] = useState<Record<string, { otp: string; patientId?: string }>>({});
 
   // Keep latest state ref for atomic concurrency-safe queue transitions
@@ -1722,6 +1763,40 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState((prev) => ({ ...prev, selectedPatientId: match.id }));
     setSession(nextSession);
     notifyToast(`Welcome back, ${match.name}`);
+    return { ok: true, message: 'Authenticated.', data: nextSession };
+  };
+
+  const loginAsPatientDemo = (identifier: string): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Demo login is disabled. Sign in with your verified Firebase credentials.',
+      };
+    }
+    const clean = identifier.trim().toLowerCase();
+    const cleanDigits = clean.replace(/\D/g, '');
+    const match = stateRef.current.patients.find(
+      (p) =>
+        p.id.toLowerCase() === clean ||
+        p.email.toLowerCase() === clean ||
+        (cleanDigits.length >= 7 && p.phone.replace(/\D/g, '').endsWith(cleanDigits.slice(-7)))
+    );
+    if (!match) {
+      return { ok: false, message: 'Demo patient account not found.' };
+    }
+    const nextSession: AuthSession = {
+      role: 'patient',
+      userId: match.id,
+      name: match.name,
+      email: match.email,
+      hospitalId: activeHospital.id,
+      branchId: activeBranch.id,
+      loggedInAt: new Date().toISOString(),
+      mode: 'simulated-demo',
+    };
+    setState((prev) => ({ ...prev, selectedPatientId: match.id }));
+    setSession(nextSession);
+    notifyToast(`Signed in as ${match.name} (${match.mrn}) — Patient Portal`);
     return { ok: true, message: 'Authenticated.', data: nextSession };
   };
 
@@ -3523,6 +3598,24 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     notifyToast('All demo hospital data reset to initial seed', 'info');
   };
 
+  const populateDemoDataToSupabase = async (): Promise<
+    ActionResult<PopulateDemoSupabaseReport>
+  > => {
+    if (!IS_DEMO_MODE) {
+      const msg =
+        'Supabase demo population is disabled when VITE_ENABLE_DEMO_MODE is not set to "true".';
+      notifyToast(msg, 'warning');
+      return { ok: false, message: msg };
+    }
+    const report = await populateDemoDataInSupabase();
+    notifyToast(report.message, report.ok ? 'success' : 'warning');
+    return {
+      ok: report.ok,
+      message: report.message,
+      data: report,
+    };
+  };
+
   // --- HELPER: CURRENT SESSION ACTOR & ATOMIC COMMIT ---
   // Never fall back to 'admin' when session is null; unauthenticated actors are safely rejected by engines.
   const getCurrentActor = (roleOverride?: 'receptionist'): ActorContext => {
@@ -4705,7 +4798,104 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true, message: res.message };
   };
 
+  const refreshDemoServerState: MediFlowContextValue['refreshDemoServerState'] = async () => {
+    const overviewRes = await fetchDemoOverviewApi();
+    if (overviewRes.ok && overviewRes.data) {
+      setDemoOverview(overviewRes.data);
+    }
+    if (getInMemoryDemoToken()) {
+      const stateRes = await fetchDemoStateApi();
+      if (stateRes.ok && stateRes.data) {
+        setDemoServerState(stateRes.data);
+        const mapped = buildMediFlowStateFromDemoServer(stateRes.data);
+        commitState(mapped);
+      }
+    }
+  };
+
+  const openDemoDashboard: MediFlowContextValue['openDemoDashboard'] = async () => {
+    setDemoDashboardOpen(true);
+    await refreshDemoServerState();
+  };
+
+  const closeDemoDashboard: MediFlowContextValue['closeDemoDashboard'] = () => {
+    setDemoDashboardOpen(false);
+  };
+
+  const enterDemoPortal: MediFlowContextValue['enterDemoPortal'] = async (accountKey) => {
+    const res = await createDemoSessionApi(accountKey);
+    if (!res.ok || !res.data) {
+      const msg = res.error || 'Unable to start server-side demo session.';
+      notifyToast(msg, 'error');
+      return { ok: false, message: msg };
+    }
+    demoAccountKeyRef.current = accountKey;
+    setIsLiveDemoSession(true);
+    setDemoServerState(res.data.state);
+    const mappedState = buildMediFlowStateFromDemoServer(res.data.state);
+    const mappedSession = mapDemoSessionToAuthSession(res.data.session);
+    commitState(mappedState);
+    setSession(mappedSession);
+    setDemoDashboardOpen(false);
+    // Refresh public overview counts in background
+    void fetchDemoOverviewApi().then((ov) => {
+      if (ov.ok && ov.data) setDemoOverview(ov.data);
+    });
+    notifyToast(
+      `Signed into Demo Mode as ${res.data.session.name} (${res.data.session.portalLabel})`,
+      'success'
+    );
+    return { ok: true, message: 'Demo portal session initialized.', data: mappedSession };
+  };
+
+  const resetServerDemoEnvironment: MediFlowContextValue['resetServerDemoEnvironment'] = async () => {
+    const res = await resetDemoEnvironmentApi();
+    if (!res.ok || !res.data) {
+      const msg = res.error || 'Failed to reset Demo Mode environment.';
+      notifyToast(msg, 'error');
+      return { ok: false, message: msg };
+    }
+    setDemoOverview(res.data.overview);
+    // If currently signed into a demo portal, refresh that portal's state from server
+    if (isLiveDemoSession && demoAccountKeyRef.current) {
+      const freshState = await fetchDemoStateApi();
+      if (freshState.ok && freshState.data) {
+        setDemoServerState(freshState.data);
+        commitState(buildMediFlowStateFromDemoServer(freshState.data));
+      }
+    }
+    notifyToast(
+      'Demo Environment reset safely to Sunrise Multispeciality Hospital defaults. Production data untouched.',
+      'success'
+    );
+    return { ok: true, message: 'Demo environment reset successfully.' };
+  };
+
+  const exitDemoMode: MediFlowContextValue['exitDemoMode'] = () => {
+    setInMemoryDemoToken(null);
+    demoAccountKeyRef.current = null;
+    setIsLiveDemoSession(false);
+    setDemoDashboardOpen(false);
+    setDemoServerState(null);
+    logout();
+  };
+
+  // Subscribe to Server-Sent Events (/api/demo/events) whenever Demo Dashboard or Live Demo Session is open
+  useEffect(() => {
+    if (!isLiveDemoSession && !demoDashboardOpen) return;
+    const unsubscribe = subscribeToDemoEvents(() => {
+      void refreshDemoServerState();
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [isLiveDemoSession, demoDashboardOpen]);
+
   const logoutWithCleanup = () => {
+    if (isLiveDemoSession) {
+      exitDemoMode();
+      return;
+    }
     void auditLogoutApi().finally(() => {
       void signOutFirebaseClient();
     });
@@ -4723,6 +4913,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         authInitializing,
         isDemoMode: IS_DEMO_MODE,
         databaseReady,
+        isLiveDemoSession,
+        demoDashboardOpen,
+        demoOverview,
+        demoServerState,
+        openDemoDashboard,
+        closeDemoDashboard,
+        enterDemoPortal,
+        refreshDemoServerState,
+        resetServerDemoEnvironment,
+        exitDemoMode,
         toasts,
         dismissToast,
         notifyToast,
@@ -4732,6 +4932,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         loginAsReceptionist,
         loginAsPharmacist,
         loginAsDoctor,
+        loginAsPatientDemo,
         activateDoctorInvitation,
         requestPatientOtp,
         verifyPatientOtp,
@@ -4816,6 +5017,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         markAllNotificationsRead,
         triggerDemoNotification,
         resetDemoData,
+        populateDemoDataToSupabase,
         uploadMedicalDocument,
         requestDocumentAccess,
         approveDocumentAccess,

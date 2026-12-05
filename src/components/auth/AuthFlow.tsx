@@ -33,6 +33,7 @@ import {
   verifyRealPhoneOtp,
 } from '../../lib/firebaseClient';
 import { UserRole } from '../../types/mediflow';
+import { DEMO_ACCOUNTS, DEMO_DOCTOR_INVITE_TOKEN } from '../../data/demoAccounts';
 import { LandingPage, PortalTarget } from '../landing/LandingPage';
 import { HospitalRegistrationPage } from '../onboarding/HospitalRegistrationPage';
 
@@ -49,12 +50,15 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   const {
     state,
     isDemoMode,
+    openDemoDashboard,
+    enterDemoPortal,
     authenticateWithFirebase,
     loginAsSuperAdmin,
     loginAsAdmin,
     loginAsReceptionist,
     loginAsPharmacist,
     loginAsDoctor,
+    loginAsPatientDemo,
     activateDoctorInvitation,
   } = useMediFlow();
 
@@ -210,6 +214,34 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
     setErr: (msg: string) => void
   ) => {
     setErr('');
+    if (isDemoMode) {
+      const cleanEmail = email.trim().toLowerCase();
+      const matchedDemo = DEMO_ACCOUNTS.find(
+        (a) => a.role === role && a.email.toLowerCase() === cleanEmail
+      );
+      if (matchedDemo) {
+        const res =
+          role === 'super-admin'
+            ? loginAsSuperAdmin({
+                email: cleanEmail,
+                name: matchedDemo.name,
+                passphrase: password || matchedDemo.password,
+                mode: 'simulated-demo',
+              })
+            : role === 'admin'
+              ? loginAsAdmin(cleanEmail, password)
+              : role === 'receptionist'
+                ? loginAsReceptionist(cleanEmail, password)
+                : role === 'doctor'
+                  ? loginAsDoctor(cleanEmail, password)
+                  : role === 'pharmacist'
+                    ? loginAsPharmacist(cleanEmail, password)
+                    : loginAsPatientDemo(cleanEmail);
+        if (!res.ok) setErr(res.message);
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const result = await signInWithEmail(email, password);
@@ -376,24 +408,32 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               </button>
             </form>
 
-            {isDemoMode && (
-              <div className="pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res = loginAsSuperAdmin({
-                      email: PLATFORM_SUPER_ADMIN_EMAIL,
-                      passphrase: 'DemoModeEnabled',
-                      mode: 'simulated-demo',
-                    });
-                    if (!res.ok) setSaError(res.message);
-                  }}
-                  className="w-full py-2 text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-xl transition-colors"
-                >
-                  Dev Demo Mode: Owner Sign-In
-                </button>
-              </div>
-            )}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => void openDemoDashboard()}
+                className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
+              >
+                Explore Live Demo (All 6 Portals) →
+              </button>
+              <button
+                type="button"
+                onClick={() => void enterDemoPortal('super-admin')}
+                className="w-full p-2.5 text-left bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 rounded-xl transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#1D4ED8] truncate">
+                    Demo Platform Owner (Isolated Demo Tenant)
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-600 truncate">
+                    platform.demo@waitlessturn.test
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-[#1D4ED8] shrink-0">
+                  1-Click Sign In →
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -539,25 +579,48 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               </button>
             </form>
 
-            {isDemoMode && (
-              <div className="pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res =
-                      portalMeta.role === 'admin'
-                        ? loginAsAdmin('admin@verdantvalley-demo.org', 'AdminDemo2026')
-                        : portalMeta.role === 'receptionist'
-                          ? loginAsReceptionist('rachel.a@verdantvalley-demo.org', 'ReceptionDemo2026')
-                          : loginAsPharmacist('pharmacy.main@verdantvalley-demo.org', 'PharmacyDemo2026');
-                    if (!res.ok) setStaffError(res.message);
-                  }}
-                  className="w-full py-2 text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] rounded-xl"
-                >
-                  Dev Demo Mode: Quick Staff Sign-In
-                </button>
-              </div>
-            )}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => void openDemoDashboard()}
+                className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
+              >
+                Explore Live Demo (Sunrise Multispeciality Hospital) →
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void enterDemoPortal(
+                    portalMeta.role === 'admin'
+                      ? 'hospital-admin'
+                      : portalMeta.role === 'receptionist'
+                        ? 'receptionist'
+                        : 'pharmacist'
+                  )
+                }
+                className="w-full p-2.5 text-left bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-slate-200 hover:border-[#2563EB] rounded-xl transition-colors flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#0F172A] truncate">
+                    {portalMeta.role === 'admin'
+                      ? 'Dr. Arjun Rao · Hospital Admin'
+                      : portalMeta.role === 'receptionist'
+                        ? 'Priya Sharma · Receptionist'
+                        : 'Rahul Verma · Pharmacist'}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 truncate">
+                    {portalMeta.role === 'admin'
+                      ? 'admin.demo@waitlessturn.test'
+                      : portalMeta.role === 'receptionist'
+                        ? 'reception.demo@waitlessturn.test'
+                        : 'pharmacy.demo@waitlessturn.test'}
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-[#2563EB] shrink-0">
+                  1-Click Sign In →
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -700,18 +763,32 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   </button>
                 </form>
 
-                {isDemoMode && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const res = loginAsDoctor('meera.nair@verdantvalley-demo.org', 'DoctorDemo2026');
-                      if (!res.ok) setDocError(res.message);
-                    }}
-                    className="w-full py-2 text-xs font-semibold text-[#0F7655] bg-[#ECFDF5] rounded-xl"
+                    onClick={() => void openDemoDashboard()}
+                    className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
                   >
-                    Dev Demo Mode: Quick Doctor Sign-In
+                    Explore Live Demo (All 6 Portals) →
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => void enterDemoPortal('doctor')}
+                    className="w-full p-2.5 text-left bg-[#F8FAFC] hover:bg-[#ECFDF5] border border-slate-200 hover:border-[#0F7655] rounded-xl transition-colors flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#0F172A] truncate">
+                        Dr. Ananya Reddy · General Medicine
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 truncate">
+                        doctor.demo@waitlessturn.test
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#0F7655] shrink-0">
+                      1-Click Sign In →
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -781,6 +858,18 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 >
                   {busy ? 'Activating…' : 'Activate Clinician Account'}
                 </button>
+                {isDemoMode && pendingInvitations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInvToken(pendingInvitations[0]?.token ?? DEMO_DOCTOR_INVITE_TOKEN);
+                      setInvPassword('DoctorDemo2026');
+                    }}
+                    className="w-full py-2 text-xs font-semibold text-[#0F7655] bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-xl transition-colors"
+                  >
+                    Fill Demo Invite Token ({pendingInvitations[0]?.token ?? DEMO_DOCTOR_INVITE_TOKEN} · {pendingInvitations[0]?.name ?? 'Dr. Henrik Solberg'})
+                  </button>
+                )}
               </form>
             )}
 
@@ -1232,6 +1321,36 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               </button>
             </form>
           )}
+
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <button
+              type="button"
+              onClick={() => void openDemoDashboard()}
+              className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
+            >
+              Explore Live Demo (All 6 Portals) →
+            </button>
+            <button
+              type="button"
+              onClick={() => void enterDemoPortal('patient')}
+              className="w-full p-2.5 text-left bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-slate-200 hover:border-[#2563EB] rounded-xl transition-colors flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#0F172A] truncate">
+                  Kiran Kumar <span className="font-medium text-slate-500">· 9000000001</span>
+                </div>
+                <div className="text-[11px] font-mono text-slate-500 truncate">
+                  patient.demo@waitlessturn.test
+                </div>
+                <div className="text-[10px] text-slate-500 truncate">
+                  PAT-1001 · Approved · Token A001 · Sunrise Multispeciality Hospital
+                </div>
+              </div>
+              <span className="text-[11px] font-semibold text-[#2563EB] shrink-0">
+                1-Click Sign In →
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

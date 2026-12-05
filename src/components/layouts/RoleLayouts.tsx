@@ -386,6 +386,31 @@ function usePortalTabUrlSync<T extends string>(role: UserRole): [T, (next: T) =>
   return [activeTab, setActiveTab];
 }
 
+const DemoModeTopStrip: React.FC = () => {
+  const { isLiveDemoSession, demoServerState, openDemoDashboard } = useMediFlow();
+  if (!isLiveDemoSession) return null;
+
+  return (
+    <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-[#0F172A] rounded shrink-0">
+          DEMO MODE
+        </span>
+        <span className="font-medium text-amber-950 truncate">
+          {demoServerState?.hospital.name ?? 'Sunrise Multispeciality Hospital'} ({demoServerState?.hospital.registrationNumber ?? 'MFH-2026-000001'}) · Isolated Demo Tenant
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={() => void openDemoDashboard()}
+        className="text-[11px] font-semibold text-[#1D4ED8] hover:underline shrink-0"
+      >
+        Return to Demo Dashboard →
+      </button>
+    </div>
+  );
+};
+
 function PortalShell<T extends string>({
   portalLabel,
   userName,
@@ -627,6 +652,7 @@ function PortalShell<T extends string>({
 
       {/* Main Content Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
+        <DemoModeTopStrip />
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
