@@ -507,7 +507,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   <button
                     type="button"
                     onClick={() => onNavigateToLocation(deptLocation.id)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shrink-0 self-start sm:self-auto shadow-xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold shrink-0 self-start sm:self-auto shadow-xs transition-colors"
                   >
                     <MapPin className="w-3.5 h-3.5" />
                     Directions to {view.roomNumber}
@@ -600,7 +600,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
             <button
               type="button"
               onClick={() => onNavigateTab('appointments')}
-              className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors"
+              className="px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold transition-colors"
             >
               View My Appointments
             </button>

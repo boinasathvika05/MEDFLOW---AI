@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ChevronRight, Search, X } from 'lucide-react';
 
 export const DoctorAvatar: React.FC<{
@@ -54,12 +55,12 @@ export const Button: React.FC<
   }
 > = ({ variant = 'primary', size = 'md', className = '', type = 'button', ...props }) => {
   const variantStyles: Record<string, string> = {
-    primary: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border border-transparent shadow-xs',
+    primary: 'mf-btn-primary text-white border border-transparent',
     secondary: 'bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE]',
-    outline: 'bg-white hover:bg-[#F8FAFC] text-[#0F172A] border border-[#CBD5E1]',
+    outline: 'bg-white hover:bg-[#F8FAFC] hover:border-[#2563EB]/60 text-[#0F172A] border border-[#CBD5E1]',
     ghost: 'bg-transparent hover:bg-[#F1F5F9] text-[#475569] border border-transparent',
-    danger: 'bg-[#DC2626] hover:bg-[#B91C1C] text-white border border-transparent shadow-xs',
-    success: 'bg-[#16A34A] hover:bg-[#15803D] text-white border border-transparent shadow-xs',
+    danger: 'bg-gradient-to-br from-[#F43F5E] to-[#DC2626] hover:brightness-110 text-white border border-transparent shadow-[0_8px_24px_-8px_rgba(244,63,94,0.6)]',
+    success: 'bg-gradient-to-br from-[#22C55E] to-[#16A34A] hover:brightness-110 text-white border border-transparent shadow-[0_8px_24px_-8px_rgba(22,163,74,0.55)]',
   };
   const sizeStyles: Record<string, string> = {
     sm: 'px-3 py-1.5 text-xs min-h-[34px]',
@@ -69,7 +70,7 @@ export const Button: React.FC<
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-medium rounded-xl disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
       {...props}
     />
   );
@@ -81,7 +82,7 @@ export const Card: React.FC<{
   padded?: boolean;
 }> = ({ children, className = '', padded = true }) => (
   <div
-    className={`bg-white border border-[#E2E8F0] rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+    className={`bg-white border border-[#E2E8F0] rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-16px_rgba(15,23,42,0.08)] ${
       padded ? 'p-5' : ''
     } ${className}`}
   >
@@ -105,7 +106,7 @@ export const StatCard: React.FC<{
     purple: 'bg-[#F5F3FF] text-[#7C3AED]',
   };
   return (
-    <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-start justify-between gap-3">
+    <div className="mf-lift bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-16px_rgba(15,23,42,0.08)] flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="text-xs font-medium text-[#64748B] truncate">{label}</p>
         <p className="text-2xl font-bold text-[#0F172A] tabular-nums mt-1 tracking-tight">{value}</p>
@@ -128,8 +129,6 @@ export const Modal: React.FC<{
   maxWidth?: 'md' | 'lg' | 'xl';
   children: React.ReactNode;
 }> = ({ open, onClose, title, subtitle, maxWidth = 'lg', children }) => {
-  if (!open) return null;
-
   const widthClass = {
     md: 'max-w-md',
     lg: 'max-w-2xl',
@@ -137,37 +136,50 @@ export const Modal: React.FC<{
   }[maxWidth];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 backdrop-blur-[2px] p-4 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className={`w-full ${widthClass} bg-white border border-[#E2E8F0] rounded-2xl shadow-xl overflow-hidden my-auto`}
-      >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0]">
-          <div>
-            <h2 id="modal-title" className="text-lg font-semibold text-[#0F172A]">
-              {title}
-            </h2>
-            {subtitle && <p className="text-sm text-[#64748B] mt-0.5">{subtitle}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors shrink-0"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="modal"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1020]/55 backdrop-blur-sm p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            className={`w-full ${widthClass} bg-white border border-[#E2E8F0] rounded-3xl shadow-[0_30px_80px_-20px_rgba(11,16,32,0.55)] overflow-hidden my-auto`}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="px-6 py-5 max-h-[80vh] overflow-y-auto">{children}</div>
-      </div>
-    </div>
+            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] bg-gradient-to-b from-[#F8FAFF] to-white">
+              <div>
+                <h2 id="modal-title" className="text-lg font-semibold text-[#0F172A]">
+                  {title}
+                </h2>
+                {subtitle && <p className="text-sm text-[#64748B] mt-0.5">{subtitle}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close modal"
+                className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-6 py-5 max-h-[80vh] overflow-y-auto">{children}</div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };
 
@@ -292,32 +304,43 @@ export const SegmentedTabs: React.FC<{
   options: Array<{ id: string; label: string; count?: number }>;
   activeId: string;
   onChange: (id: string) => void;
-}> = ({ options, activeId, onChange }) => (
-  <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl">
-    {options.map((opt) => {
-      const active = opt.id === activeId;
-      return (
-        <button
-          key={opt.id}
-          type="button"
-          onClick={() => onChange(opt.id)}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-            active
-              ? 'bg-white text-[#2563EB] shadow-xs'
-              : 'text-[#475569] hover:text-[#0F172A]'
-          }`}
-        >
-          {opt.label}
-          {typeof opt.count === 'number' && (
-            <span className={`ml-1.5 tabular-nums ${active ? 'text-[#2563EB]' : 'text-[#94A3B8]'}`}>
-              {opt.count}
+}> = ({ options, activeId, onChange }) => {
+  const pillId = useId();
+  return (
+    <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F1F5F9] border border-[#E2E8F0] rounded-xl">
+      {options.map((opt) => {
+        const active = opt.id === activeId;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => onChange(opt.id)}
+            aria-pressed={active}
+            className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap ${
+              active ? 'text-[#2563EB]' : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            {active && (
+              <motion.span
+                layoutId={`seg-${pillId}`}
+                className="absolute inset-0 rounded-lg bg-white shadow-[0_2px_8px_-2px_rgba(37,99,235,0.35)] ring-1 ring-[#2563EB]/10"
+                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+              />
+            )}
+            <span className="relative">
+              {opt.label}
+              {typeof opt.count === 'number' && (
+                <span className={`ml-1.5 tabular-nums ${active ? 'text-[#2563EB]' : 'text-[#94A3B8]'}`}>
+                  {opt.count}
+                </span>
+              )}
             </span>
-          )}
-        </button>
-      );
-    })}
-  </div>
-);
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 export const LoadingSkeleton: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
   <div className="space-y-3" aria-busy="true" aria-label="Loading">
@@ -462,7 +485,7 @@ export const EmptyState: React.FC<{
       <button
         type="button"
         onClick={onAction}
-        className="mt-4 inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-xl transition-colors whitespace-nowrap"
+        className="mt-4 inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white mf-btn-primary rounded-xl transition-colors whitespace-nowrap"
       >
         {actionLabel}
       </button>

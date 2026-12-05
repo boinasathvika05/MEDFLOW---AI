@@ -905,7 +905,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
           <button
             type="button"
             onClick={() => onNavigateTab('booking')}
-            className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-xs transition-colors"
+            className="px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold shadow-xs transition-colors"
           >
             Book Appointment
           </button>

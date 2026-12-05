@@ -294,7 +294,7 @@ export const DemoControlDashboard: React.FC = () => {
                     type="button"
                     disabled={loadingAccount !== null}
                     onClick={() => handleOpenPortal(acct.accountKey)}
-                    className="w-full py-2.5 px-3.5 text-xs font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5"
+                    className="w-full py-2.5 px-3.5 text-xs font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5"
                   >
                     {isLoading ? 'Signing in…' : `Open ${acct.portalLabel}`}
                     <ArrowRight className="w-3.5 h-3.5" />

@@ -269,7 +269,7 @@ export const NotificationsModule: React.FC<{
               <button
                 type="button"
                 onClick={() => triggerDemoNotification(simType, filterDoctorId)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-xl whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white mf-btn-primary rounded-xl whitespace-nowrap transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 Simulate Alert

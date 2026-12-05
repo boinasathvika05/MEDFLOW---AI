@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
+import { AuroraBackground } from '../ui/AuroraBackground';
+import { FloatingField } from '../ui/FloatingField';
 import {
   ShieldCheck,
   Stethoscope,
@@ -293,18 +295,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   // === 1. PLATFORM SUPER ADMIN OWNER LOGIN (Single Immutable Creator Account) ===
   if (view === 'super-admin-login') {
     return (
-      <div className="min-h-screen bg-[#0F172A] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md space-y-4">
+      <div className="min-h-screen mf-aurora relative overflow-hidden flex flex-col items-center justify-center p-4">
+        <AuroraBackground />
+        <div className="relative z-10 w-full max-w-md space-y-4">
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-7 space-y-5 shadow-2xl">
+          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
             <div>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#0F172A] text-blue-400 flex items-center justify-center">
@@ -327,7 +330,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             {renderNoticeBanner()}
 
             {saError && (
-              <div className="p-3 text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
+              <div role="alert" className="p-3 text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
                 {saError}
               </div>
             )}
@@ -342,7 +345,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 type="button"
                 disabled={busy}
                 onClick={() => handleGooglePortalLogin('super-admin', setSaError)}
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs"
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs"
               >
                 <Lock className="w-4 h-4" />
                 {busy ? 'Verifying Owner Identity…' : 'Sign in with Google (Firebase Auth)'}
@@ -364,33 +367,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Platform Owner Email
-                </label>
-                <input
-                  type="email"
+              <FloatingField label="Platform Owner Email" type="email"
                   required
                   value={saEmail}
                   onChange={(e) => setSaEmail(e.target.value)}
-                  placeholder={PLATFORM_SUPER_ADMIN_EMAIL || 'owner@organization.org'}
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
-                />
-              </div>
+                  placeholder={PLATFORM_SUPER_ADMIN_EMAIL || 'owner@organization.org'} />
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Password
-                </label>
-                <input
-                  type="password"
+              <FloatingField label="Password" type="password"
                   required
                   value={saPassword}
                   onChange={(e) => setSaPassword(e.target.value)}
-                  placeholder="Enter Firebase account password"
-                  className="w-full px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
-                />
-              </div>
+                  placeholder="Enter Firebase account password" />
 
               <button
                 type="submit"
@@ -457,7 +444,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             desc: 'Sign in with your verified Firebase account assigned by the Platform Super Admin.',
             icon: <ShieldCheck className="w-5 h-5" />,
             accentBg: 'bg-[#EFF6FF] text-[#2563EB]',
-            btnClass: 'bg-[#2563EB] hover:bg-[#1D4ED8]',
+            btnClass: 'mf-btn-primary',
           }
         : view === 'receptionist-login'
           ? {
@@ -480,18 +467,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             };
 
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md space-y-4">
+      <div className="min-h-screen mf-aurora relative overflow-hidden flex flex-col items-center justify-center p-4">
+        <AuroraBackground />
+        <div className="relative z-10 w-full max-w-md space-y-4">
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#2563EB] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-7 space-y-5 shadow-sm">
+          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
             <div className="flex items-center gap-3">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${portalMeta.accentBg}`}>
                 {portalMeta.icon}
@@ -507,7 +495,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             {renderNoticeBanner()}
 
             {staffError && (
-              <div className="p-3 text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
+              <div role="alert" className="p-3 text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
                 {staffError}
               </div>
             )}
@@ -536,31 +524,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Work Email Address
-                </label>
-                <input
-                  type="email"
+              <FloatingField label="Work Email Address" type="email"
                   required
                   value={staffEmail}
                   onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="name@hospital.org"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#2563EB]"
-                />
-              </div>
+                  placeholder="name@hospital.org" />
 
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Password</label>
-                <input
-                  type="password"
+              <FloatingField label="Password" type="password"
                   required
                   value={staffPassword}
                   onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#2563EB]"
-                />
-              </div>
+                  placeholder="Enter your password" />
 
               <button
                 type="submit"
@@ -632,18 +606,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   // === 3. DOCTOR PORTAL LOGIN & INVITATION ACTIVATION ===
   if (view === 'doctor-login') {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
-        <div className="w-full max-w-md space-y-4">
+      <div className="min-h-screen mf-aurora relative overflow-hidden flex flex-col items-center justify-center p-4">
+        <AuroraBackground />
+        <div className="relative z-10 w-full max-w-md space-y-4">
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#2563EB] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-7 space-y-5 shadow-sm">
+          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#0F7655] flex items-center justify-center">
                 <Stethoscope className="w-5 h-5" />
@@ -699,7 +674,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             {renderNoticeBanner()}
 
             {docError && (
-              <div className="p-3 text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
+              <div role="alert" className="p-3 text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
                 {docError}
               </div>
             )}
@@ -730,32 +705,16 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   }}
                   className="space-y-3.5"
                 >
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                      Clinician Email
-                    </label>
-                    <input
-                      type="email"
+                  <FloatingField label="Clinician Email" type="email"
                       required
                       value={docEmail}
                       onChange={(e) => setDocEmail(e.target.value)}
-                      placeholder="doctor@hospital.org"
-                      className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#0F7655]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                      Password
-                    </label>
-                    <input
-                      type="password"
+                      placeholder="doctor@hospital.org" />
+                  <FloatingField label="Password" type="password"
                       required
                       value={docPassword}
                       onChange={(e) => setDocPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#0F7655]"
-                    />
-                  </div>
+                      placeholder="Enter your password" />
                   <button
                     type="submit"
                     disabled={busy}
@@ -827,32 +786,16 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 <p className="text-xs text-[#64748B]">
                   Enter the hospital invitation code issued by your Hospital Admin to activate your Firebase clinician account.
                 </p>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Invitation Token
-                  </label>
-                  <input
-                    type="text"
+                <FloatingField label="Invitation Token" type="text"
                     required
                     value={invToken}
                     onChange={(e) => setInvToken(e.target.value)}
-                    placeholder="e.g. DOC-INV-XXXX"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono border border-[#CBD5E1] rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Set Password (min 6 characters)
-                  </label>
-                  <input
-                    type="password"
+                    placeholder="e.g. DOC-INV-XXXX" />
+                <FloatingField label="Set Password (min 6 characters)" type="password"
                     required
                     minLength={6}
                     value={invPassword}
-                    onChange={(e) => setInvPassword(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl"
-                  />
-                </div>
+                    onChange={(e) => setInvPassword(e.target.value)} />
                 <button
                   type="submit"
                   disabled={busy}
@@ -883,19 +826,11 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 }}
                 className="space-y-3.5"
               >
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Registered Clinician Email
-                  </label>
-                  <input
-                    type="email"
+                <FloatingField label="Registered Clinician Email" type="email"
                     required
                     value={docEmail}
                     onChange={(e) => setDocEmail(e.target.value)}
-                    placeholder="doctor@hospital.org"
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl"
-                  />
-                </div>
+                    placeholder="doctor@hospital.org" />
                 <button
                   type="submit"
                   disabled={busy}
@@ -913,18 +848,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
 
   // === 4. PATIENT PORTAL LOGIN (Real Phone SMS OTP, Email/Password, Google, Registration) ===
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-4">
+    <div className="min-h-screen mf-aurora relative overflow-hidden flex flex-col items-center justify-center p-4">
+        <AuroraBackground />
+      <div className="relative z-10 w-full max-w-md space-y-4">
         <button
           type="button"
           onClick={() => navigateAuthView('landing')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] hover:text-[#2563EB] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to MediFlow AI
         </button>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-7 space-y-5 shadow-sm">
+        <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
               <UserCheck className="w-5 h-5" />
@@ -995,7 +931,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           {renderNoticeBanner()}
 
           {patError && (
-            <div className="p-3 text-xs text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
+            <div role="alert" className="p-3 text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-xl">
               {patError}
             </div>
           )}
@@ -1066,7 +1002,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full py-2.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors"
+                    className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
                   >
                     {busy ? 'Sending SMS OTP…' : 'Send Real SMS OTP'}
                   </button>
@@ -1113,7 +1049,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   <button
                     type="submit"
                     disabled={busy || patSmsCode.length < 6}
-                    className="w-full py-2.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors"
+                    className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
                   >
                     {busy ? 'Verifying Code…' : 'Verify SMS & Sign In'}
                   </button>
@@ -1157,21 +1093,15 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Password</label>
-                <input
-                  type="password"
+              <FloatingField label="Password" type="password"
                   required
                   value={patPassword}
                   onChange={(e) => setPatPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
+                  placeholder="Enter your password" />
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
               >
                 {busy ? 'Signing in…' : 'Sign In with Email'}
               </button>
@@ -1206,29 +1136,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3"
             >
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">Full Name</label>
-                <input
-                  type="text"
+              <FloatingField label="Full Name" type="text"
                   required
                   value={patRegName}
                   onChange={(e) => setPatRegName(e.target.value)}
-                  placeholder="Your full name"
-                  className="w-full px-3.5 py-2 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
+                  placeholder="Your full name" />
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">Age</label>
-                  <input
-                    type="number"
+                <FloatingField label="Age" type="number"
                     min={1}
                     max={120}
                     value={patRegAge}
-                    onChange={(e) => setPatRegAge(Number(e.target.value) || 30)}
-                    className="w-full px-3.5 py-2 text-sm border border-[#CBD5E1] rounded-xl"
-                  />
-                </div>
+                    onChange={(e) => setPatRegAge(Number(e.target.value) || 30)} />
                 <div>
                   <label className="block text-xs font-semibold text-[#0F172A] mb-1">Gender</label>
                   <select
@@ -1244,49 +1162,25 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Mobile Number
-                </label>
-                <input
-                  type="tel"
+              <FloatingField label="Mobile Number" type="tel"
                   required
                   value={patRegPhone}
                   onChange={(e) => setPatRegPhone(e.target.value)}
-                  placeholder="+919876543210"
-                  className="w-full px-3.5 py-2 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Email Address
-                </label>
-                <input
-                  type="email"
+                  placeholder="+919876543210" />
+              <FloatingField label="Email Address" type="email"
                   required
                   value={patRegEmail}
                   onChange={(e) => setPatRegEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full px-3.5 py-2 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Password (min 6 characters)
-                </label>
-                <input
-                  type="password"
+                  placeholder="you@example.com" />
+              <FloatingField label="Password (min 6 characters)" type="password"
                   required
                   minLength={6}
                   value={patRegPassword}
-                  onChange={(e) => setPatRegPassword(e.target.value)}
-                  className="w-full px-3.5 py-2 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
+                  onChange={(e) => setPatRegPassword(e.target.value)} />
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
               >
                 {busy ? 'Creating Account…' : 'Create Firebase Patient Account'}
               </button>
@@ -1301,23 +1195,15 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Registered Email Address
-                </label>
-                <input
-                  type="email"
+              <FloatingField label="Registered Email Address" type="email"
                   required
                   value={patEmail}
                   onChange={(e) => setPatEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl"
-                />
-              </div>
+                  placeholder="you@example.com" />
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
               >
                 Send Password Reset Email
               </button>

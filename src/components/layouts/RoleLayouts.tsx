@@ -47,7 +47,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import {
   AdminTab,
@@ -448,7 +448,7 @@ function PortalShell<T extends string>({
     <div
       className={`flex flex-col h-full border-r transition-colors ${
         isNavy
-          ? 'bg-[#0F172A] border-slate-800 text-slate-100'
+          ? 'bg-gradient-to-b from-[#0B1020] via-[#0F1530] to-[#0B1020] border-white/5 text-slate-100'
           : 'bg-white border-slate-200 text-[#0F172A]'
       }`}
     >
@@ -461,7 +461,7 @@ function PortalShell<T extends string>({
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             className={`w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 ${
-              isNavy ? 'bg-[#2563EB]' : 'bg-[#2563EB]'
+              'bg-gradient-to-br from-[#6D7BFF] to-[#2563EB] shadow-[0_6px_18px_-4px_rgba(79,99,255,0.7)]'
             }`}
           >
             <HeartPulse className="w-4 h-4" />
@@ -547,23 +547,30 @@ function PortalShell<T extends string>({
                     }}
                     className={`w-full flex items-center ${
                       collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                    } py-2.5 rounded-xl text-xs font-medium transition-colors text-left relative ${
+                    } py-2.5 rounded-xl text-xs font-medium text-left relative ${
                       active
-                        ? 'bg-[#2563EB] text-white font-semibold shadow-xs'
+                        ? 'text-white font-semibold'
                         : isNavy
                           ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
                           : 'text-slate-600 hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId={`nav-pill-${isMobileDrawer ? 'm' : 'd'}`}
+                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#5B6CFF] to-[#2563EB] shadow-[0_8px_20px_-8px_rgba(79,99,255,0.8)]"
+                        transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                      />
+                    )}
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${
+                      className={`relative w-4 h-4 shrink-0 ${
                         active ? 'text-white' : isNavy ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     />
-                    {!collapsed && <span className="truncate flex-1">{item.label}</span>}
+                    {!collapsed && <span className="relative truncate flex-1">{item.label}</span>}
                     {!collapsed && count > 0 && (
                       <span
-                        className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
+                        className={`relative font-mono text-[11px] font-bold tabular-nums shrink-0 ${
                           active ? 'text-blue-100' : isNavy ? 'text-blue-400' : 'text-[#2563EB]'
                         }`}
                       >
@@ -627,7 +634,7 @@ function PortalShell<T extends string>({
   );
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex">
+    <div className="min-h-screen mf-canvas flex">
       {/* Collapsible Desktop Sidebar */}
       <aside
         className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200 ${
@@ -638,22 +645,36 @@ function PortalShell<T extends string>({
       </aside>
 
       {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-72 max-w-[85vw] h-full shadow-2xl">
-            {renderSidebar(false, true)}
-          </div>
-          <div
-            className="flex-1 bg-[#0F172A]/45 backdrop-blur-xs"
-            onClick={() => setMobileNavOpen(false)}
-          />
-        </div>
-      )}
+      <AnimatePresence>
+        {mobileNavOpen && (
+          <motion.div
+            key="drawer"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 lg:hidden flex"
+          >
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+              className="w-72 max-w-[85vw] h-full shadow-2xl"
+            >
+              {renderSidebar(false, true)}
+            </motion.div>
+            <div
+              className="flex-1 bg-[#0B1020]/55 backdrop-blur-sm"
+              onClick={() => setMobileNavOpen(false)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         <DemoModeTopStrip />
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 mf-glass-light border-x-0 border-t-0 px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -685,13 +706,16 @@ function PortalShell<T extends string>({
           </motion.div>
         </main>
 
-        {/* Mobile Bottom Navigation Bar (Patient Portal) */}
+        {/* Mobile Bottom Navigation Bar (Patient Portal): floating glass bar, sliding pill */}
         {mobileBottomNav && mobileBottomNav.length > 0 && (
           <nav
             aria-label="Mobile quick navigation"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-safe pointer-events-none"
           >
-            <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+            <div
+              className="pointer-events-auto mb-2 max-w-lg mx-auto grid h-16 p-1.5 rounded-[1.75rem] mf-glass-light shadow-[0_16px_40px_-12px_rgba(15,23,42,0.35)]"
+              style={{ gridTemplateColumns: `repeat(${mobileBottomNav.length}, minmax(0, 1fr))` }}
+            >
               {mobileBottomNav.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -701,19 +725,27 @@ function PortalShell<T extends string>({
                     key={item.id}
                     type="button"
                     onClick={() => onSelectTab(item.id)}
-                    className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[11px] font-medium relative transition-colors ${
-                      active ? 'text-[#2563EB] font-semibold' : 'text-slate-500 hover:text-[#0F172A]'
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-[1.25rem] text-[10px] font-medium ${
+                      active ? 'text-white font-semibold' : 'text-slate-500'
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="bottom-tab-pill"
+                        className="absolute inset-0 rounded-[1.25rem] bg-gradient-to-b from-[#6D7BFF] to-[#2563EB] shadow-[0_10px_22px_-8px_rgba(79,99,255,0.85)]"
+                        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                      />
+                    )}
                     <span className="relative">
                       <Icon className="w-5 h-5" />
                       {count > 0 && (
-                        <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[#2563EB] text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
+                        <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-mono font-bold flex items-center justify-center tabular-nums">
                           {count > 9 ? '9+' : count}
                         </span>
                       )}
                     </span>
-                    <span className="leading-none">{item.label}</span>
+                    <span className="relative leading-none">{item.label}</span>
                   </button>
                 );
               })}
