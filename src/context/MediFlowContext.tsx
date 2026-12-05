@@ -143,15 +143,51 @@ import {
   HospitalApplicationInput,
 } from '../services/onboardingEngine';
 import {
+  getFreshIdToken,
   signOutFirebaseClient,
   subscribeToFirebaseAuth,
 } from '../lib/firebaseClient';
 import {
+  addPharmacyInventoryApi,
+  adjustPharmacyInventoryApi,
+  approveMedicalDocAccessApi,
+  assignHospitalAdminApi,
   auditLogoutApi,
+  createAppointmentApi,
+  createBranchApi,
+  createDepartmentApi,
+  createDoctorApi,
+  createPromotionApi,
+  createStaffApi,
+  decideHospitalApplicationApi,
+  deletePromotionApi,
   fetchAuthenticatedProfile,
+  fetchRealtimeBridgeToken,
+  fetchWorkspaceBootstrap,
   generateHospitalIdsApi,
+  markNotificationReadApi,
+  queueCallNextApi,
+  queueEnqueueApi,
+  queuePauseStateApi,
+  queueTransitionApi,
+  reconcileWorkspaceTables,
+  recordPharmacyPaymentApi,
+  requestMedicalDocAccessApi,
+  revokeHospitalAdminApi,
+  revokeMedicalDocSessionApi,
+  setHospitalStatusApi,
+  submitHospitalApplicationApi,
+  submitPharmacyOrderApi,
+  updateAppointmentApi,
+  updateAuthenticatedProfileApi,
+  updatePharmacyOrderStatusApi,
+  uploadPrivateMedicalDocApi,
+  uploadPrivateVerificationDocApi,
+  verifyMedicalDocCodeApi,
+  type ApiResponse,
   type ServerAuthProfile,
 } from '../services/apiClient';
+import { applyWorkspaceTables } from '../services/workspaceMapper';
 import { UserRole } from '../types/mediflow';
 
 export interface ToastMessage {
@@ -179,6 +215,7 @@ interface MediFlowContextValue {
   // Separate Role Authentication (Real-Time Firebase Auth + optional dev demo fallback)
   authInitializing: boolean;
   isDemoMode: boolean;
+  databaseReady: boolean;
   authenticateWithFirebase: (input: {
     expectedRole: UserRole;
     idToken?: string;
@@ -611,18 +648,50 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+const UI_PREFS_KEY = 'mediflow_ui_prefs_v1';
+
+function loadUiPreferences(): { activeHospitalId?: string; activeBranchId?: string } {
+  try {
+    const raw = localStorage.getItem(UI_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as { activeHospitalId?: string; activeBranchId?: string };
+    return {
+      activeHospitalId: typeof parsed.activeHospitalId === 'string' ? parsed.activeHospitalId : undefined,
+      activeBranchId: typeof parsed.activeBranchId === 'string' ? parsed.activeBranchId : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function loadInitialState(): MediFlowState {
-  const defaultFactory = IS_DEMO_MODE ? createSeedData : createEmptyLiveState;
+  // Production / Live mode NEVER loads clinical records, memberships, or auth decisions from localStorage.
+  // PostgreSQL (via /api/workspace/bootstrap) is the sole authoritative application database.
+  if (!IS_DEMO_MODE) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage cleanup errors
+    }
+    const empty = createEmptyLiveState();
+    const prefs = loadUiPreferences();
+    return {
+      ...empty,
+      activeHospitalId: prefs.activeHospitalId || empty.activeHospitalId,
+      activeBranchId: prefs.activeBranchId || empty.activeBranchId,
+    };
+  }
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultFactory();
+    if (!raw) return createSeedData();
     const parsed = JSON.parse(raw) as MediFlowState;
     if (!parsed || parsed.version !== STATE_VERSION || !Array.isArray(parsed.hospitals)) {
-      return defaultFactory();
+      return createSeedData();
     }
     return parsed;
   } catch {
-    return defaultFactory();
+    return createSeedData();
   }
 }
 
@@ -680,6 +749,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return validateSessionAgainstState(loadInitialSession(), initialState);
   });
   const [authInitializing, setAuthInitializing] = useState<boolean>(!IS_DEMO_MODE);
+  const [databaseReady, setDatabaseReady] = useState<boolean>(false);
+  const databaseReadyRef = useRef<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [pendingOtps, setPendingOtps] = useState<Record<string, { otp: string; patientId?: string }>>({});
 
@@ -688,20 +759,105 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   stateRef.current = state;
 
   const realtimeAdapter = useMemo(() => createQueueRealtimeAdapter(STORAGE_KEY), []);
+  const pendingReconcileTablesRef = useRef<Set<string>>(new Set());
+  const reconcileTimerRef = useRef<number | null>(null);
+
+  const hydrateFromPostgres = async (idTokenOverride?: string): Promise<boolean> => {
+    if (IS_DEMO_MODE) return false;
+    const res = await fetchWorkspaceBootstrap(idTokenOverride);
+    if (res.ok && res.data?.configured && res.data.tables) {
+      databaseReadyRef.current = true;
+      setDatabaseReady(true);
+      setState((prev) => {
+        const next = applyWorkspaceTables(prev, res.data!.tables);
+        stateRef.current = next;
+        return next;
+      });
+      return true;
+    }
+    if (res.status === 503) {
+      databaseReadyRef.current = false;
+      setDatabaseReady(false);
+    }
+    return false;
+  };
+
+  const scheduleReconcileTables = (tables: string[]) => {
+    if (IS_DEMO_MODE || tables.length === 0) return;
+    for (const t of tables) pendingReconcileTablesRef.current.add(t);
+    if (reconcileTimerRef.current !== null) return;
+    reconcileTimerRef.current = window.setTimeout(() => {
+      reconcileTimerRef.current = null;
+      const batch = Array.from(pendingReconcileTablesRef.current);
+      pendingReconcileTablesRef.current.clear();
+      if (batch.length === 0) return;
+      void reconcileWorkspaceTables(batch).then((res) => {
+        if (res.ok && res.data?.configured && res.data.tables) {
+          databaseReadyRef.current = true;
+          setDatabaseReady(true);
+          setState((prev) => {
+            const next = applyWorkspaceTables(prev, res.data!.tables);
+            stateRef.current = next;
+            return next;
+          });
+        }
+      });
+    }, 180);
+  };
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (IS_DEMO_MODE) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } else {
+        // Live mode: ONLY store non-sensitive UI hospital/branch selection preferences in localStorage
+        localStorage.setItem(
+          UI_PREFS_KEY,
+          JSON.stringify({
+            activeHospitalId: state.activeHospitalId,
+            activeBranchId: state.activeBranchId,
+          })
+        );
+      }
     } catch {
       // ignore storage restrictions
     }
   }, [state]);
 
-  // Subscribe to realtime updates (Supabase Realtime postgres_changes when configured, BroadcastChannel fallback)
+  // Subscribe to authenticated Supabase Realtime updates and reconcile affected PostgreSQL tables
   useEffect(() => {
-    return realtimeAdapter.subscribe(
+    if (!IS_DEMO_MODE && !session) {
+      return undefined;
+    }
+
+    const resolveRealtimeToken = async (): Promise<string | null> => {
+      if (IS_DEMO_MODE) return null;
+      const bridge = await fetchRealtimeBridgeToken();
+      if (bridge.ok && bridge.data?.token) {
+        return bridge.data.token;
+      }
+      return getFreshIdToken(false);
+    };
+
+    const unsub = realtimeAdapter.subscribe(
       (msg) => {
-        if (msg.type === 'QUEUE_STATE_SYNC') {
+        if (msg.type === 'SUPABASE_TABLE_CHANGE' && msg.table) {
+          // NEVER trust Realtime payloads directly as authorization; reconcile affected tables from PostgreSQL API.
+          const related: string[] = [msg.table];
+          if (msg.table === 'queue_entries' || msg.table === 'queue_sessions') {
+            related.push('queue_entries', 'queue_sessions', 'notifications');
+          } else if (msg.table === 'appointments') {
+            related.push('appointments', 'notifications');
+          } else if (msg.table === 'pharmacy_orders') {
+            related.push('pharmacy_orders', 'pharmacy_bills', 'pharmacy_payments', 'notifications');
+          } else if (msg.table === 'document_access_sessions' || msg.table === 'document_access_requests') {
+            related.push('document_access_sessions', 'document_access_requests', 'patient_medical_documents');
+          }
+          scheduleReconcileTables(related);
+          return;
+        }
+
+        if (IS_DEMO_MODE && msg.type === 'QUEUE_STATE_SYNC') {
           const remote = readPersistedQueueState(STORAGE_KEY, STATE_VERSION);
           if (remote && remote.lastUpdated !== stateRef.current.lastUpdated) {
             stateRef.current = remote;
@@ -710,12 +866,29 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       },
       {
+        role: session?.role,
         hospitalId: session?.hospitalId,
         branchId: session?.branchId,
         doctorId: session?.role === 'doctor' ? session.userId : undefined,
         patientId: session?.role === 'patient' ? session.userId : undefined,
+        enableLocalFallback: IS_DEMO_MODE,
+        getRealtimeAuthToken: IS_DEMO_MODE ? undefined : resolveRealtimeToken,
+        onStatusChange: (status) => {
+          if (status === 'RECONNECTED' && !IS_DEMO_MODE) {
+            void hydrateFromPostgres();
+          }
+        },
       }
     );
+
+    return () => {
+      unsub();
+      if (reconcileTimerRef.current !== null) {
+        window.clearTimeout(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
+      pendingReconcileTablesRef.current.clear();
+    };
   }, [realtimeAdapter, session?.hospitalId, session?.branchId, session?.role, session?.userId]);
 
   // Periodic expiry sweep for document authorization codes (5m) and access sessions (60m)
@@ -787,6 +960,39 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
+  // In live mode, refuse silent local-only mutations when PostgreSQL is not configured.
+  const requireLiveDatabaseOrFail = (actionLabel: string): ActionResult<never> | null => {
+    if (IS_DEMO_MODE) return null;
+    if (!databaseReadyRef.current) {
+      const msg = `Cannot ${actionLabel}: PostgreSQL database is not configured. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.`;
+      notifyToast(msg, 'error');
+      return { ok: false, message: msg };
+    }
+    return null;
+  };
+
+  // Persists a live-mode mutation to PostgreSQL, reconciling authoritative rows on success
+  // and rolling back optimistic UI state with an honest error toast if PostgreSQL rejects.
+  const syncLiveMutation = (
+    requestPromise: Promise<ApiResponse<unknown>>,
+    reconcileTables: string[],
+    rollbackState: MediFlowState,
+    actionLabel: string
+  ) => {
+    if (IS_DEMO_MODE) return;
+    void requestPromise.then((res) => {
+      if (!res.ok) {
+        stateRef.current = rollbackState;
+        setState(rollbackState);
+        notifyToast(res.error || `PostgreSQL rejected ${actionLabel}. Change rolled back.`, 'error');
+        return;
+      }
+      if (reconcileTables.length > 0) {
+        scheduleReconcileTables(reconcileTables);
+      }
+    });
+  };
+
   // --- REAL-TIME FIREBASE AUTH VERIFICATION & SESSION RESTORATION ---
   const mapServerRoleToUiRole = (role: ServerAuthProfile['platformRole']): UserRole => {
     switch (role) {
@@ -801,15 +1007,26 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const resolveFirebaseProfileToSession = (
     profile: ServerAuthProfile,
-    expectedRole?: UserRole,
-    hints?: { displayName?: string; phone?: string; age?: number; gender?: Patient['gender'] }
+    expectedRole?: UserRole
   ): ActionResult<AuthSession> => {
     const cleanEmail = (profile.email || '').trim().toLowerCase();
     const serverUiRole = mapServerRoleToUiRole(profile.platformRole);
 
-    // 1. Platform Super Admin (strictly single creator account, verified email)
+    if (profile.databaseConfigured === true) {
+      databaseReadyRef.current = true;
+      setDatabaseReady(true);
+    } else if (profile.databaseConfigured === false) {
+      databaseReadyRef.current = false;
+      setDatabaseReady(false);
+    }
+
+    // 1. Platform Super Admin (strictly single configured owner account, verified email)
     if (expectedRole === 'super-admin' || (!expectedRole && serverUiRole === 'super-admin')) {
-      if (!isPlatformSuperAdminEmail(cleanEmail) || !profile.emailVerified) {
+      if (
+        profile.platformRole !== 'platform_super_admin' ||
+        !isPlatformSuperAdminEmail(cleanEmail) ||
+        !profile.emailVerified
+      ) {
         return {
           ok: false,
           message:
@@ -830,9 +1047,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: true, message: 'Verified Platform Super Admin session.', data: nextSession };
     }
 
-    // 2. Staff portals (Admin, Receptionist, Doctor, Pharmacist): check server memberships first,
-    // then active onboarded records in live state when Supabase DB is not yet provisioned.
+    // ALL non-super-admin live roles MUST come strictly from trusted server-side PostgreSQL records.
+    // Zero fallback to local client state or demo records is permitted in live mode.
     const targetRole = expectedRole || serverUiRole;
+    if (profile.databaseConfigured === false) {
+      return {
+        ok: false,
+        message:
+          'Authoritative PostgreSQL database is not configured. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to verify roles and memberships.',
+      };
+    }
 
     if (targetRole === 'admin') {
       const serverMem = profile.memberships.find(
@@ -857,39 +1081,21 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       }
-      const inv = (stateRef.current.hospitalAdminInvitations ?? []).find(
-        (i) => i.email.toLowerCase() === cleanEmail && i.status === 'ACTIVE'
-      );
-      if (inv && checkHospitalOperationalAccess(stateRef.current, inv.hospitalId).allowed) {
-        const hosp = stateRef.current.hospitals.find((h) => h.id === inv.hospitalId);
-        return {
-          ok: true,
-          message: 'Signed in as Hospital Admin.',
-          data: {
-            role: 'admin',
-            userId: inv.id,
-            name: inv.inviteeName,
-            email: inv.email,
-            hospitalId: inv.hospitalId,
-            branchId: hosp?.branches[0]?.id,
-            loggedInAt: new Date().toISOString(),
-            emailVerified: profile.emailVerified,
-            mfaVerified: true,
-            firebaseUid: profile.uid,
-            mode: 'firebase-auth',
-          },
-        };
-      }
       return {
         ok: false,
         message:
-          'No active Hospital Admin assignment found for this Firebase account. Ask the Platform Super Admin to approve your hospital and assign your email.',
+          'No active Hospital Admin database membership found for this Firebase account. Ask the Platform Super Admin to approve your hospital and assign your account.',
       };
     }
 
     if (targetRole === 'receptionist') {
       const serverMem = profile.memberships.find(
-        (m) => m.role === 'receptionist' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+        (m) =>
+          m.role === 'receptionist' &&
+          m.active &&
+          Boolean(m.branchId) &&
+          m.hospitalOperationalActive &&
+          m.hospitalStatus === 'APPROVED'
       );
       if (serverMem) {
         return {
@@ -909,45 +1115,29 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       }
-      const staff = stateRef.current.staff.find(
-        (s) => s.email.toLowerCase() === cleanEmail && s.staffRole === 'Receptionist' && s.active
-      );
-      if (staff && checkHospitalOperationalAccess(stateRef.current, staff.hospitalId).allowed) {
-        return {
-          ok: true,
-          message: 'Signed in as Receptionist.',
-          data: {
-            role: 'receptionist',
-            userId: staff.id,
-            name: staff.name,
-            email: staff.email,
-            hospitalId: staff.hospitalId,
-            branchId: staff.branchId,
-            loggedInAt: new Date().toISOString(),
-            emailVerified: profile.emailVerified,
-            firebaseUid: profile.uid,
-            mode: 'firebase-auth',
-          },
-        };
-      }
       return {
         ok: false,
         message:
-          'No active Receptionist staff assignment found for this email. Your Hospital Admin must add your email to a branch first.',
+          'No active branch Receptionist membership found in PostgreSQL for this account. Your Hospital Admin must activate your branch membership first.',
       };
     }
 
     if (targetRole === 'doctor') {
       const serverMem = profile.memberships.find(
-        (m) => m.role === 'doctor' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+        (m) =>
+          m.role === 'doctor' &&
+          m.active &&
+          Boolean(m.branchId) &&
+          m.hospitalOperationalActive &&
+          m.hospitalStatus === 'APPROVED'
       );
-      if (serverMem) {
+      if (serverMem && profile.doctorId) {
         return {
           ok: true,
           message: 'Signed in as Doctor.',
           data: {
             role: 'doctor',
-            userId: profile.doctorId || profile.uid,
+            userId: profile.doctorId,
             name: profile.fullName || cleanEmail,
             email: cleanEmail,
             hospitalId: serverMem.hospitalId,
@@ -959,37 +1149,21 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       }
-      const doc = stateRef.current.doctors.find(
-        (d) => d.email.toLowerCase() === cleanEmail && d.active
-      );
-      if (doc && checkHospitalOperationalAccess(stateRef.current, doc.hospitalId).allowed) {
-        return {
-          ok: true,
-          message: 'Signed in as Doctor.',
-          data: {
-            role: 'doctor',
-            userId: doc.id,
-            name: doc.name,
-            email: doc.email,
-            hospitalId: doc.hospitalId,
-            branchId: doc.branchId,
-            loggedInAt: new Date().toISOString(),
-            emailVerified: profile.emailVerified,
-            firebaseUid: profile.uid,
-            mode: 'firebase-auth',
-          },
-        };
-      }
       return {
         ok: false,
         message:
-          'No active Doctor profile found for this email. Activate your hospital invitation or contact your Hospital Admin.',
+          'No active Doctor profile and branch membership found in PostgreSQL for this account.',
       };
     }
 
     if (targetRole === 'pharmacist') {
       const serverMem = profile.memberships.find(
-        (m) => m.role === 'pharmacist' && m.active && m.hospitalOperationalActive && m.hospitalStatus === 'APPROVED'
+        (m) =>
+          m.role === 'pharmacist' &&
+          m.active &&
+          Boolean(m.branchId) &&
+          m.hospitalOperationalActive &&
+          m.hospitalStatus === 'APPROVED'
       );
       if (serverMem) {
         return {
@@ -1009,78 +1183,27 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       }
-      const store = stateRef.current.pharmacyStores.find(
-        (s) => s.pharmacistEmail.toLowerCase() === cleanEmail
-      );
-      if (store && checkHospitalOperationalAccess(stateRef.current, store.hospitalId).allowed) {
-        return {
-          ok: true,
-          message: 'Signed in as Pharmacist.',
-          data: {
-            role: 'pharmacist',
-            userId: `pharm-user-${store.branchId}`,
-            name: store.pharmacistName,
-            email: store.pharmacistEmail,
-            hospitalId: store.hospitalId,
-            branchId: store.branchId,
-            loggedInAt: new Date().toISOString(),
-            emailVerified: profile.emailVerified,
-            firebaseUid: profile.uid,
-            mode: 'firebase-auth',
-          },
-        };
-      }
       return {
         ok: false,
         message:
-          'No active Branch Pharmacist assignment found for this email. Your Hospital Admin must assign you to a hospital pharmacy.',
+          'No active Pharmacy Branch membership found in PostgreSQL for this account.',
       };
     }
 
-    // 3. Patient portal (any verified Firebase Google, Email, or real Phone SMS OTP user)
-    let matchedPatient = stateRef.current.patients.find(
-      (p) =>
-        p.id === (profile.patientId || profile.uid) ||
-        (cleanEmail && p.email.toLowerCase() === cleanEmail) ||
-        (profile.phone && p.phone.replace(/\D/g, '') === profile.phone.replace(/\D/g, ''))
-    );
-
-    if (!matchedPatient) {
-      const nowDate = getTodayISO();
-      const newPatient: Patient = {
-        id: profile.patientId || profile.uid,
-        mrn: `MRN-${profile.uid.slice(0, 6).toUpperCase()}`,
-        name: hints?.displayName?.trim() || profile.fullName || 'Verified Patient',
-        age: hints?.age || 30,
-        gender: hints?.gender || 'Female',
-        phone: hints?.phone?.trim() || profile.phone || '',
-        email: cleanEmail,
-        bloodGroup: 'Unknown',
-        dateOfBirth: '',
-        address: '',
-        emergencyContact: '',
-        preferredLanguage: 'English',
-        consentDataSharing: true,
-        consentNotifications: true,
-        caregivers: [],
-        createdAt: nowDate,
+    // 3. Patient portal: strictly backed by database patient profile (`profile.patientId`)
+    if (!profile.patientId) {
+      return {
+        ok: false,
+        message:
+          'No verified database patient profile exists for this account. Ensure PostgreSQL is configured and connected.',
       };
-      const nextState: MediFlowState = {
-        ...stateRef.current,
-        patients: [newPatient, ...stateRef.current.patients],
-        selectedPatientId: newPatient.id,
-        lastUpdated: new Date().toISOString(),
-      };
-      stateRef.current = nextState;
-      setState(nextState);
-      matchedPatient = newPatient;
     }
 
     const nextSession: AuthSession = {
       role: 'patient',
-      userId: matchedPatient.id,
-      name: matchedPatient.name,
-      email: matchedPatient.email,
+      userId: profile.patientId,
+      name: profile.fullName || cleanEmail || 'Verified Patient',
+      email: cleanEmail,
       hospitalId: stateRef.current.activeHospitalId || undefined,
       branchId: stateRef.current.activeBranchId || undefined,
       loggedInAt: new Date().toISOString(),
@@ -1088,7 +1211,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       firebaseUid: profile.uid,
       mode: 'firebase-auth',
     };
-    return { ok: true, message: `Welcome, ${matchedPatient.name}`, data: nextSession };
+    return { ok: true, message: `Welcome, ${nextSession.name}`, data: nextSession };
   };
 
   const authenticateWithFirebase: MediFlowContextValue['authenticateWithFirebase'] = async ({
@@ -1096,8 +1219,6 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     idToken,
     displayName,
     phone,
-    age,
-    gender,
   }) => {
     const res = await fetchAuthenticatedProfile(idToken);
     if (!res.ok || !res.data) {
@@ -1105,12 +1226,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       notifyToast(msg, 'error');
       return { ok: false, message: msg };
     }
-    const resolved = resolveFirebaseProfileToSession(res.data, expectedRole, {
-      displayName,
-      phone,
-      age,
-      gender,
-    });
+
+    if ((displayName || phone) && res.data.databaseConfigured) {
+      await updateAuthenticatedProfileApi({ fullName: displayName, phone });
+    }
+
+    const resolved = resolveFirebaseProfileToSession(res.data, expectedRole);
     if (!resolved.ok || !resolved.data) {
       notifyToast(resolved.message, 'error');
       return resolved;
@@ -1128,6 +1249,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setState((prev) => ({ ...prev, selectedPatientId: nextSession.userId }));
     }
     setSession(nextSession);
+    await hydrateFromPostgres(idToken);
     notifyToast(resolved.message, 'success');
     return resolved;
   };
@@ -1143,6 +1265,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (cancelled) return;
       if (!fbUser) {
         setSession(null);
+        const freshEmpty = createEmptyLiveState();
+        stateRef.current = freshEmpty;
+        setState(freshEmpty);
         setAuthInitializing(false);
         return;
       }
@@ -1153,6 +1278,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const resolved = resolveFirebaseProfileToSession(res.data);
           if (resolved.ok && resolved.data) {
             setSession(resolved.data);
+            await hydrateFromPostgres(token);
           } else {
             setSession(null);
           }
@@ -1632,6 +1758,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     age: number;
     gender: Patient['gender'];
   }): ActionResult<AuthSession> => {
+    if (!IS_DEMO_MODE) {
+      return {
+        ok: false,
+        message: 'Live mode requires real Firebase Authentication (Email, Google, or Phone SMS OTP) to create a verified patient account.',
+      };
+    }
     if (!input.name.trim() || (!input.phone.trim() && !input.email.trim())) {
       return { ok: false, message: 'Enter your name and mobile number or email.' };
     }
@@ -1665,6 +1797,11 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const logout = () => {
     setSession(null);
+    if (!IS_DEMO_MODE) {
+      const empty = createEmptyLiveState();
+      stateRef.current = empty;
+      setState(empty);
+    }
     notifyToast('Signed out securely', 'info');
   };
 
@@ -1736,6 +1873,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ): ActionResult<HospitalBranch> => {
     const auth = guardAction('manage_branches', { hospitalId });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('create branch');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
     const newBranch: HospitalBranch = { ...branchInput, id: makeId('br'), hospitalId };
     setState((prev) => ({
       ...prev,
@@ -1744,6 +1884,22 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ),
       lastUpdated: new Date().toISOString(),
     }));
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createBranchApi(hospitalId, {
+          name: branchInput.name,
+          code: branchInput.code,
+          address: branchInput.address,
+          city: branchInput.city,
+          phone: branchInput.phone,
+          opdHours: branchInput.opdHours,
+          emergencyHours: branchInput.emergencyHours,
+        }),
+        ['hospitals'],
+        rollback,
+        'create branch'
+      );
+    }
     notifyToast(`Added branch ${newBranch.name}`);
     return { ok: true, message: 'Branch added.', data: newBranch };
   };
@@ -1777,6 +1933,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ): ActionResult<Doctor> => {
     const auth = guardAction('manage_doctors', { hospitalId: docInput.hospitalId, branchId: docInput.branchId });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('add doctor');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
     const newDoc: Doctor = {
       ...docInput,
       id: makeId('doc'),
@@ -1800,6 +1959,23 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
       lastUpdated: nowISO,
     }));
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createDoctorApi(docInput.hospitalId, {
+          branchId: docInput.branchId,
+          departmentId: docInput.departmentId,
+          fullName: docInput.name,
+          email: docInput.email,
+          phone: docInput.phone,
+          specialization: docInput.specialization,
+          consultationFee: docInput.consultationFee,
+          roomNumber: docInput.roomNumber,
+        }),
+        ['doctors', 'queue_sessions'],
+        rollback,
+        'add doctor'
+      );
+    }
     notifyToast(`Added ${newDoc.name} to active directory`);
     return { ok: true, message: 'Doctor added.', data: newDoc };
   };
@@ -1916,6 +2092,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addStaff = (input: Omit<StaffMember, 'id'>): ActionResult<StaffMember> => {
     const auth = guardAction('manage_staff', { hospitalId: input.hospitalId, branchId: input.branchId });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('add staff member');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
     const staff: StaffMember = {
       ...input,
       demoPassword:
@@ -1928,6 +2107,20 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       staff: [staff, ...prev.staff],
       lastUpdated: new Date().toISOString(),
     }));
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createStaffApi(input.hospitalId, {
+          branchId: input.branchId,
+          fullName: input.name,
+          email: input.email,
+          phone: input.phone,
+          staffRole: input.staffRole,
+        }),
+        ['staff'],
+        rollback,
+        'add staff member'
+      );
+    }
     notifyToast(`Added staff member ${staff.name}`);
     return { ok: true, message: 'Staff added.', data: staff };
   };
@@ -1948,12 +2141,29 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addDepartment = (deptInput: Omit<Department, 'id'>): ActionResult<Department> => {
     const auth = guardAction('manage_departments', { hospitalId: deptInput.hospitalId });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('create department');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
     const newDept: Department = { ...deptInput, id: makeId('dept') };
     setState((prev) => ({
       ...prev,
       departments: [...prev.departments, newDept],
       lastUpdated: new Date().toISOString(),
     }));
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createDepartmentApi(deptInput.hospitalId, {
+          branchId: deptInput.branchId,
+          name: deptInput.name,
+          floor: deptInput.floor,
+          wing: deptInput.wing,
+          description: deptInput.description,
+        }),
+        ['departments'],
+        rollback,
+        'create department'
+      );
+    }
     notifyToast(`Added department ${newDept.name}`);
     return { ok: true, message: 'Department created.', data: newDept };
   };
@@ -2017,11 +2227,22 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updatePatient = (id: string, updates: Partial<Patient>): ActionResult => {
     const auth = guardAction('update_patient_demographics', { patientId: id });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('update patient profile');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
     setState((prev) => ({
       ...prev,
       patients: prev.patients.map((p) => (p.id === id ? { ...p, ...updates } : p)),
       lastUpdated: new Date().toISOString(),
     }));
+    if (!IS_DEMO_MODE && (updates.name || updates.phone)) {
+      syncLiveMutation(
+        updateAuthenticatedProfileApi({ fullName: updates.name, phone: updates.phone }),
+        ['patients'],
+        rollback,
+        'update patient profile'
+      );
+    }
     notifyToast('Patient profile updated');
     return { ok: true, message: 'Updated.' };
   };
@@ -2077,13 +2298,17 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!doctor || !patient) return { ok: false, message: 'Select a valid doctor and patient.' };
     if (!doctor.active) return { ok: false, message: `${doctor.name} is inactive.` };
 
+    const targetHospitalId = input.hospitalId ?? doctor.hospitalId;
+    const targetBranchId = input.branchId ?? doctor.branchId;
     const auth = guardAction('book_appointment', {
-      hospitalId: input.hospitalId ?? doctor.hospitalId,
-      branchId: input.branchId ?? doctor.branchId,
+      hospitalId: targetHospitalId,
+      branchId: targetBranchId,
       doctorId: doctor.id,
       patientId: patient.id,
     });
     if (!auth.ok) return auth.result;
+    const dbBlock = requireLiveDatabaseOrFail('book appointment');
+    if (dbBlock) return dbBlock;
 
     const doctorConflict = state.appointments.some(
       (a) =>
@@ -2111,6 +2336,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: msg };
     }
 
+    const rollback = stateRef.current;
     const nowISO = new Date().toISOString();
     const visitNum = 1016 + state.visits.length;
     const visitId = makeId('vis');
@@ -2121,8 +2347,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const newAppt: Appointment = {
       id: apptId,
       bookingCode,
-      hospitalId: input.hospitalId ?? doctor.hospitalId,
-      branchId: input.branchId ?? doctor.branchId,
+      hospitalId: targetHospitalId,
+      branchId: targetBranchId,
       departmentId: input.departmentId,
       doctorId: input.doctorId,
       patientId: input.patientId,
@@ -2154,7 +2380,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       category: 'appointment',
       type: 'appointment-confirmation',
       title: `Appointment Confirmed — ${bookingCode}`,
-      message: `Simulated Alert: ${patient.name} booked ${doctor.name} (${dept?.name ?? 'OPD'}) on ${input.date} at ${input.timeSlot}. Please check in at the reception desk upon arrival to enter the live queue.`,
+      message: `${patient.name} booked ${doctor.name} (${dept?.name ?? 'OPD'}) on ${input.date} at ${input.timeSlot}. Please check in at the reception desk upon arrival to enter the live queue.`,
       recipientRole: 'patient',
       patientId: patient.id,
       doctorId: doctor.id,
@@ -2171,6 +2397,22 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lastUpdated: nowISO,
     }));
 
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createAppointmentApi(targetHospitalId, targetBranchId, {
+          departmentId: input.departmentId,
+          doctorId: input.doctorId,
+          patientId: input.patientId,
+          appointmentDate: input.date,
+          timeSlot: input.timeSlot,
+          reason: newAppt.reason,
+        }),
+        ['appointments', 'visits', 'notifications'],
+        rollback,
+        'book appointment'
+      );
+    }
+
     notifyToast(`Booked ${bookingCode} · Check in at reception on arrival`);
     return { ok: true, message: 'Appointment confirmed.', data: { appointment: newAppt, visit: newVisit } };
   };
@@ -2181,7 +2423,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     newTimeSlot: string,
     newDoctorId?: string
   ): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('reschedule appointment');
+    if (dbBlock) return dbBlock;
     const current = stateRef.current;
+    const appt = current.appointments.find((a) => a.id === appointmentId);
     const res = commitQueueEngineResult(
       engineReassignAppointmentDoctorQueue(current, session, {
         appointmentId,
@@ -2189,9 +2434,20 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         newTimeSlot,
         newDoctorId,
       }),
-      { doctorId: newDoctorId ?? current.appointments.find((a) => a.id === appointmentId)?.doctorId, errorTone: 'error' }
+      { doctorId: newDoctorId ?? appt?.doctorId, errorTone: 'error' }
     );
-    if (res.ok && res.data?.affectedDoctorIds && res.data.affectedDoctorIds.length > 1) {
+    if (res.ok && !IS_DEMO_MODE && appt) {
+      syncLiveMutation(
+        updateAppointmentApi(appt.hospitalId, appt.branchId, appointmentId, {
+          appointmentDate: newDate,
+          timeSlot: newTimeSlot,
+        }),
+        ['appointments', 'queue_entries', 'queue_sessions'],
+        current,
+        'reschedule appointment'
+      );
+    }
+    if (IS_DEMO_MODE && res.ok && res.data?.affectedDoctorIds && res.data.affectedDoctorIds.length > 1) {
       for (const affectedDocId of res.data.affectedDoctorIds) {
         const meta = res.nextState.queueMeta[affectedDocId];
         realtimeAdapter.publishSync({
@@ -2206,16 +2462,28 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const cancelAppointment = (appointmentId: string): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('cancel appointment');
+    if (dbBlock) return dbBlock;
     const current = stateRef.current;
     const appt = current.appointments.find((a) => a.id === appointmentId);
     const res = commitQueueEngineResult(
       engineCancelAppointmentQueueEntry(current, session, appointmentId),
       { doctorId: appt?.doctorId, successTone: 'warning', errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && appt) {
+      syncLiveMutation(
+        updateAppointmentApi(appt.hospitalId, appt.branchId, appointmentId, {
+          status: 'cancelled',
+        }),
+        ['appointments', 'queue_entries', 'queue_sessions', 'notifications'],
+        current,
+        'cancel appointment'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
-  // --- ATOMIC QUEUE ENGINE EXECUTOR + CROSS-TAB REALTIME BROADCAST ---
+  // --- ATOMIC QUEUE ENGINE EXECUTOR + CROSS-TAB REALTIME BROADCAST (DEMO ONLY) ---
   const commitQueueEngineResult = <T,>(
     res: QueueEngineResult<T>,
     opts: { doctorId?: string; successTone?: ToastMessage['tone']; errorTone?: ToastMessage['tone'] } = {}
@@ -2226,18 +2494,20 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     stateRef.current = res.nextState;
     setState(res.nextState);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(res.nextState));
-    } catch {
-      // ignore storage restrictions
+    if (IS_DEMO_MODE) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(res.nextState));
+      } catch {
+        // ignore storage restrictions
+      }
+      const meta = opts.doctorId ? res.nextState.queueMeta[opts.doctorId] : undefined;
+      realtimeAdapter.publishSync({
+        doctorId: opts.doctorId,
+        hospitalId: meta?.hospitalId ?? res.nextState.activeHospitalId,
+        sessionId: meta?.sessionId,
+        revision: meta?.revision,
+      });
     }
-    const meta = opts.doctorId ? res.nextState.queueMeta[opts.doctorId] : undefined;
-    realtimeAdapter.publishSync({
-      doctorId: opts.doctorId,
-      hospitalId: meta?.hospitalId ?? res.nextState.activeHospitalId,
-      sessionId: meta?.sessionId,
-      revision: meta?.revision,
-    });
     notifyToast(res.message, opts.successTone ?? 'success');
     return res;
   };
@@ -2247,6 +2517,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     appointmentId: string,
     staffName?: string
   ): ActionResult<QueueEntry> => {
+    const dbBlock = requireLiveDatabaseOrFail('check in appointment');
+    if (dbBlock) return dbBlock;
     const current = stateRef.current;
     const appt = current.appointments.find((a) => a.id === appointmentId);
     const res = commitQueueEngineResult(
@@ -2258,6 +2530,23 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ),
       { doctorId: appt?.doctorId, errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && appt) {
+      const sessionId = current.queueMeta[appt.doctorId]?.sessionId || res.data?.queueEntry?.sessionId;
+      if (sessionId) {
+        syncLiveMutation(
+          queueEnqueueApi(appt.hospitalId, appt.branchId, sessionId, {
+            patientId: appt.patientId,
+            entryType: 'appointment',
+            appointmentId: appt.id,
+            visitId: appt.visitId,
+            reason: appt.reason,
+          }),
+          ['queue_entries', 'queue_sessions', 'appointments', 'notifications'],
+          current,
+          'check in appointment'
+        );
+      }
+    }
     return { ok: res.ok, message: res.message, data: res.data?.queueEntry };
   };
 
@@ -2319,6 +2608,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     reason: string;
     priority?: 'normal' | 'emergency';
   }): ActionResult<{ queueEntry: QueueEntry; visit: VisitRecord }> => {
+    const dbBlock = requireLiveDatabaseOrFail('register walk-in');
+    if (dbBlock) return dbBlock;
     const current = stateRef.current;
     const doctor = current.doctors.find((d) => d.id === input.doctorId);
     if (!doctor) {
@@ -2338,63 +2629,170 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }),
       { doctorId: doctor.id, errorTone: 'warning' }
     );
+    if (res.ok && !IS_DEMO_MODE) {
+      const sessionId = current.queueMeta[doctor.id]?.sessionId || res.data?.queueEntry?.sessionId;
+      if (sessionId) {
+        syncLiveMutation(
+          queueEnqueueApi(doctor.hospitalId, doctor.branchId, sessionId, {
+            patientId: input.patientId,
+            entryType: 'walk-in',
+            priority: input.priority ?? 'normal',
+            reason: input.reason,
+          }),
+          ['queue_entries', 'queue_sessions', 'visits', 'notifications'],
+          current,
+          'register walk-in'
+        );
+      }
+    }
     return { ok: res.ok, message: res.message, data: res.data };
   };
 
   // --- LIVE QUEUE CONTROLS (EXPLICIT CALL -> START -> COMPLETE) ---
   const callNextPatient = (doctorId: string, entryId?: string): ActionResult<QueueEntry> => {
+    const dbBlock = requireLiveDatabaseOrFail('call next patient');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineCallNextPatient(stateRef.current, session, doctorId, { entryId }),
+      engineCallNextPatient(current, session, doctorId, { entryId }),
       { doctorId, successTone: 'info', errorTone: 'warning' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queueCallNextApi(doc.hospitalId, doc.branchId, meta.sessionId, entryId),
+        ['queue_entries', 'queue_sessions', 'notifications'],
+        current,
+        'call next patient'
+      );
+    }
     return { ok: res.ok, message: res.message, data: res.data?.calledEntry };
   };
 
   const startConsultation = (doctorId: string, entryId?: string): ActionResult<QueueEntry> => {
+    const dbBlock = requireLiveDatabaseOrFail('start consultation');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineStartConsultation(stateRef.current, session, doctorId, { entryId }),
+      engineStartConsultation(current, session, doctorId, { entryId }),
       { doctorId, successTone: 'success', errorTone: 'warning' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queueTransitionApi(doc.hospitalId, doc.branchId, meta.sessionId, 'start', entryId),
+        ['queue_entries', 'queue_sessions'],
+        current,
+        'start consultation'
+      );
+    }
     return { ok: res.ok, message: res.message, data: res.data?.activeEntry };
   };
 
   const completeConsultation = (doctorId: string): ActionResult<QueueEntry> => {
+    const dbBlock = requireLiveDatabaseOrFail('complete consultation');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineCompleteConsultation(stateRef.current, session, doctorId),
+      engineCompleteConsultation(current, session, doctorId),
       { doctorId, successTone: 'success', errorTone: 'info' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queueTransitionApi(doc.hospitalId, doc.branchId, meta.sessionId, 'complete', res.data?.completedEntry?.id),
+        ['queue_entries', 'queue_sessions', 'notifications'],
+        current,
+        'complete consultation'
+      );
+    }
     return { ok: res.ok, message: res.message, data: res.data?.completedEntry };
   };
 
   const skipPatient = (doctorId: string, entryId: string): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('skip patient');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineSkipPatient(stateRef.current, session, doctorId, entryId),
+      engineSkipPatient(current, session, doctorId, entryId),
       { doctorId, successTone: 'warning', errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queueTransitionApi(doc.hospitalId, doc.branchId, meta.sessionId, 'skip', entryId),
+        ['queue_entries', 'queue_sessions'],
+        current,
+        'skip patient'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
   const markPatientAbsent = (doctorId: string, entryId: string): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('mark patient no-show');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineMarkNoShow(stateRef.current, session, doctorId, entryId),
+      engineMarkNoShow(current, session, doctorId, entryId),
       { doctorId, successTone: 'warning', errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queueTransitionApi(doc.hospitalId, doc.branchId, meta.sessionId, 'no-show', entryId),
+        ['queue_entries', 'queue_sessions'],
+        current,
+        'mark no-show'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
   const pauseQueue = (doctorId: string, reason = 'Temporary clinical pause'): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('pause queue');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      enginePauseQueue(stateRef.current, session, doctorId, reason),
+      enginePauseQueue(current, session, doctorId, reason),
       { doctorId, successTone: 'warning', errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queuePauseStateApi(doc.hospitalId, doc.branchId, meta.sessionId, { isPaused: true }),
+        ['queue_sessions', 'notifications'],
+        current,
+        'pause queue'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
   const resumeQueue = (doctorId: string): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('resume queue');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineResumeQueue(stateRef.current, session, doctorId),
+      engineResumeQueue(current, session, doctorId),
       { doctorId, successTone: 'success', errorTone: 'error' }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queuePauseStateApi(doc.hospitalId, doc.branchId, meta.sessionId, { isPaused: false }),
+        ['queue_sessions', 'notifications'],
+        current,
+        'resume queue'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
@@ -2403,14 +2801,27 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     delayMinutes: number,
     reason: string
   ): ActionResult => {
+    const dbBlock = requireLiveDatabaseOrFail('report doctor delay');
+    if (dbBlock) return dbBlock;
+    const current = stateRef.current;
+    const doc = current.doctors.find((d) => d.id === doctorId);
+    const meta = current.queueMeta[doctorId];
     const res = commitQueueEngineResult(
-      engineReportDelay(stateRef.current, session, doctorId, delayMinutes, reason),
+      engineReportDelay(current, session, doctorId, delayMinutes, reason),
       {
         doctorId,
         successTone: delayMinutes > 0 ? 'warning' : 'success',
         errorTone: 'error',
       }
     );
+    if (res.ok && !IS_DEMO_MODE && doc && meta?.sessionId) {
+      syncLiveMutation(
+        queuePauseStateApi(doc.hospitalId, doc.branchId, meta.sessionId, { delayMinutes }),
+        ['queue_sessions', 'notifications'],
+        current,
+        'update doctor delay'
+      );
+    }
     return { ok: res.ok, message: res.message };
   };
 
@@ -2996,6 +3407,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
     }));
+    if (!IS_DEMO_MODE && databaseReadyRef.current) {
+      void markNotificationReadApi(id);
+    }
   };
 
   const markAllNotificationsRead = (scope?: {
@@ -3092,7 +3506,12 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetDemoData = () => {
     const auth = guardAction('reset_demo_data');
     if (!auth.ok) return;
-    const fresh = IS_DEMO_MODE ? createSeedData() : createEmptyLiveState();
+    if (!IS_DEMO_MODE) {
+      void hydrateFromPostgres();
+      notifyToast('Refreshed authoritative state from PostgreSQL', 'info');
+      return;
+    }
+    const fresh = createSeedData();
     stateRef.current = fresh;
     setState(fresh);
     try {
@@ -3101,10 +3520,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       // ignore
     }
-    notifyToast(
-      IS_DEMO_MODE ? 'All demo hospital data reset to initial seed' : 'Live local cache cleared',
-      'info'
-    );
+    notifyToast('All demo hospital data reset to initial seed', 'info');
   };
 
   // --- HELPER: CURRENT SESSION ACTOR & ATOMIC COMMIT ---
@@ -3146,21 +3562,28 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const commitState = (next: MediFlowState) => {
     stateRef.current = next;
     setState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      realtimeAdapter.publishSync({ hospitalId: next.activeHospitalId });
-    } catch {
-      // ignore
+    if (IS_DEMO_MODE) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        realtimeAdapter.publishSync({ hospitalId: next.activeHospitalId });
+      } catch {
+        // ignore
+      }
     }
   };
 
   // --- MODULE 1: MEDICAL RECORDS & PATIENT-CONTROLLED DOCUMENT ACCESS ---
   const uploadMedicalDocument: MediFlowContextValue['uploadMedicalDocument'] = (input) => {
-    const res = engineUploadPatientDocument(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('upload private medical document');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const targetHospitalId = input.hospitalId ?? activeHospital.id;
+    const targetBranchId = input.branchId ?? activeBranch.id;
+    const res = engineUploadPatientDocument(rollback, {
       actor: getCurrentActor(input.uploaderRoleOverride),
       patientId: input.patientId,
-      hospitalId: input.hospitalId ?? activeHospital.id,
-      branchId: input.branchId ?? activeBranch.id,
+      hospitalId: targetHospitalId,
+      branchId: targetBranchId,
       category: input.category,
       title: input.title,
       documentDate: input.documentDate,
@@ -3175,13 +3598,35 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        uploadPrivateMedicalDocApi({
+          hospitalId: targetHospitalId,
+          branchId: targetBranchId,
+          patientId: input.patientId,
+          category: input.category,
+          title: input.title,
+          summary: input.summary,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          base64Data: input.previewDataUrl || '',
+        }),
+        ['patient_medical_documents'],
+        rollback,
+        'upload medical document'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const requestDocumentAccess: MediFlowContextValue['requestDocumentAccess'] = (input) => {
-    const res = engineRequestDocumentAccess(stateRef.current, {
-      actor: getCurrentActor(),
+    const dbBlock = requireLiveDatabaseOrFail('request medical document access');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const actor = getCurrentActor();
+    const res = engineRequestDocumentAccess(rollback, {
+      actor,
       ...input,
     });
     if (!res.ok) {
@@ -3189,11 +3634,71 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        requestMedicalDocAccessApi({
+          hospitalId: res.data.hospitalId,
+          branchId: res.data.branchId,
+          departmentId: res.data.departmentId,
+          patientId: input.patientId,
+          requestedCategories: input.requestedCategories,
+          reason: input.reason,
+        }),
+        ['document_access_requests', 'notifications'],
+        rollback,
+        'request medical record access'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const approveDocumentAccess: MediFlowContextValue['approveDocumentAccess'] = async (input) => {
+    const dbBlock = requireLiveDatabaseOrFail('approve medical record access');
+    if (dbBlock) return dbBlock;
+
+    if (!IS_DEMO_MODE) {
+      const apiRes = await approveMedicalDocAccessApi(input.requestId, input.approvedCategories);
+      if (!apiRes.ok || !apiRes.data) {
+        const msg = apiRes.error || 'Failed to approve document access in PostgreSQL.';
+        notifyToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+      scheduleReconcileTables(['document_access_requests', 'notifications']);
+      const reqItem = stateRef.current.documentAccessRequests.find((r) => r.id === input.requestId);
+      const code = apiRes.data.oneTimeAuthorizationCode;
+      notifyToast('Authorization code generated by server', 'success');
+      return {
+        ok: true,
+        message: 'One-time authorization code generated.',
+        data: {
+          request: reqItem
+            ? { ...reqItem, status: 'CODE_GENERATED', approvedCategories: input.approvedCategories }
+            : ({
+                id: input.requestId,
+                patientId: session?.userId || '',
+                doctorId: '',
+                doctorName: 'Doctor',
+                departmentId: '',
+                departmentName: '',
+                hospitalId: activeHospital.id,
+                hospitalName: activeHospital.name,
+                branchId: activeBranch.id,
+                branchName: activeBranch.name,
+                requestedCategories: input.approvedCategories,
+                approvedCategories: input.approvedCategories,
+                reason: '',
+                status: 'CODE_GENERATED',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              } as DocumentAccessRequest),
+          oneTimeAuthorizationCode: code,
+          expiresAt: apiRes.data.expiresAt,
+          codeHint: `${code.slice(0, 5)}***`,
+        },
+      };
+    }
+
     const res = await engineApproveDocumentAccess(stateRef.current, {
       actor: getCurrentActor(),
       ...input,
@@ -3218,6 +3723,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const rejectDocumentAccess: MediFlowContextValue['rejectDocumentAccess'] = (requestId, reason) => {
+    const dbBlock = requireLiveDatabaseOrFail('reject document access');
+    if (dbBlock) return dbBlock;
     const res = engineRejectDocumentAccess(stateRef.current, {
       actor: getCurrentActor(),
       requestId,
@@ -3235,6 +3742,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const cancelDocumentAuthorization: MediFlowContextValue['cancelDocumentAuthorization'] = (
     requestId
   ) => {
+    const dbBlock = requireLiveDatabaseOrFail('cancel document authorization');
+    if (dbBlock) return dbBlock;
     const res = engineCancelAuthorizationBeforeRetrieval(stateRef.current, {
       actor: getCurrentActor(),
       requestId,
@@ -3250,6 +3759,76 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const verifyDocumentAuthorizationCode: MediFlowContextValue['verifyDocumentAuthorizationCode'] =
     async (input) => {
+      const dbBlock = requireLiveDatabaseOrFail('verify document authorization code');
+      if (dbBlock) return dbBlock;
+
+      if (!IS_DEMO_MODE) {
+        const targetReqId =
+          input.requestId ||
+          stateRef.current.documentAccessRequests.find(
+            (r) =>
+              r.patientId === input.patientId &&
+              (r.status === 'CODE_GENERATED' || r.status === 'APPROVED')
+          )?.id;
+        if (!targetReqId) {
+          const msg = 'No active pending document access request found for this patient.';
+          notifyToast(msg, 'error');
+          return { ok: false, message: msg };
+        }
+        const apiRes = await verifyMedicalDocCodeApi(targetReqId, input.rawCode);
+        if (!apiRes.ok || !apiRes.data) {
+          const msg = apiRes.error || 'Authorization code verification failed.';
+          notifyToast(msg, 'error');
+          return { ok: false, message: msg };
+        }
+        await reconcileWorkspaceTables([
+          'document_access_sessions',
+          'document_access_requests',
+          'patient_medical_documents',
+        ]).then((rec) => {
+          if (rec.ok && rec.data?.tables) {
+            setState((prev) => {
+              const next = applyWorkspaceTables(prev, rec.data!.tables);
+              stateRef.current = next;
+              return next;
+            });
+          }
+        });
+        const activeSession = stateRef.current.documentAccessSessions.find(
+          (s) => s.requestId === targetReqId && s.status === 'ACTIVE'
+        );
+        const docs = stateRef.current.documents.filter((d) => d.patientId === input.patientId);
+        notifyToast('Patient authorization code verified', 'success');
+        return {
+          ok: true,
+          message: 'Authorization verified.',
+          data: {
+            session:
+              activeSession ||
+              ({
+                id: String((apiRes.data.session as Record<string, unknown>)?.id || ''),
+                requestId: targetReqId,
+                approvalId: '',
+                authCodeId: '',
+                patientId: input.patientId,
+                doctorId: session?.userId || '',
+                doctorName: session?.name || 'Doctor',
+                departmentName: '',
+                hospitalId: session?.hospitalId || activeHospital.id,
+                hospitalName: activeHospital.name,
+                branchId: session?.branchId || activeBranch.id,
+                branchName: activeBranch.name,
+                approvedCategories: [],
+                retrievedDocumentIds: docs.map((d) => d.id),
+                retrievedAt: new Date().toISOString(),
+                expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+                status: 'ACTIVE',
+              } as DocumentAccessSession),
+            documents: docs,
+          },
+        };
+      }
+
       const res = await engineVerifyAuthorizationCode(stateRef.current, {
         actor: getCurrentActor(),
         ...input,
@@ -3284,7 +3863,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     sessionId,
     reason
   ) => {
-    const res = engineRevokeDocumentAccess(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('revoke document access');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRevokeDocumentAccess(rollback, {
       actor: getCurrentActor(),
       sessionId,
       reason,
@@ -3294,6 +3876,14 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        revokeMedicalDocSessionApi(sessionId, reason),
+        ['document_access_sessions', 'document_access_requests', 'patient_medical_documents'],
+        rollback,
+        'revoke document access session'
+      );
+    }
     notifyToast(res.message, 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3326,7 +3916,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // --- MODULE 2: SMART PHARMACY MANAGEMENT & MEDICINE ORDERING ---
   const submitSmartPharmacyOrder: MediFlowContextValue['submitSmartPharmacyOrder'] = (input) => {
-    const res = engineSubmitPharmacyOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('submit pharmacy order');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineSubmitPharmacyOrder(rollback, {
       actor: getPharmacyActor(),
       ...input,
     });
@@ -3335,12 +3928,29 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        submitPharmacyOrderApi(input.hospitalId, input.branchId, {
+          pharmacyStoreId: input.pharmacyId,
+          patientId: input.patientId,
+          fulfilmentMode: input.fulfilmentMode,
+          orderMethod: input.orderMethod,
+          notes: input.patientInstructions,
+        }),
+        ['pharmacy_orders', 'notifications'],
+        rollback,
+        'submit pharmacy order'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const startPrescriptionReview: MediFlowContextValue['startPrescriptionReview'] = (orderId) => {
-    const res = engineStartPrescriptionReview(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('start prescription review');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineStartPrescriptionReview(rollback, {
       actor: getPharmacyActor(),
       orderId,
     });
@@ -3349,6 +3959,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'UNDER_REVIEW',
+        }),
+        ['pharmacy_orders'],
+        rollback,
+        'start prescription review'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3357,7 +3977,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     orderId,
     message
   ) => {
-    const res = engineRequestPharmacyClarification(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('request pharmacy clarification');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRequestPharmacyClarification(rollback, {
       actor: getPharmacyActor(),
       orderId,
       message,
@@ -3367,13 +3990,27 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'UNDER_REVIEW',
+          pharmacistNotes: message,
+        }),
+        ['pharmacy_orders', 'notifications'],
+        rollback,
+        'request pharmacy clarification'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const approveOrPartialApprovePharmacyOrder: MediFlowContextValue['approveOrPartialApprovePharmacyOrder'] =
     (input) => {
-      const res = engineApproveOrPartialApproveOrder(stateRef.current, {
+      const dbBlock = requireLiveDatabaseOrFail('approve pharmacy order');
+      if (dbBlock) return dbBlock;
+      const rollback = stateRef.current;
+      const res = engineApproveOrPartialApproveOrder(rollback, {
         actor: getPharmacyActor(),
         ...input,
       });
@@ -3382,12 +4019,26 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { ok: false, message: res.message };
       }
       commitState(res.state);
+      if (!IS_DEMO_MODE && res.data) {
+        syncLiveMutation(
+          updatePharmacyOrderStatusApi(res.data.order.hospitalId, res.data.order.branchId, input.orderId, {
+            status: res.data.order.status,
+            pharmacistNotes: input.pharmacistNotes,
+          }),
+          ['pharmacy_orders', 'pharmacy_inventory_items', 'notifications'],
+          rollback,
+          'approve pharmacy order'
+        );
+      }
       notifyToast(res.message, 'success');
       return { ok: true, message: res.message, data: res.data };
     };
 
   const rejectPharmacyOrder: MediFlowContextValue['rejectPharmacyOrder'] = (orderId, reason) => {
-    const res = engineRejectPharmacyOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('reject pharmacy order');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRejectPharmacyOrder(rollback, {
       actor: getPharmacyActor(),
       orderId,
       reason,
@@ -3397,12 +4048,26 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'REJECTED',
+          pharmacistNotes: reason,
+        }),
+        ['pharmacy_orders', 'notifications'],
+        rollback,
+        'reject pharmacy order'
+      );
+    }
     notifyToast(res.message, 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const cancelPharmacyOrder: MediFlowContextValue['cancelPharmacyOrder'] = (orderId, reason) => {
-    const res = engineCancelPharmacyOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('cancel pharmacy order');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineCancelPharmacyOrder(rollback, {
       actor: getPharmacyActor(),
       orderId,
       reason,
@@ -3412,12 +4077,26 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'CANCELLED',
+          pharmacistNotes: reason,
+        }),
+        ['pharmacy_orders', 'pharmacy_inventory_items'],
+        rollback,
+        'cancel pharmacy order'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const processPharmacyPayment: MediFlowContextValue['processPharmacyPayment'] = (input) => {
-    const res = engineProcessPharmacyPayment(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('record pharmacy payment');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineProcessPharmacyPayment(rollback, {
       actor: getPharmacyActor(),
       ...input,
     });
@@ -3426,6 +4105,20 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        recordPharmacyPaymentApi(res.data.order.hospitalId, res.data.order.branchId, {
+          billId: res.data.bill.id,
+          patientId: res.data.order.patientId,
+          amountCents: Math.round(res.data.payment.amount * 100),
+          paymentMethod: input.method,
+          idempotencyKey: res.data.payment.idempotencyKey,
+        }),
+        ['pharmacy_orders', 'pharmacy_bills', 'pharmacy_payments'],
+        rollback,
+        'record pharmacy payment'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3433,7 +4126,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startPreparingPharmacyOrder: MediFlowContextValue['startPreparingPharmacyOrder'] = (
     orderId
   ) => {
-    const res = engineStartPreparingOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('prepare pharmacy order');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineStartPreparingOrder(rollback, {
       actor: getPharmacyActor(),
       orderId,
     });
@@ -3442,6 +4138,16 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'PREPARING',
+        }),
+        ['pharmacy_orders'],
+        rollback,
+        'start preparing pharmacy order'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3450,7 +4156,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     orderId,
     pickupInstructions
   ) => {
-    const res = engineMarkOrderReadyForPickup(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('mark pharmacy order ready');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineMarkOrderReadyForPickup(rollback, {
       actor: getPharmacyActor(),
       orderId,
       pickupInstructions,
@@ -3460,6 +4169,17 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'READY_FOR_PICKUP',
+          pharmacistNotes: pickupInstructions,
+        }),
+        ['pharmacy_orders', 'notifications'],
+        rollback,
+        'mark pharmacy order ready for pickup'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3467,7 +4187,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dispatchPharmacyDeliveryOrder: MediFlowContextValue['dispatchPharmacyDeliveryOrder'] = (
     input
   ) => {
-    const res = engineDispatchDeliveryOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('dispatch pharmacy delivery');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineDispatchDeliveryOrder(rollback, {
       actor: getPharmacyActor(),
       ...input,
     });
@@ -3476,12 +4199,25 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, input.orderId, {
+          status: 'OUT_FOR_DELIVERY',
+        }),
+        ['pharmacy_orders', 'notifications'],
+        rollback,
+        'dispatch pharmacy delivery'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const completePharmacyOrder: MediFlowContextValue['completePharmacyOrder'] = (orderId) => {
-    const res = engineCompletePharmacyOrder(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('complete pharmacy order');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineCompletePharmacyOrder(rollback, {
       actor: getPharmacyActor(),
       orderId,
     });
@@ -3490,12 +4226,25 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        updatePharmacyOrderStatusApi(res.data.hospitalId, res.data.branchId, orderId, {
+          status: 'COMPLETED',
+        }),
+        ['pharmacy_orders', 'pharmacy_inventory_items'],
+        rollback,
+        'complete pharmacy order'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const adjustPharmacyInventory: MediFlowContextValue['adjustPharmacyInventory'] = (input) => {
-    const res = engineAdjustPharmacyInventory(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('adjust pharmacy inventory');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineAdjustPharmacyInventory(rollback, {
       actor: getPharmacyActor(),
       ...input,
     });
@@ -3504,6 +4253,18 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        adjustPharmacyInventoryApi(res.data.hospitalId, res.data.branchId, input.inventoryItemId, {
+          quantityDelta: input.quantityDelta,
+          changeType: input.quantityDelta >= 0 ? 'RESTOCK' : 'ADJUSTMENT',
+          notes: input.reason,
+        }),
+        ['pharmacy_inventory_items'],
+        rollback,
+        'adjust pharmacy inventory'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3511,7 +4272,10 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addPharmacyInventoryMedicine: MediFlowContextValue['addPharmacyInventoryMedicine'] = (
     input
   ) => {
-    const res = engineAddPharmacyInventoryMedicine(stateRef.current, {
+    const dbBlock = requireLiveDatabaseOrFail('add pharmacy medicine');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineAddPharmacyInventoryMedicine(rollback, {
       actor: getPharmacyActor(),
       ...input,
     });
@@ -3520,6 +4284,24 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, message: res.message };
     }
     commitState(res.state);
+    if (!IS_DEMO_MODE && res.data) {
+      syncLiveMutation(
+        addPharmacyInventoryApi(res.data.hospitalId, res.data.branchId, {
+          pharmacyStoreId: input.pharmacyId,
+          medicineName: input.name,
+          genericName: input.genericName,
+          batchNumber: input.batchNumber,
+          expiryDate: input.expiryDate,
+          quantityOnHand: input.availableQuantity,
+          reorderThreshold: input.reorderLevel,
+          unitPriceCents: Math.round(input.unitPrice * 100),
+          prescriptionRequired: input.requiresPrescription,
+        }),
+        ['pharmacy_inventory_items'],
+        rollback,
+        'add pharmacy medicine'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3540,23 +4322,67 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const saveOrSubmitHospitalApplication: MediFlowContextValue['saveOrSubmitHospitalApplication'] = (input) => {
-    const res = engineSaveOrSubmitHospitalApplication(stateRef.current, input);
+    const dbBlock = requireLiveDatabaseOrFail('submit hospital registration application');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineSaveOrSubmitHospitalApplication(rollback, input);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        submitHospitalApplicationApi({
+          legalName: input.legalName,
+          displayName: input.displayName,
+          hospitalType: input.hospitalType,
+          governmentRegNumber: input.governmentRegNumber,
+          registrationAuthority: input.registrationAuthority,
+          address: input.address,
+          state: input.state,
+          district: input.district,
+          pinCode: input.pinCode,
+          officialEmail: input.officialEmail,
+          officialPhone: input.officialPhone,
+          applicantName: input.representativeName,
+          applicantRole: input.representativeDesignation,
+          applicantPhone: input.representativePhone,
+          status: res.data?.application.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED',
+        }),
+        ['hospital_applications'],
+        rollback,
+        'submit hospital application'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const uploadHospitalVerificationDocument: MediFlowContextValue['uploadHospitalVerificationDocument'] = (input) => {
-    const res = engineUploadHospitalDocument(stateRef.current, input);
+    const dbBlock = requireLiveDatabaseOrFail('upload hospital verification document');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineUploadHospitalDocument(rollback, input);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE && input.privatePreviewDataUrl) {
+      syncLiveMutation(
+        uploadPrivateVerificationDocApi({
+          applicationId: input.applicationId,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          base64Data: input.privatePreviewDataUrl,
+          documentType: input.documentType,
+        }),
+        ['hospital_documents'],
+        rollback,
+        'upload verification document'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3570,12 +4396,23 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applicationId,
     updates
   ) => {
-    const res = engineUpdateApplicationReview(stateRef.current, session, applicationId, updates);
+    const dbBlock = requireLiveDatabaseOrFail('update hospital application review');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineUpdateApplicationReview(rollback, session, applicationId, updates);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE && updates.status === 'PENDING_REVIEW') {
+      syncLiveMutation(
+        decideHospitalApplicationApi(applicationId, 'PENDING_REVIEW', updates.reviewerNotes),
+        ['hospital_applications'],
+        rollback,
+        'update application review'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3585,6 +4422,8 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     status,
     reviewerNotes
   ) => {
+    const dbBlock = requireLiveDatabaseOrFail('verify hospital document');
+    if (dbBlock) return dbBlock;
     const res = engineVerifyHospitalDocument(stateRef.current, session, documentId, status, reviewerNotes);
     if (!res.ok) {
       notifyToast(res.message, 'error');
@@ -3599,12 +4438,23 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applicationId,
     note
   ) => {
-    const res = engineRequestAdditionalDocuments(stateRef.current, session, applicationId, note);
+    const dbBlock = requireLiveDatabaseOrFail('request additional hospital documents');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRequestAdditionalDocuments(rollback, session, applicationId, note);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        decideHospitalApplicationApi(applicationId, 'ADDITIONAL_DOCUMENTS_REQUIRED', note),
+        ['hospital_applications'],
+        rollback,
+        'request additional documents'
+      );
+    }
     notifyToast(res.message, 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3613,6 +4463,36 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applicationId,
     reviewerNotes
   ) => {
+    const dbBlock = requireLiveDatabaseOrFail('approve hospital application');
+    if (dbBlock) return dbBlock;
+
+    if (!IS_DEMO_MODE) {
+      const apiRes = await decideHospitalApplicationApi(applicationId, 'APPROVED', reviewerNotes);
+      if (!apiRes.ok || !apiRes.data) {
+        const msg = apiRes.error || 'Failed to approve hospital application in PostgreSQL.';
+        notifyToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+      await reconcileWorkspaceTables(['hospitals', 'hospital_applications']).then((rec) => {
+        if (rec.ok && rec.data?.tables) {
+          setState((prev) => {
+            const next = applyWorkspaceTables(prev, rec.data!.tables);
+            stateRef.current = next;
+            return next;
+          });
+        }
+      });
+      const hospId = String((apiRes.data.hospital as Record<string, unknown>)?.id || '');
+      const hosp = stateRef.current.hospitals.find((h) => h.id === hospId) || stateRef.current.hospitals[0];
+      const app = stateRef.current.hospitalApplications.find((a) => a.id === applicationId);
+      notifyToast('Hospital application approved and provisioned in PostgreSQL', 'success');
+      return {
+        ok: true,
+        message: 'Hospital approved.',
+        data: hosp && app ? { hospital: hosp, application: app } : undefined,
+      };
+    }
+
     const backendIssuedIds = await requestBackendHospitalIds();
     const res = engineApproveHospitalApplication(stateRef.current, session, applicationId, {
       reviewerNotes,
@@ -3631,17 +4511,30 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     applicationId,
     rejectionReason
   ) => {
-    const res = engineRejectHospitalApplication(stateRef.current, session, applicationId, rejectionReason);
+    const dbBlock = requireLiveDatabaseOrFail('reject hospital application');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRejectHospitalApplication(rollback, session, applicationId, rejectionReason);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        decideHospitalApplicationApi(applicationId, 'REJECTED', rejectionReason),
+        ['hospital_applications'],
+        rollback,
+        'reject hospital application'
+      );
+    }
     notifyToast(res.message, 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const createHospitalDirect: MediFlowContextValue['createHospitalDirect'] = async (input) => {
+    const dbBlock = requireLiveDatabaseOrFail('create hospital directly');
+    if (dbBlock) return dbBlock;
     const backendIssuedIds = await requestBackendHospitalIds();
     const res = engineCreateHospitalDirect(stateRef.current, session, input, { backendIssuedIds });
     if (!res.ok) {
@@ -3658,28 +4551,55 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     action,
     reason
   ) => {
-    const res = engineSetHospitalOperationalStatus(stateRef.current, session, hospitalId, action, reason);
+    const dbBlock = requireLiveDatabaseOrFail('update hospital status');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineSetHospitalOperationalStatus(rollback, session, hospitalId, action, reason);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        setHospitalStatusApi(hospitalId, action, reason),
+        ['hospitals'],
+        rollback,
+        `hospital ${action.toLowerCase()}`
+      );
+    }
     notifyToast(res.message, action === 'ACTIVATE' ? 'success' : 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const assignHospitalAdmin: MediFlowContextValue['assignHospitalAdmin'] = (input) => {
-    const res = engineAssignHospitalAdmin(stateRef.current, session, input);
+    const dbBlock = requireLiveDatabaseOrFail('assign hospital admin');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineAssignHospitalAdmin(rollback, session, input);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        assignHospitalAdminApi({
+          hospitalId: input.hospitalId,
+          targetUid: input.email.trim().toLowerCase(),
+        }),
+        ['hospital_admin_invitations'],
+        rollback,
+        'assign hospital admin'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const activateHospitalAdminInvitation: MediFlowContextValue['activateHospitalAdminInvitation'] = (input) => {
+    const dbBlock = requireLiveDatabaseOrFail('activate hospital admin invitation');
+    if (dbBlock) return dbBlock;
     const res = engineActivateHospitalAdminInvitation(stateRef.current, input);
     if (!res.ok) {
       notifyToast(res.message, 'error');
@@ -3691,12 +4611,23 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const revokeHospitalAdmin: MediFlowContextValue['revokeHospitalAdmin'] = (invitationId, reason) => {
-    const res = engineRevokeHospitalAdmin(stateRef.current, session, invitationId, reason);
+    const dbBlock = requireLiveDatabaseOrFail('revoke hospital admin');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineRevokeHospitalAdmin(rollback, session, invitationId, reason);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        revokeHospitalAdminApi(invitationId),
+        ['hospital_admin_invitations'],
+        rollback,
+        'revoke hospital admin'
+      );
+    }
     notifyToast(res.message, 'warning');
     return { ok: true, message: res.message, data: res.data };
   };
@@ -3709,17 +4640,38 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const createHospitalPromotion: MediFlowContextValue['createHospitalPromotion'] = (input) => {
-    const res = engineCreateHospitalPromotion(stateRef.current, session, input);
+    const dbBlock = requireLiveDatabaseOrFail('create hospital promotion');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const res = engineCreateHospitalPromotion(rollback, session, input);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE) {
+      syncLiveMutation(
+        createPromotionApi(input.hospitalId, {
+          branchId: input.branchId,
+          title: input.title,
+          description: input.description,
+          category: input.category,
+          ctaLabel: input.ctaLabel,
+          validFrom: input.validFrom,
+          validUntil: input.validUntil,
+        }),
+        ['hospital_promotions'],
+        rollback,
+        'create hospital promotion'
+      );
+    }
     notifyToast(res.message, 'success');
     return { ok: true, message: res.message, data: res.data };
   };
 
   const toggleHospitalPromotion: MediFlowContextValue['toggleHospitalPromotion'] = (promotionId, active) => {
+    const dbBlock = requireLiveDatabaseOrFail('toggle hospital promotion');
+    if (dbBlock) return dbBlock;
     const res = engineToggleHospitalPromotion(stateRef.current, session, promotionId, active);
     if (!res.ok) {
       notifyToast(res.message, 'error');
@@ -3731,12 +4683,24 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deleteHospitalPromotion: MediFlowContextValue['deleteHospitalPromotion'] = (promotionId) => {
-    const res = engineDeleteHospitalPromotion(stateRef.current, session, promotionId);
+    const dbBlock = requireLiveDatabaseOrFail('delete hospital promotion');
+    if (dbBlock) return dbBlock;
+    const rollback = stateRef.current;
+    const promo = rollback.hospitalPromotions.find((p) => p.id === promotionId);
+    const res = engineDeleteHospitalPromotion(rollback, session, promotionId);
     if (!res.ok) {
       notifyToast(res.message, 'error');
       return { ok: false, message: res.message };
     }
     commitState(res.nextState);
+    if (!IS_DEMO_MODE && promo) {
+      syncLiveMutation(
+        deletePromotionApi(promo.hospitalId, promotionId),
+        ['hospital_promotions'],
+        rollback,
+        'delete hospital promotion'
+      );
+    }
     notifyToast(res.message, 'info');
     return { ok: true, message: res.message };
   };
@@ -3758,6 +4722,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         session,
         authInitializing,
         isDemoMode: IS_DEMO_MODE,
+        databaseReady,
         toasts,
         dismissToast,
         notifyToast,

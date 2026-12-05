@@ -1,7 +1,12 @@
 import { Router, type Request, type Response } from 'express';
-import { ENV, getSupabaseServerClient } from '../config/env';
+import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import {
+  createPrivateSignedUrl,
+  revokePrivateDocument,
+  uploadPrivateDocument,
+} from '../services/storageService';
 import { isValidUuid } from '../utils/security';
 
 export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
@@ -19,7 +24,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 200).json({ items: [], total: 0, configured: false });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
 
@@ -121,7 +126,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 200).json({ items: [], total: 0, configured: false });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
 
@@ -138,6 +143,211 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
       res.json({ items: data ?? [], total: count ?? 0, limit, offset });
+    }
+  );
+
+  // Permanent private prescription upload (Owning Patient, Branch Pharmacist, or Hospital Admin)
+  router.post(
+    '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/prescriptions/upload',
+    auth.authenticateFirebaseUser,
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const { hospitalId, branchId } = req.params;
+      const { patientId, orderId, fileName, mimeType, base64Data } = req.body as {
+        patientId?: string;
+        orderId?: string;
+        fileName?: string;
+        mimeType?: string;
+        base64Data?: string;
+      };
+
+      const targetPatientId = user.platformRole === 'patient' ? user.patientId : patientId;
+      const isOwnPatient =
+        user.platformRole === 'patient' && Boolean(user.patientId) && (!patientId || patientId === user.patientId);
+      const isBranchPharmacyStaff =
+        user.platformRole === 'platform_super_admin' ||
+        user.memberships.some(
+          (m) =>
+            m.active &&
+            m.hospitalOperationalActive &&
+            m.hospitalStatus === 'APPROVED' &&
+            m.hospitalId === hospitalId &&
+            ['hospital_admin', 'pharmacist'].includes(m.role) &&
+            (m.role === 'hospital_admin' || m.branchId === branchId)
+        );
+
+      if (!isOwnPatient && !isBranchPharmacyStaff) {
+        res.status(403).json({
+          error: 'Forbidden: only the owning patient or authorized branch pharmacy staff may upload prescriptions.',
+        });
+        return;
+      }
+
+      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(targetPatientId)) {
+        res.status(400).json({ error: 'Valid hospitalId, branchId, and patientId UUIDs are required.' });
+        return;
+      }
+      if (!fileName || !mimeType || !base64Data) {
+        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
+        return;
+      }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      if (orderId) {
+        if (!isValidUuid(orderId)) {
+          res.status(400).json({ error: 'Valid orderId UUID is required when linking a prescription.' });
+          return;
+        }
+        const { data: orderRow } = await sb
+          .from('pharmacy_orders')
+          .select('id, hospital_id, branch_id, patient_id')
+          .eq('id', orderId)
+          .maybeSingle();
+
+        if (
+          !orderRow ||
+          orderRow.hospital_id !== hospitalId ||
+          orderRow.branch_id !== branchId ||
+          (isOwnPatient && orderRow.patient_id !== user.patientId)
+        ) {
+          res.status(404).json({ error: 'Target pharmacy order not found in your authorized scope.' });
+          return;
+        }
+      }
+
+      const uploaded = await uploadPrivateDocument({
+        bucket: 'private-prescriptions',
+        scopeSegment: hospitalId,
+        subSegment: `${branchId}/${targetPatientId}`,
+        fileName,
+        mimeType,
+        base64Data,
+      });
+
+      if (!uploaded.ok) {
+        res.status(uploaded.status).json({ error: uploaded.error });
+        return;
+      }
+
+      if (orderId) {
+        const { error: updateErr } = await sb
+          .from('pharmacy_orders')
+          .update({ prescription_storage_path: uploaded.data.storagePath })
+          .eq('id', orderId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId);
+
+        if (updateErr) {
+          await revokePrivateDocument({
+            bucket: 'private-prescriptions',
+            storagePath: uploaded.data.storagePath,
+          });
+          res.status(502).json({ error: `Failed to link prescription to pharmacy order: ${updateErr.message}` });
+          return;
+        }
+      }
+
+      const signed = await createPrivateSignedUrl({
+        bucket: 'private-prescriptions',
+        storagePath: uploaded.data.storagePath,
+        docId: uploaded.data.docId,
+        audienceUid: user.uid,
+        ttlSeconds: 180,
+      });
+
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'PHARMACY_PRESCRIPTION_UPLOADED',
+        targetType: 'pharmacy_orders',
+        targetId: orderId || uploaded.data.docId,
+        hospitalId,
+        branchId,
+        outcome: 'SUCCESS',
+        requestId: req.requestId,
+      });
+
+      res.status(201).json({
+        documentId: uploaded.data.docId,
+        bucket: 'private-prescriptions',
+        storagePath: uploaded.data.storagePath,
+        signedUrl: signed.ok ? signed.signedUrl : null,
+        expiresAt: signed.ok ? signed.expiresAt : null,
+        storageBackend: uploaded.data.storageBackend,
+      });
+    }
+  );
+
+  // Short-lived signed URL retrieval for a linked pharmacy prescription (Owning Patient or Authorized Branch Pharmacy Staff)
+  router.post(
+    '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/prescription-url',
+    auth.authenticateFirebaseUser,
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const { hospitalId, branchId, orderId } = req.params;
+
+      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(orderId)) {
+        res.status(400).json({ error: 'Valid hospitalId, branchId, and orderId UUIDs are required.' });
+        return;
+      }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const { data: orderRow } = await sb
+        .from('pharmacy_orders')
+        .select('id, hospital_id, branch_id, patient_id, prescription_storage_path')
+        .eq('id', orderId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+
+      if (!orderRow || !orderRow.prescription_storage_path) {
+        res.status(404).json({ error: 'Prescription document not found for this pharmacy order.' });
+        return;
+      }
+
+      const isOwnPatient = user.platformRole === 'patient' && user.patientId === orderRow.patient_id;
+      const isBranchPharmacyStaff =
+        user.platformRole === 'platform_super_admin' ||
+        user.memberships.some(
+          (m) =>
+            m.active &&
+            m.hospitalOperationalActive &&
+            m.hospitalStatus === 'APPROVED' &&
+            m.hospitalId === hospitalId &&
+            ['hospital_admin', 'pharmacist'].includes(m.role) &&
+            (m.role === 'hospital_admin' || m.branchId === branchId)
+        );
+
+      if (!isOwnPatient && !isBranchPharmacyStaff) {
+        res.status(403).json({ error: 'Forbidden: unauthorized to retrieve this prescription.' });
+        return;
+      }
+
+      const signed = await createPrivateSignedUrl({
+        bucket: 'private-prescriptions',
+        storagePath: orderRow.prescription_storage_path,
+        docId: orderId,
+        audienceUid: user.uid,
+        ttlSeconds: 120,
+      });
+
+      if (!signed.ok) {
+        res.status(signed.status).json({ error: signed.error });
+        return;
+      }
+
+      res.json({ signedUrl: signed.signedUrl, expiresAt: signed.expiresAt });
     }
   );
 

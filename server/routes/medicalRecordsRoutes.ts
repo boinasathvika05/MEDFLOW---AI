@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
-import { ENV, getSupabaseServerClient } from '../config/env';
+import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import {
@@ -90,6 +90,12 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured for medical record persistence.' });
+        return;
+      }
+
       const uploaded = await uploadPrivateDocument({
         bucket: 'private-medical-records',
         scopeSegment: hospitalId,
@@ -97,9 +103,6 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         fileName,
         mimeType,
         base64Data,
-        ownerHospitalId: hospitalId,
-        ownerPatientId: patientId,
-        ownerUid: user.uid,
       });
 
       if (!uploaded.ok) {
@@ -107,26 +110,40 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
-      const sb = getSupabaseServerClient();
-      if (sb && isValidUuid(hospitalId) && isValidUuid(branchId) && isValidUuid(patientId)) {
-        await sb.from('patient_medical_documents').insert({
-          id: uploaded.data.docId,
-          hospital_id: hospitalId,
-          branch_id: branchId,
-          patient_id: patientId,
-          doctor_id: user.doctorId ?? null,
-          category: category || 'Other',
-          title: title.trim(),
-          summary: summary?.trim() || null,
-          file_name: uploaded.data.fileName,
-          mime_type: uploaded.data.mimeType,
-          file_size_bytes: uploaded.data.fileSizeBytes,
-          storage_bucket: 'private-medical-records',
-          storage_path: uploaded.data.storagePath,
-          is_private: true,
-          uploaded_by_uid: user.uid,
-          uploaded_by_role: user.platformRole,
+      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(patientId)) {
+        await revokePrivateDocument({
+          bucket: 'private-medical-records',
+          storagePath: uploaded.data.storagePath,
         });
+        res.status(400).json({ error: 'Valid hospitalId, branchId, and patientId UUIDs are required.' });
+        return;
+      }
+
+      const { error: dbErr } = await sb.from('patient_medical_documents').insert({
+        id: uploaded.data.docId,
+        hospital_id: hospitalId,
+        branch_id: branchId,
+        patient_id: patientId,
+        doctor_id: user.doctorId ?? null,
+        category: category || 'Other',
+        title: title.trim(),
+        summary: summary?.trim() || null,
+        file_name: uploaded.data.fileName,
+        mime_type: uploaded.data.mimeType,
+        file_size_bytes: uploaded.data.fileSizeBytes,
+        storage_bucket: 'private-medical-records',
+        storage_path: uploaded.data.storagePath,
+        is_private: true,
+        uploaded_by_uid: user.uid,
+        uploaded_by_role: user.platformRole,
+      });
+      if (dbErr) {
+        await revokePrivateDocument({
+          bucket: 'private-medical-records',
+          storagePath: uploaded.data.storagePath,
+        });
+        res.status(502).json({ error: `Failed to persist medical document metadata: ${dbErr.message}` });
+        return;
       }
 
       await recordAuditLog({
@@ -353,10 +370,8 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
 
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 404).json({
-          error: ENV.IS_PRODUCTION
-            ? 'Private medical record storage requires Supabase configuration.'
-            : 'Medical document not found or unauthorized.',
+        res.status(503).json({
+          error: 'Private medical record storage requires PostgreSQL and Supabase Storage configuration.',
         });
         return;
       }
@@ -446,7 +461,89 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
     }
   );
 
-  // Revoke medical document (Patient owner or Hospital Admin)
+  // Patient revokes an active doctor medical-record access session in PostgreSQL
+  router.post(
+    '/api/medical-records/sessions/:sessionId/revoke',
+    auth.authenticateFirebaseUser,
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const { sessionId } = req.params;
+      const { reason } = req.body as { reason?: string };
+
+      if (user.platformRole !== 'patient' || !user.patientId) {
+        res.status(403).json({ error: 'Only the owning patient may revoke a document access session.' });
+        return;
+      }
+      if (!isValidUuid(sessionId)) {
+        res.status(400).json({ error: 'Valid sessionId UUID is required.' });
+        return;
+      }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'Supabase PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const { data: existing } = await sb
+        .from('document_access_sessions')
+        .select('*')
+        .eq('id', sessionId)
+        .maybeSingle();
+
+      if (!existing || existing.patient_id !== user.patientId) {
+        res.status(403).json({ error: 'Forbidden: you do not own this medical access session.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const { data: updated, error } = await sb
+        .from('document_access_sessions')
+        .update({ status: 'REVOKED', revoked_at: nowIso })
+        .eq('id', sessionId)
+        .select()
+        .single();
+
+      if (error || !updated) {
+        res.status(502).json({ error: 'Failed to revoke access session.' });
+        return;
+      }
+
+      await sb
+        .from('document_access_requests')
+        .update({ status: 'REVOKED' })
+        .eq('id', existing.request_id);
+
+      await sb.from('document_access_audit_events').insert({
+        hospital_id: existing.hospital_id,
+        branch_id: existing.branch_id,
+        patient_id: existing.patient_id,
+        doctor_id: existing.doctor_id,
+        session_id: existing.id,
+        event_type: 'SESSION_REVOKED',
+        actor_uid: user.uid,
+        actor_role: user.platformRole,
+        details: { reason: reason?.trim() || 'Revoked by patient' },
+      });
+
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'MEDICAL_RECORD_SESSION_REVOKED',
+        targetType: 'document_access_sessions',
+        targetId: sessionId,
+        hospitalId: existing.hospital_id,
+        branchId: existing.branch_id,
+        outcome: 'SUCCESS',
+        requestId: req.requestId,
+      });
+
+      res.json({ session: updated });
+    }
+  );
+
+  // Revoke medical document (Patient owner or Hospital Admin of the same hospital)
   router.delete(
     '/api/medical-records/:documentId',
     auth.authenticateFirebaseUser,
@@ -457,11 +554,63 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         res.status(403).json({ error: 'Only the patient owner or Hospital Admin may revoke medical documents.' });
         return;
       }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'Supabase PostgreSQL database is not configured.' });
+        return;
+      }
+      if (!isValidUuid(documentId)) {
+        res.status(400).json({ error: 'Valid documentId UUID is required.' });
+        return;
+      }
+      const { data: docRow } = await sb
+        .from('patient_medical_documents')
+        .select('*')
+        .eq('id', documentId)
+        .maybeSingle();
+
+      if (!docRow) {
+        res.status(404).json({ error: 'Medical document not found.' });
+        return;
+      }
+      const isOwner = user.platformRole === 'patient' && user.patientId === docRow.patient_id;
+      const isHospitalAdmin =
+        user.platformRole === 'hospital_admin' &&
+        user.memberships.some(
+          (m) =>
+            m.active &&
+            m.hospitalOperationalActive &&
+            m.hospitalStatus === 'APPROVED' &&
+            m.role === 'hospital_admin' &&
+            m.hospitalId === docRow.hospital_id
+        );
+      if (!isOwner && !isHospitalAdmin) {
+        res.status(403).json({ error: 'Forbidden: you are not authorized to revoke this medical document.' });
+        return;
+      }
+      await sb
+        .from('patient_medical_documents')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('id', documentId);
+
       const revoked = await revokePrivateDocument({
         bucket: 'private-medical-records',
-        docId: documentId,
+        storagePath: docRow.storage_path,
       });
-      res.status(revoked ? 200 : 404).json({ ok: revoked });
+
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'MEDICAL_RECORD_REVOKED',
+        targetType: 'patient_medical_documents',
+        targetId: documentId,
+        outcome: revoked ? 'SUCCESS' : 'FAILURE',
+        requestId: req.requestId,
+      });
+
+      res.status(revoked ? 200 : 502).json({ ok: revoked });
     }
   );
 

@@ -8,6 +8,33 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
+-- 0. SCHEMA, TABLE & SEQUENCE PRIVILEGES (Fixes 42501 on PostgREST/service_role)
+-- Ensures service_role (backend API) and authenticated (RLS-governed JWTs) can
+-- access all 34 public tables while anon cannot directly mutate clinical data.
+-- ----------------------------------------------------------------------------
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant usage on schema public to service_role;
+    grant all on all tables in schema public to service_role;
+    grant usage, select on all sequences in schema public to service_role;
+    alter default privileges in schema public grant all on tables to service_role;
+    alter default privileges in schema public grant usage, select on sequences to service_role;
+  end if;
+
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    grant usage on schema public to authenticated;
+    grant select, insert, update, delete on all tables in schema public to authenticated;
+    grant usage, select on all sequences in schema public to authenticated;
+    alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+    alter default privileges in schema public grant usage, select on sequences to authenticated;
+  end if;
+
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke insert, update, delete, truncate on all tables in schema public from anon;
+  end if;
+end $$;
+
+-- ----------------------------------------------------------------------------
 -- 1. COMPOSITE RELATIONAL INTEGRITY HARDENING FOR 003 PHARMACY & MEDICAL TABLES
 -- Ensures branch_id always belongs to hospital_id and orders/items/bills/access
 -- records cannot cross tenant or branch boundaries.
@@ -333,9 +360,48 @@ as $$
   );
 $$;
 
--- Tighten function execution privileges
+-- Tighten function execution privileges on ALL SECURITY DEFINER helpers (001 + 004)
 revoke all on function public.generate_mediflow_hospital_id() from public;
 grant execute on function public.generate_mediflow_hospital_id() to service_role;
+
+alter function public.current_firebase_uid() set search_path = public;
+revoke all on function public.current_firebase_uid() from public;
+grant execute on function public.current_firebase_uid() to authenticated, service_role;
+
+alter function public.is_platform_super_admin() set search_path = public;
+revoke all on function public.is_platform_super_admin() from public;
+grant execute on function public.is_platform_super_admin() to authenticated, service_role;
+
+alter function public.is_approved_hospital_member(uuid) set search_path = public;
+revoke all on function public.is_approved_hospital_member(uuid) from public;
+grant execute on function public.is_approved_hospital_member(uuid) to authenticated, service_role;
+
+revoke all on function public.is_active_user() from public;
+grant execute on function public.is_active_user() to authenticated, service_role;
+
+revoke all on function public.is_active_hospital_member(uuid) from public;
+grant execute on function public.is_active_hospital_member(uuid) to authenticated, service_role;
+
+revoke all on function public.has_hospital_role(uuid, public.platform_role[]) from public;
+grant execute on function public.has_hospital_role(uuid, public.platform_role[]) to authenticated, service_role;
+
+revoke all on function public.has_branch_access(uuid, uuid, public.platform_role[]) from public;
+grant execute on function public.has_branch_access(uuid, uuid, public.platform_role[]) to authenticated, service_role;
+
+revoke all on function public.is_own_patient_record(uuid) from public;
+grant execute on function public.is_own_patient_record(uuid) to authenticated, service_role;
+
+revoke all on function public.is_own_doctor_record(uuid) from public;
+grant execute on function public.is_own_doctor_record(uuid) to authenticated, service_role;
+
+revoke all on function public.can_access_assigned_patient(uuid, uuid) from public;
+grant execute on function public.can_access_assigned_patient(uuid, uuid) to authenticated, service_role;
+
+revoke all on function public.has_active_document_session(uuid, uuid, text) from public;
+grant execute on function public.has_active_document_session(uuid, uuid, text) to authenticated, service_role;
+
+revoke all on function public.can_manage_pharmacy_branch(uuid, uuid) from public;
+grant execute on function public.can_manage_pharmacy_branch(uuid, uuid) to authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
 -- 3. COMPLETE ROW LEVEL SECURITY POLICIES (ALL 34 TABLES)
@@ -477,6 +543,22 @@ create policy promotions_write_hospital_admin on public.hospital_promotions
     or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
   );
 
+-- Hospital approval history: append-only (Super Admin all; applicant can view own application history)
+drop policy if exists hospital_approval_history_select_scoped on public.hospital_approval_history;
+create policy hospital_approval_history_select_scoped on public.hospital_approval_history
+  for select using (
+    public.is_platform_super_admin()
+    or exists (
+      select 1 from public.hospital_applications ha
+      where ha.id = application_id
+        and ha.applicant_uid = public.current_firebase_uid()
+    )
+  );
+
+drop policy if exists hospital_approval_history_insert_super_only on public.hospital_approval_history;
+create policy hospital_approval_history_insert_super_only on public.hospital_approval_history
+  for insert with check (public.is_platform_super_admin());
+
 -- Audit logs: append-only (no update/delete by ordinary users)
 drop policy if exists audit_logs_insert_authenticated on public.audit_logs;
 create policy audit_logs_insert_authenticated on public.audit_logs
@@ -582,7 +664,17 @@ create policy patients_write_scoped on public.patients
   )
   with check (
     user_uid = public.current_firebase_uid()
-    or public.is_active_user()
+    or public.is_platform_super_admin()
+    or exists (
+      select 1 from public.hospital_memberships hm
+      join public.hospitals h on h.id = hm.hospital_id
+      where hm.user_uid = public.current_firebase_uid()
+        and hm.role in ('hospital_admin', 'receptionist')
+        and hm.active = true
+        and hm.revoked_at is null
+        and h.onboarding_status = 'APPROVED'
+        and h.operational_active = true
+    )
   );
 
 drop policy if exists patient_registrations_select_scoped on public.patient_hospital_registrations;
@@ -904,11 +996,18 @@ create policy doc_access_req_insert_doctor on public.document_access_requests
   for insert with check (public.is_own_doctor_record(doctor_id));
 
 drop policy if exists doc_access_req_update_patient_or_doctor on public.document_access_requests;
-create policy doc_access_req_update_patient_or_doctor on public.document_access_requests
-  for update using (
+drop policy if exists doc_access_req_update_patient on public.document_access_requests;
+create policy doc_access_req_update_patient on public.document_access_requests
+  for update using (public.is_own_patient_record(patient_id))
+  with check (
     public.is_own_patient_record(patient_id)
-    or public.is_own_doctor_record(doctor_id)
+    and status in ('APPROVED', 'CODE_GENERATED', 'REJECTED', 'CANCELLED', 'REVOKED')
   );
+
+drop policy if exists doc_access_req_cancel_doctor on public.document_access_requests;
+create policy doc_access_req_cancel_doctor on public.document_access_requests
+  for update using (public.is_own_doctor_record(doctor_id) and status = 'PENDING_PATIENT_APPROVAL')
+  with check (public.is_own_doctor_record(doctor_id) and status = 'CANCELLED');
 
 drop policy if exists doc_access_approvals_scoped on public.document_access_approvals;
 create policy doc_access_approvals_scoped on public.document_access_approvals
@@ -1249,12 +1348,14 @@ grant execute on function public.rpc_pharmacy_adjust_inventory(uuid, integer, te
 -- ----------------------------------------------------------------------------
 do $$ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.appointments; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.queue_sessions; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.queue_entries; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.notifications; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.pharmacy_orders; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.document_access_requests; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.document_access_sessions; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.hospital_promotions; exception when duplicate_object then null; end;
   end if;
 end $$;
 
@@ -1267,10 +1368,33 @@ do $$ begin
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
     values
       ('hospital-verification-docs', 'hospital-verification-docs', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png']),
-      ('private-medical-records', 'private-medical-records', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png'])
+      ('private-medical-records', 'private-medical-records', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png']),
+      ('private-prescriptions', 'private-prescriptions', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png']),
+      ('hospital-assets', 'hospital-assets', false, 5242880, array['image/jpeg', 'image/png']),
+      ('patient-avatars', 'patient-avatars', false, 5242880, array['image/jpeg', 'image/png'])
     on conflict (id) do update
       set public = false,
           file_size_limit = excluded.file_size_limit,
           allowed_mime_types = excluded.allowed_mime_types;
+  end if;
+
+  -- Enforce private storage.objects isolation: zero public/anon access.
+  -- All browser downloads use short-lived server-authorized signed URLs issued after RBAC & consent checks.
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'objects') then
+    execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
+    execute 'create policy mediflow_private_buckets_deny_anon on storage.objects
+      as restrictive
+      for all
+      to anon
+      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+
+    execute 'drop policy if exists mediflow_private_buckets_deny_direct_client on storage.objects';
+    execute 'create policy mediflow_private_buckets_deny_direct_client on storage.objects
+      as restrictive
+      for all
+      to authenticated
+      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
   end if;
 end $$;

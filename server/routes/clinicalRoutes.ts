@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { ENV, getSupabaseServerClient } from '../config/env';
+import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import { isValidUuid } from '../utils/security';
@@ -36,7 +36,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 200).json({ items: [], total: 0, configured: false });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
 
@@ -315,7 +315,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
       const { patientId } = req.params;
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 200).json({ activeEntries: [], configured: false });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
 
@@ -340,7 +340,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
     const sb = getSupabaseServerClient();
     if (!sb) {
-      res.json({ items: [], total: 0, configured: false });
+      res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
       return;
     }
 

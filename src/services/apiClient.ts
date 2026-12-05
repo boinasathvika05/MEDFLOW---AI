@@ -25,6 +25,7 @@ export interface ServerAuthProfile {
   }>;
   patientId: string | null;
   doctorId: string | null;
+  databaseConfigured?: boolean;
   authSource: 'firebase-id-token';
 }
 
@@ -94,12 +95,39 @@ export async function apiFetch<T = unknown>(
   }
 }
 
+// =========================================================================
+// AUTH & REALTIME IDENTITY BRIDGE
+// =========================================================================
+
 export async function fetchAuthenticatedProfile(
   idTokenOverride?: string
 ): Promise<ApiResponse<ServerAuthProfile>> {
   return apiFetch<ServerAuthProfile>('/api/auth/me', {
     method: 'GET',
     idTokenOverride,
+  });
+}
+
+export async function updateAuthenticatedProfileApi(payload: {
+  fullName?: string;
+  phone?: string;
+}): Promise<ApiResponse<{ ok: boolean; fullName: string; phone: string | null }>> {
+  return apiFetch('/api/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchRealtimeBridgeToken(): Promise<
+  ApiResponse<{
+    mode: 'supabase-jwt-bridge' | 'firebase-third-party-auth';
+    token: string | null;
+    expiresAt?: string;
+  }>
+> {
+  return apiFetch('/api/auth/realtime-token', {
+    method: 'POST',
+    body: JSON.stringify({}),
   });
 }
 
@@ -110,6 +138,39 @@ export async function auditLogoutApi(): Promise<void> {
     // non-fatal audit call on logout
   }
 }
+
+// =========================================================================
+// AUTHORITATIVE POSTGRESQL WORKSPACE BOOTSTRAP & RECONCILIATION
+// =========================================================================
+
+export interface WorkspaceTablesPayload {
+  configured: boolean;
+  syncedAt?: string;
+  reconciledAt?: string;
+  tables: Record<string, unknown[]>;
+}
+
+export async function fetchWorkspaceBootstrap(
+  idTokenOverride?: string
+): Promise<ApiResponse<WorkspaceTablesPayload>> {
+  return apiFetch<WorkspaceTablesPayload>('/api/workspace/bootstrap', {
+    method: 'GET',
+    idTokenOverride,
+  });
+}
+
+export async function reconcileWorkspaceTables(
+  tables: string[]
+): Promise<ApiResponse<WorkspaceTablesPayload>> {
+  const qs = tables.length > 0 ? `?tables=${encodeURIComponent(tables.join(','))}` : '';
+  return apiFetch<WorkspaceTablesPayload>(`/api/workspace/reconcile${qs}`, {
+    method: 'GET',
+  });
+}
+
+// =========================================================================
+// WORKFLOW 1: HOSPITAL ONBOARDING, DOCUMENTS, APPROVAL & STATUS
+// =========================================================================
 
 export async function generateHospitalIdsApi(): Promise<
   ApiResponse<{
@@ -126,16 +187,83 @@ export async function generateHospitalIdsApi(): Promise<
   });
 }
 
+export async function submitHospitalApplicationApi(payload: {
+  legalName: string;
+  displayName: string;
+  hospitalType: string;
+  governmentRegNumber: string;
+  registrationAuthority: string;
+  address: string;
+  state: string;
+  district: string;
+  pinCode: string;
+  officialEmail: string;
+  officialPhone: string;
+  applicantName?: string;
+  applicantRole?: string;
+  applicantPhone?: string;
+  status?: 'DRAFT' | 'SUBMITTED' | 'RESUBMITTED';
+}): Promise<ApiResponse<{ application: Record<string, unknown> }>> {
+  return apiFetch('/api/platform/applications', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function decideHospitalApplicationApi(
+  applicationId: string,
+  decision: 'APPROVED' | 'REJECTED' | 'ADDITIONAL_DOCUMENTS_REQUIRED' | 'PENDING_REVIEW',
+  notes?: string
+): Promise<ApiResponse<{ application: Record<string, unknown>; hospital?: Record<string, unknown> }>> {
+  return apiFetch(`/api/platform/applications/${encodeURIComponent(applicationId)}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, notes }),
+  });
+}
+
+export async function setHospitalStatusApi(
+  hospitalId: string,
+  action: 'ACTIVATE' | 'SUSPEND' | 'DEACTIVATE',
+  reason: string
+): Promise<ApiResponse<{ hospital: Record<string, unknown> }>> {
+  return apiFetch(`/api/platform/hospitals/${encodeURIComponent(hospitalId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ action, reason }),
+  });
+}
+
+export async function assignHospitalAdminApi(payload: {
+  hospitalId: string;
+  targetUid: string;
+  branchId?: string;
+}): Promise<ApiResponse<{ membership: Record<string, unknown> }>> {
+  return apiFetch('/api/platform/admins/assign', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function revokeHospitalAdminApi(
+  membershipId: string
+): Promise<ApiResponse<{ membership: Record<string, unknown> }>> {
+  return apiFetch(`/api/platform/admins/${encodeURIComponent(membershipId)}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 export async function uploadPrivateVerificationDocApi(payload: {
   applicationId: string;
   fileName: string;
   mimeType: string;
   base64Data: string;
+  documentType?: string;
 }): Promise<
   ApiResponse<{
     docId: string;
     storageKey: string;
     fileSizeBytes: number;
+    storageBackend?: string;
   }>
 > {
   return apiFetch('/api/platform/documents/upload', {
@@ -143,6 +271,446 @@ export async function uploadPrivateVerificationDocApi(payload: {
     body: JSON.stringify(payload),
   });
 }
+
+// =========================================================================
+// WORKFLOW 2 & 3: BRANCHES, DEPARTMENTS, STAFF & DOCTORS
+// =========================================================================
+
+export async function createBranchApi(
+  hospitalId: string,
+  payload: {
+    name: string;
+    code: string;
+    address?: string;
+    city?: string;
+    phone?: string;
+    opdHours?: string;
+    emergencyHours?: string;
+  }
+): Promise<ApiResponse<{ branch: Record<string, unknown> }>> {
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/branches`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createDepartmentApi(
+  hospitalId: string,
+  payload: {
+    branchId: string;
+    name: string;
+    floor?: string;
+    wing?: string;
+    description?: string;
+  }
+): Promise<ApiResponse<{ department: Record<string, unknown> }>> {
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/departments`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createStaffApi(
+  hospitalId: string,
+  payload: {
+    branchId: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+    staffRole: string;
+    userUid?: string;
+  }
+): Promise<ApiResponse<{ staff: Record<string, unknown> }>> {
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/staff`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createDoctorApi(
+  hospitalId: string,
+  payload: {
+    branchId: string;
+    departmentId: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+    specialization?: string;
+    consultationFee?: number;
+    roomNumber?: string;
+  }
+): Promise<ApiResponse<{ doctor: Record<string, unknown> }>> {
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/doctors`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// =========================================================================
+// WORKFLOW 5: APPOINTMENTS CREATE / RESCHEDULE / CANCEL
+// =========================================================================
+
+export async function createAppointmentApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    departmentId: string;
+    doctorId: string;
+    patientId: string;
+    appointmentDate: string;
+    timeSlot: string;
+    reason?: string;
+  }
+): Promise<ApiResponse<{ appointment: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/appointments`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updateAppointmentApi(
+  hospitalId: string,
+  branchId: string,
+  appointmentId: string,
+  payload: {
+    status?: string;
+    appointmentDate?: string;
+    timeSlot?: string;
+    cancellationReason?: string;
+  }
+): Promise<ApiResponse<{ appointment: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/appointments/${encodeURIComponent(appointmentId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// =========================================================================
+// WORKFLOW 6: QUEUE OPERATIONS (Check-in, Walk-in, Call, Start, Complete, Skip, No-show, Pause)
+// =========================================================================
+
+export async function queueEnqueueApi(
+  hospitalId: string,
+  branchId: string,
+  sessionId: string,
+  payload: {
+    patientId: string;
+    entryType: 'appointment' | 'walk-in';
+    priority?: 'normal' | 'emergency';
+    appointmentId?: string;
+    visitId?: string;
+    reason?: string;
+  }
+): Promise<ApiResponse<{ entry: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/queues/${encodeURIComponent(sessionId)}/enqueue`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function queueCallNextApi(
+  hospitalId: string,
+  branchId: string,
+  sessionId: string,
+  entryId?: string
+): Promise<ApiResponse<{ entry: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/queues/${encodeURIComponent(sessionId)}/call-next`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ entryId }),
+    }
+  );
+}
+
+export async function queueTransitionApi(
+  hospitalId: string,
+  branchId: string,
+  sessionId: string,
+  action: 'start' | 'complete' | 'skip' | 'no-show',
+  entryId?: string
+): Promise<ApiResponse<{ entry: Record<string, unknown>; autoCalledNext: boolean }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/queues/${encodeURIComponent(sessionId)}/${action}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ entryId }),
+    }
+  );
+}
+
+export async function queuePauseStateApi(
+  hospitalId: string,
+  branchId: string,
+  sessionId: string,
+  payload: { isPaused?: boolean; delayMinutes?: number }
+): Promise<ApiResponse<{ session: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/queues/${encodeURIComponent(sessionId)}/pause-state`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// =========================================================================
+// WORKFLOW 7: NOTIFICATIONS
+// =========================================================================
+
+export async function markNotificationReadApi(
+  notificationId: string
+): Promise<ApiResponse<{ notification: Record<string, unknown> }>> {
+  return apiFetch(`/api/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: 'PATCH',
+    body: JSON.stringify({}),
+  });
+}
+
+// =========================================================================
+// WORKFLOW 8: PRIVATE MEDICAL RECORDS & CONSENT WORKFLOW
+// =========================================================================
+
+export async function uploadPrivateMedicalDocApi(payload: {
+  hospitalId: string;
+  branchId: string;
+  patientId: string;
+  category: string;
+  title: string;
+  summary?: string;
+  fileName: string;
+  mimeType: string;
+  base64Data: string;
+}): Promise<
+  ApiResponse<{
+    documentId: string;
+    storagePath: string;
+    isPrivate: boolean;
+    storageBackend: string;
+  }>
+> {
+  return apiFetch('/api/medical-records/upload', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function requestMedicalDocAccessApi(payload: {
+  hospitalId: string;
+  branchId: string;
+  departmentId: string;
+  patientId: string;
+  requestedCategories: string[];
+  reason: string;
+}): Promise<ApiResponse<{ request: Record<string, unknown> }>> {
+  return apiFetch('/api/medical-records/requests', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function approveMedicalDocAccessApi(
+  requestId: string,
+  approvedCategories: string[]
+): Promise<
+  ApiResponse<{
+    oneTimeAuthorizationCode: string;
+    expiresAt: string;
+    approvedCategories: string[];
+  }>
+> {
+  return apiFetch(`/api/medical-records/requests/${encodeURIComponent(requestId)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ approvedCategories }),
+  });
+}
+
+export async function verifyMedicalDocCodeApi(
+  requestId: string,
+  rawCode: string
+): Promise<ApiResponse<{ session: Record<string, unknown> }>> {
+  return apiFetch(`/api/medical-records/requests/${encodeURIComponent(requestId)}/verify-code`, {
+    method: 'POST',
+    body: JSON.stringify({ rawCode }),
+  });
+}
+
+export async function revokeMedicalDocSessionApi(
+  sessionId: string,
+  reason?: string
+): Promise<ApiResponse<{ session: Record<string, unknown> }>> {
+  return apiFetch(`/api/medical-records/sessions/${encodeURIComponent(sessionId)}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function getMedicalDocSignedUrlApi(
+  documentId: string
+): Promise<ApiResponse<{ signedUrl: string; expiresAt: string }>> {
+  return apiFetch(`/api/medical-records/${encodeURIComponent(documentId)}/signed-url`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function revokeMedicalDocApi(
+  documentId: string
+): Promise<ApiResponse<{ ok: boolean }>> {
+  return apiFetch(`/api/medical-records/${encodeURIComponent(documentId)}`, {
+    method: 'DELETE',
+  });
+}
+
+// =========================================================================
+// WORKFLOW 9: PHARMACY ORDERS, PAYMENTS & INVENTORY
+// =========================================================================
+
+export async function submitPharmacyOrderApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    pharmacyStoreId: string;
+    patientId: string;
+    fulfilmentMode: string;
+    orderMethod: string;
+    notes?: string;
+  }
+): Promise<ApiResponse<{ order: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/pharmacy/orders`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function updatePharmacyOrderStatusApi(
+  hospitalId: string,
+  branchId: string,
+  orderId: string,
+  payload: { status: string; pharmacistNotes?: string }
+): Promise<ApiResponse<{ order: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/pharmacy/orders/${encodeURIComponent(orderId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function addPharmacyInventoryApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    pharmacyStoreId: string;
+    medicineName: string;
+    genericName?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    quantityOnHand: number;
+    reorderThreshold?: number;
+    unitPriceCents: number;
+    prescriptionRequired?: boolean;
+  }
+): Promise<ApiResponse<{ item: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/pharmacy/inventory`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function adjustPharmacyInventoryApi(
+  hospitalId: string,
+  branchId: string,
+  inventoryItemId: string,
+  payload: {
+    quantityDelta: number;
+    changeType: string;
+    referenceOrderId?: string;
+    notes?: string;
+  }
+): Promise<ApiResponse<{ item: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/pharmacy/inventory/${encodeURIComponent(inventoryItemId)}/adjust`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function recordPharmacyPaymentApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    billId: string;
+    patientId: string;
+    amountCents: number;
+    paymentMethod: string;
+    idempotencyKey: string;
+  }
+): Promise<ApiResponse<{ payment: Record<string, unknown>; duplicate?: boolean }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/pharmacy/payments`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+// =========================================================================
+// WORKFLOW 10: HOSPITAL PROMOTIONS
+// =========================================================================
+
+export async function createPromotionApi(
+  hospitalId: string,
+  payload: {
+    branchId?: string;
+    title: string;
+    description?: string;
+    category?: string;
+    ctaLabel?: string;
+    validFrom?: string;
+    validUntil?: string;
+  }
+): Promise<ApiResponse<{ promotion: Record<string, unknown> }>> {
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/promotions`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePromotionApi(
+  hospitalId: string,
+  promotionId: string
+): Promise<ApiResponse<{ ok: boolean }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/promotions/${encodeURIComponent(promotionId)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+}
+
+// =========================================================================
+// OPERATIONAL AI ASSISTANT
+// =========================================================================
 
 export async function sendAiChatApi(payload: {
   message: string;

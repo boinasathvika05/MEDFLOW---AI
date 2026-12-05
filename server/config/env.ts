@@ -34,9 +34,14 @@ export const ENV = {
     ''
   ).trim(),
   SUPABASE_SERVICE_ROLE_KEY: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+  SUPABASE_JWT_SECRET: (process.env.SUPABASE_JWT_SECRET || '').trim(),
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
   FIREBASE_PROJECT_ID: firebaseConfig?.projectId || '',
 };
+
+export function isSupabaseJwtBridgeConfigured(): boolean {
+  return ENV.SUPABASE_JWT_SECRET.length >= 16;
+}
 
 export function isGeminiConfigured(): boolean {
   const key = ENV.GEMINI_API_KEY;

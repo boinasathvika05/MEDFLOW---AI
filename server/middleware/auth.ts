@@ -34,6 +34,7 @@ export interface AuthenticatedUser {
   patientId?: string | null;
   doctorId?: string | null;
   authSource: 'firebase-id-token';
+  databaseConfigured?: boolean;
 }
 
 declare global {
@@ -147,10 +148,26 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
       hospitalOperationalActive: Boolean(m.hospitals?.operational_active),
     }));
 
-    const [{ data: patientRow }, { data: doctorRow }] = await Promise.all([
+    const [{ data: existingPatientRow }, { data: doctorRow }] = await Promise.all([
       sb.from('patients').select('id').eq('user_uid', decoded.uid).maybeSingle(),
       sb.from('doctors').select('id').eq('user_uid', decoded.uid).maybeSingle(),
     ]);
+
+    let patientId = existingPatientRow?.id ?? null;
+    if (!patientId && resolvedProfile.platform_role === 'patient') {
+      const { data: createdPatient } = await sb
+        .from('patients')
+        .insert({
+          user_uid: decoded.uid,
+          full_name: resolvedProfile.full_name || 'Verified Patient',
+          email: resolvedProfile.email || null,
+          phone: resolvedProfile.phone || null,
+          active: true,
+        })
+        .select('id')
+        .single();
+      patientId = createdPatient?.id ?? null;
+    }
 
     return {
       uid: resolvedProfile.firebase_uid,
@@ -161,15 +178,15 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
       platformRole: resolvedProfile.platform_role as ServerPlatformRole,
       active: Boolean(resolvedProfile.active),
       memberships,
-      patientId: patientRow?.id ?? null,
+      patientId,
       doctorId: doctorRow?.id ?? null,
       authSource: 'firebase-id-token',
+      databaseConfigured: true,
     };
   }
 
-  // When Supabase server credentials are not yet configured, still authenticate real Firebase ID tokens
-  // strictly: only the configured owner email with verified email gets platform_super_admin;
-  // all other real Firebase users resolve safely to 'patient' (NEVER trusting headers/body for roles).
+  // When Supabase server credentials are not yet configured, NEVER grant staff memberships.
+  // In production, refuse authentication outright until PostgreSQL is configured.
   if (ENV.IS_PRODUCTION) {
     return null;
   }
@@ -186,6 +203,7 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
     patientId: isOwnerEmail ? null : decoded.uid,
     doctorId: null,
     authSource: 'firebase-id-token',
+    databaseConfigured: false,
   };
 };
 

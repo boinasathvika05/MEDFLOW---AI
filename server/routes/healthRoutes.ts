@@ -2,24 +2,35 @@ import { Router, type Request, type Response } from 'express';
 import {
   ENV,
   getSupabaseClient,
+  getSupabaseServerClient,
   isFirebaseConfigured,
   isGeminiConfigured,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
+  isSupabaseJwtBridgeConfigured,
 } from '../config/env';
+import { REQUIRED_STORAGE_BUCKETS } from '../services/storageService';
 
 export function createHealthRouter(): Router {
   const router = Router();
 
   const probeSupabase = async () => {
     const configured = isSupabaseConfigured();
+    const realtimeBridgeConfigured = isSupabaseJwtBridgeConfigured();
+    const testDatabaseConfigured = Boolean((process.env.TEST_DATABASE_URL || '').trim());
     if (!configured || !ENV.SUPABASE_URL) {
       return {
         configured: false,
         reachable: false,
         schemaReady: false,
+        databaseWritable: false,
+        databaseGrantBlocked: false,
         storageConfigured: false,
+        storageBucketsReady: false,
+        missingStorageBuckets: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
         realtimeConfigured: false,
+        realtimeBridgeConfigured,
+        testDatabaseConfigured,
         message: 'Supabase environment variables are not configured in runtime secrets.',
       };
     }
@@ -29,31 +40,83 @@ export function createHealthRouter(): Router {
         headers: { apikey: ENV.SUPABASE_PUBLISHABLE_KEY },
       });
       const sb = getSupabaseClient();
+      const sbAdmin = getSupabaseServerClient();
+
       let schemaReady = false;
-      if (sb) {
-        const probe = await sb.from('hospitals').select('id', { count: 'exact', head: true });
-        // Either table readable or RLS denied (42501) proves table exists; 42P01 means not yet migrated
+      let databaseWritable = false;
+      let databaseGrantBlocked = false;
+
+      if (sbAdmin) {
+        const adminProbe = await sbAdmin.from('hospitals').select('id').limit(1);
+        if (!adminProbe.error) {
+          schemaReady = true;
+          databaseWritable = true;
+        } else if (adminProbe.error.code === '42501') {
+          schemaReady = true;
+          databaseWritable = false;
+          databaseGrantBlocked = true;
+        }
+      } else if (sb) {
+        const probe = await sb.from('hospitals').select('id').limit(1);
         schemaReady = !probe.error || probe.error.code === '42501';
       }
+
+      let storageBucketsReady = false;
+      let missingStorageBuckets: string[] = REQUIRED_STORAGE_BUCKETS.map((b) => b.id);
+      if (authRes.ok && sbAdmin) {
+        const bucketsRes = await sbAdmin.storage.listBuckets();
+        if (!bucketsRes.error && Array.isArray(bucketsRes.data)) {
+          const names = new Set(bucketsRes.data.map((b) => b.id));
+          missingStorageBuckets = REQUIRED_STORAGE_BUCKETS.map((b) => b.id).filter(
+            (id) => !names.has(id)
+          );
+          storageBucketsReady = missingStorageBuckets.length === 0;
+        }
+      }
+
+      let message = 'Supabase endpoint responded with non-OK health status.';
+      if (authRes.ok) {
+        if (databaseGrantBlocked) {
+          message =
+            'Supabase tables exist, but service_role/authenticated table GRANTs and migration 004 must be applied in PostgreSQL.';
+        } else if (schemaReady && databaseWritable) {
+          message = storageBucketsReady
+            ? 'Supabase PostgreSQL, RLS schema, and all 5 private Storage buckets are ready.'
+            : `Supabase PostgreSQL is writable; missing storage buckets: ${missingStorageBuckets.join(', ')}.`;
+        } else if (schemaReady) {
+          message = 'Supabase schema detected, awaiting admin service_role configuration.';
+        } else {
+          message = 'Supabase reachable, but migrations 001–004 have not been applied yet.';
+        }
+      }
+
       return {
         configured: true,
         reachable: authRes.ok,
         schemaReady,
+        databaseWritable,
+        databaseGrantBlocked,
         storageConfigured: authRes.ok && isSupabaseAdminConfigured(),
-        realtimeConfigured: authRes.ok && schemaReady,
-        message: authRes.ok
-          ? schemaReady
-            ? 'Supabase database reachable and core schema detected.'
-            : 'Supabase reachable, but migrations 001–004 have not been applied yet.'
-          : 'Supabase endpoint responded with non-OK health status.',
+        storageBucketsReady,
+        missingStorageBuckets,
+        realtimeConfigured: authRes.ok && schemaReady && !databaseGrantBlocked,
+        realtimeBridgeConfigured,
+        testDatabaseConfigured,
+        message,
       };
     } catch {
       return {
         configured: true,
         reachable: false,
         schemaReady: false,
+        databaseWritable: false,
+        databaseGrantBlocked: false,
         storageConfigured: false,
+        storageBucketsReady: false,
+        missingStorageBuckets: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
         realtimeConfigured: false,
+        realtimeBridgeConfigured,
+        testDatabaseConfigured,
         message: 'Unable to reach configured Supabase endpoint.',
       };
     }
@@ -67,12 +130,24 @@ export function createHealthRouter(): Router {
       environment: ENV.IS_PRODUCTION ? 'production' : 'development',
       databaseReachable: db.reachable,
       databaseSchemaReady: db.schemaReady,
+      databaseWritable: db.databaseWritable,
+      databaseGrantBlocked: db.databaseGrantBlocked,
       authenticationConfigured: isFirebaseConfigured(),
       storageConfigured: db.storageConfigured,
+      storageBucketsReady: db.storageBucketsReady,
+      missingStorageBuckets: db.missingStorageBuckets,
       realtimeConfigured: db.realtimeConfigured,
+      realtimeBridgeConfigured: db.realtimeBridgeConfigured,
+      testDatabaseConfigured: db.testDatabaseConfigured,
       aiConfigured: isGeminiConfigured(),
       productionReady:
-        db.reachable && db.schemaReady && isFirebaseConfigured() && db.storageConfigured,
+        db.reachable &&
+        db.schemaReady &&
+        db.databaseWritable &&
+        !db.databaseGrantBlocked &&
+        isFirebaseConfigured() &&
+        db.storageConfigured &&
+        db.storageBucketsReady,
       checkedAt: new Date().toISOString(),
     });
   });
@@ -85,8 +160,13 @@ export function createHealthRouter(): Router {
       connected: db.reachable,
       reachable: db.reachable,
       hospitalsTableReachable: db.schemaReady,
+      databaseWritable: db.databaseWritable,
+      databaseGrantBlocked: db.databaseGrantBlocked,
       storageConfigured: db.storageConfigured,
+      storageBucketsReady: db.storageBucketsReady,
+      missingStorageBuckets: db.missingStorageBuckets,
       realtimeConfigured: db.realtimeConfigured,
+      realtimeBridgeConfigured: db.realtimeBridgeConfigured,
       mode: !db.configured
         ? 'unconfigured'
         : db.reachable

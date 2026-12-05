@@ -15,6 +15,7 @@ import { createHealthRouter } from './server/routes/healthRoutes';
 import { createMedicalRecordsRouter } from './server/routes/medicalRecordsRoutes';
 import { createPharmacyRouter } from './server/routes/pharmacyRoutes';
 import { createPlatformRouter } from './server/routes/platformRoutes';
+import { createWorkspaceRouter } from './server/routes/workspaceRoutes';
 import { logStructured, requestIdMiddleware } from './server/utils/logger';
 import {
   corsMiddleware,
@@ -52,6 +53,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   // Mount domain routers
   app.use(createHealthRouter());
   app.use(createAuthRouter(auth));
+  app.use(createWorkspaceRouter(auth));
   app.use(createPlatformRouter(auth));
   app.use(createClinicalRouter(auth));
   app.use(createPharmacyRouter(auth));

@@ -1,19 +1,14 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
-import { ENV, getSupabaseServerClient } from '../config/env';
+import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
-import { getInMemoryAuditSnapshot, recordAuditLog } from '../services/auditService';
+import { recordAuditLog } from '../services/auditService';
 import {
   createPrivateSignedUrl,
-  getEphemeralDocument,
   revokePrivateDocument,
   uploadPrivateDocument,
-  verifyShortLivedStreamToken,
 } from '../services/storageService';
 import { isValidUuid } from '../utils/security';
-
-let fallbackMediflowSeq = 105;
-const issuedFallbackNumbers = new Set<string>(['MFH-2026-000101', 'MFH-2026-000102']);
 
 export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -46,26 +41,21 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       let mediflowRegNumber = '';
 
       const sb = getSupabaseServerClient();
-      if (sb) {
-        const { data, error } = await sb.rpc('generate_mediflow_hospital_id');
-        if (error || typeof data !== 'string') {
-          res.status(502).json({ error: 'Database sequence failed to generate MediFlow hospital ID.' });
-          return;
-        }
-        mediflowRegNumber = data;
-      } else if (ENV.IS_PRODUCTION) {
+      if (!sb) {
         res.status(503).json({
-          error: 'Database is not configured; cannot issue authoritative production hospital IDs.',
+          error: 'PostgreSQL database is not configured; cannot issue authoritative hospital IDs.',
         });
         return;
-      } else {
-        const year = new Date().getUTCFullYear();
-        do {
-          fallbackMediflowSeq += 1;
-          mediflowRegNumber = `MFH-${year}-${String(fallbackMediflowSeq).padStart(6, '0')}`;
-        } while (issuedFallbackNumbers.has(mediflowRegNumber));
-        issuedFallbackNumbers.add(mediflowRegNumber);
       }
+
+      const { data, error } = await sb.rpc('generate_mediflow_hospital_id');
+      if (error || typeof data !== 'string') {
+        res.status(502).json({
+          error: `Database sequence failed to generate MediFlow hospital ID: ${error?.message || 'unknown error'}`,
+        });
+        return;
+      }
+      mediflowRegNumber = data;
 
       const hospitalUuid = crypto.randomUUID();
       const branchUuid = crypto.randomUUID();
@@ -89,7 +79,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         mediflowRegNumber,
         branchUuid,
         branchCode,
-        nextSequence: fallbackMediflowSeq,
         issuedBy: user.email,
         issuedAt: new Date().toISOString(),
       });
@@ -107,11 +96,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.status(ENV.IS_PRODUCTION ? 503 : 200).json({
-          items: [],
-          total: 0,
+        res.status(503).json({
+          error: 'PostgreSQL database is not configured.',
           configured: false,
-          message: 'Supabase server credentials not configured.',
         });
         return;
       }
@@ -208,7 +195,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       const user = req.authUser!;
       const sb = getSupabaseServerClient();
       if (!sb) {
-        res.json({ items: [], total: 0, configured: false });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
 
@@ -222,6 +209,94 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
       res.json({ items: data ?? [], total: count ?? 0 });
+    }
+  );
+
+  // Submit or save a Hospital Onboarding Application in PostgreSQL (Authenticated Applicant or Super Admin)
+  router.post(
+    '/api/platform/applications',
+    auth.authenticateFirebaseUser,
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const body = req.body as {
+        legalName?: string;
+        displayName?: string;
+        hospitalType?: string;
+        governmentRegNumber?: string;
+        registrationAuthority?: string;
+        address?: string;
+        state?: string;
+        district?: string;
+        pinCode?: string;
+        officialEmail?: string;
+        officialPhone?: string;
+        applicantName?: string;
+        applicantRole?: string;
+        applicantPhone?: string;
+        representativeName?: string;
+        representativeDesignation?: string;
+        representativeEmail?: string;
+        representativePhone?: string;
+        branchCount?: number;
+        status?: 'DRAFT' | 'SUBMITTED' | 'RESUBMITTED';
+      };
+
+      if (!body.legalName?.trim() || !body.displayName?.trim() || !body.governmentRegNumber?.trim()) {
+        res.status(400).json({ error: 'legalName, displayName, and governmentRegNumber are required.' });
+        return;
+      }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'Supabase PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const status = body.status === 'DRAFT' || body.status === 'RESUBMITTED' ? body.status : 'SUBMITTED';
+      const nowIso = new Date().toISOString();
+      const { data, error } = await sb
+        .from('hospital_applications')
+        .insert({
+          applicant_uid: user.uid,
+          legal_name: body.legalName.trim(),
+          display_name: body.displayName.trim(),
+          hospital_type: body.hospitalType?.trim() || 'Multi-Specialty Hospital',
+          government_reg_number: body.governmentRegNumber.trim(),
+          registration_authority: body.registrationAuthority?.trim() || 'State Health Authority',
+          address: body.address?.trim() || '',
+          state: body.state?.trim() || '',
+          district: body.district?.trim() || '',
+          pin_code: body.pinCode?.trim() || '',
+          official_email: body.officialEmail?.trim() || user.email || '',
+          official_phone: body.officialPhone?.trim() || '',
+          representative_name: (body.representativeName || body.applicantName || user.fullName || 'Hospital Applicant').trim(),
+          representative_designation: (body.representativeDesignation || body.applicantRole || 'Hospital Director').trim(),
+          representative_email: (body.representativeEmail || user.email || body.officialEmail || '').trim(),
+          representative_phone: (body.representativePhone || body.applicantPhone || body.officialPhone || '').trim(),
+          branch_count: Math.max(1, Math.floor(Number(body.branchCount) || 1)),
+          status,
+          submitted_at: status === 'DRAFT' ? null : nowIso,
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        res.status(400).json({ error: error?.message || 'Failed to save hospital application.' });
+        return;
+      }
+
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'HOSPITAL_APPLICATION_SUBMITTED',
+        targetType: 'hospital_applications',
+        targetId: data.id,
+        outcome: 'SUCCESS',
+        requestId: req.requestId,
+      });
+
+      res.status(201).json({ application: data });
     }
   );
 
@@ -486,7 +561,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         fileName,
         mimeType,
         base64Data,
-        ownerUid: user.uid,
       });
 
       if (!uploaded.ok) {
@@ -495,8 +569,17 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       }
 
       const sb = getSupabaseServerClient();
-      if (sb && isValidUuid(applicationId)) {
-        await sb.from('hospital_documents').insert({
+      if (!sb) {
+        await revokePrivateDocument({
+          bucket: 'hospital-verification-docs',
+          storagePath: uploaded.data.storagePath,
+        });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      if (isValidUuid(applicationId)) {
+        const { error: dbErr } = await sb.from('hospital_documents').insert({
           id: uploaded.data.docId,
           application_id: applicationId,
           document_type: documentType || 'HOSPITAL_REGISTRATION_CERTIFICATE',
@@ -507,6 +590,15 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
           storage_path: uploaded.data.storagePath,
           uploaded_by_uid: user.uid,
         });
+        if (dbErr) {
+          // Clean up orphaned storage object immediately on DB metadata failure
+          await revokePrivateDocument({
+            bucket: 'hospital-verification-docs',
+            storagePath: uploaded.data.storagePath,
+          });
+          res.status(502).json({ error: `Failed to persist verification document metadata: ${dbErr.message}` });
+          return;
+        }
       }
 
       await recordAuditLog({
@@ -539,20 +631,26 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       const user = req.authUser!;
       const { docId } = req.params;
 
-      let storagePath: string | undefined;
       const sb = getSupabaseServerClient();
-      if (sb && isValidUuid(docId)) {
-        const { data } = await sb
-          .from('hospital_documents')
-          .select('storage_path')
-          .eq('id', docId)
-          .maybeSingle();
-        storagePath = data?.storage_path;
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
       }
+
+      if (!isValidUuid(docId)) {
+        res.status(400).json({ error: 'Valid docId UUID is required.' });
+        return;
+      }
+
+      const { data } = await sb
+        .from('hospital_documents')
+        .select('storage_path')
+        .eq('id', docId)
+        .maybeSingle();
 
       const signed = await createPrivateSignedUrl({
         bucket: 'hospital-verification-docs',
-        storagePath,
+        storagePath: data?.storage_path,
         docId,
         audienceUid: user.uid,
         ttlSeconds: 180,
@@ -586,10 +684,33 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { docId } = req.params;
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+      if (!isValidUuid(docId)) {
+        res.status(400).json({ error: 'Valid docId UUID is required.' });
+        return;
+      }
+
+      const { data } = await sb
+        .from('hospital_documents')
+        .select('storage_path')
+        .eq('id', docId)
+        .maybeSingle();
+
+      if (!data?.storage_path) {
+        res.status(404).json({ error: 'Hospital verification document not found.' });
+        return;
+      }
+
+      await sb.from('hospital_documents').delete().eq('id', docId);
       const revoked = await revokePrivateDocument({
         bucket: 'hospital-verification-docs',
-        docId,
+        storagePath: data.storage_path,
       });
+
       await recordAuditLog({
         actorUid: user.uid,
         actorEmail: user.email,
@@ -600,32 +721,110 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         outcome: revoked ? 'SUCCESS' : 'FAILURE',
         requestId: req.requestId,
       });
-      res.status(revoked ? 200 : 404).json({ ok: revoked });
+      res.status(revoked ? 200 : 502).json({ ok: revoked });
     }
   );
 
-  // Stream private document ONLY via valid, unexpired HMAC-signed token (dev/test fallback)
-  router.get('/api/platform/documents/stream/:token', async (req: Request, res: Response) => {
-    const verification = verifyShortLivedStreamToken(req.params.token || '');
-    if (!verification.valid || !verification.payload) {
-      res.status(403).json({ error: verification.reason || 'Unauthorized document stream request.' });
-      return;
+  // Permanent Hospital Logo Upload (Hospital Admin or Super Admin -> private `hospital-assets` bucket)
+  router.post(
+    '/api/hospitals/:hospitalId/logo',
+    auth.authenticateFirebaseUser,
+    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const { hospitalId } = req.params;
+      const { fileName, mimeType, base64Data } = req.body as {
+        fileName?: string;
+        mimeType?: string;
+        base64Data?: string;
+      };
+      if (!fileName || !mimeType || !base64Data) {
+        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
+        return;
+      }
+      const uploaded = await uploadPrivateDocument({
+        bucket: 'hospital-assets',
+        scopeSegment: hospitalId,
+        subSegment: 'logo',
+        fileName,
+        mimeType,
+        base64Data,
+      });
+      if (!uploaded.ok) {
+        res.status(uploaded.status).json({ error: uploaded.error });
+        return;
+      }
+      const signed = await createPrivateSignedUrl({
+        bucket: 'hospital-assets',
+        storagePath: uploaded.data.storagePath,
+        docId: uploaded.data.docId,
+        audienceUid: user.uid,
+        ttlSeconds: 300,
+      });
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'HOSPITAL_LOGO_UPLOADED',
+        targetType: 'hospitals',
+        targetId: hospitalId,
+        hospitalId,
+        outcome: 'SUCCESS',
+        requestId: req.requestId,
+        details: { storagePath: uploaded.data.storagePath },
+      });
+      res.status(201).json({
+        storagePath: uploaded.data.storagePath,
+        bucket: uploaded.data.bucket,
+        signedUrl: signed.ok ? signed.signedUrl : null,
+      });
     }
+  );
 
-    const record = getEphemeralDocument(verification.payload.docId);
-    if (!record || record.revoked || record.bucket !== verification.payload.bucket) {
-      res.status(404).json({ error: 'Private document unavailable or revoked.' });
-      return;
+  // Permanent Patient Profile Image Upload (Owning Patient ONLY -> private `patient-avatars` bucket)
+  router.post(
+    '/api/patients/:patientId/avatar',
+    auth.authenticateFirebaseUser,
+    auth.requirePatientOwnership('patientId'),
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const { patientId } = req.params;
+      const { fileName, mimeType, base64Data } = req.body as {
+        fileName?: string;
+        mimeType?: string;
+        base64Data?: string;
+      };
+      if (!fileName || !mimeType || !base64Data) {
+        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
+        return;
+      }
+      const uploaded = await uploadPrivateDocument({
+        bucket: 'patient-avatars',
+        scopeSegment: patientId,
+        fileName,
+        mimeType,
+        base64Data,
+      });
+      if (!uploaded.ok) {
+        res.status(uploaded.status).json({ error: uploaded.error });
+        return;
+      }
+      const signed = await createPrivateSignedUrl({
+        bucket: 'patient-avatars',
+        storagePath: uploaded.data.storagePath,
+        docId: uploaded.data.docId,
+        audienceUid: user.uid,
+        ttlSeconds: 300,
+      });
+      res.status(201).json({
+        storagePath: uploaded.data.storagePath,
+        bucket: uploaded.data.bucket,
+        signedUrl: signed.ok ? signed.signedUrl : null,
+      });
     }
+  );
 
-    res.setHeader('Content-Type', record.mimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${record.fileName.replace(/"/g, '')}"`);
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(record.bytes);
-  });
-
-  // Paginated platform audit logs (Super Admin ONLY)
+  // Paginated platform audit logs (Super Admin ONLY — strictly from PostgreSQL, zero in-memory fallback)
   router.get(
     '/api/platform/audit-logs',
     auth.authenticateFirebaseUser,
@@ -635,8 +834,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       const offset = Math.max(0, Number(req.query.offset) || 0);
       const sb = getSupabaseServerClient();
       if (!sb) {
-        const items = getInMemoryAuditSnapshot(limit);
-        res.json({ items, total: items.length, source: 'server-buffer' });
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
 
@@ -646,7 +844,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
       if (error) {
-        res.status(502).json({ error: 'Failed to load audit logs.' });
+        res.status(502).json({ error: 'Failed to load audit logs from PostgreSQL.' });
         return;
       }
       res.json({ items: data ?? [], total: count ?? 0, limit, offset });

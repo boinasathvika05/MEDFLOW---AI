@@ -1,12 +1,58 @@
 import crypto from 'crypto';
 import path from 'path';
-import { ENV, getSupabaseServerClient } from '../config/env';
+import { getSupabaseServerClient } from '../config/env';
 import { verifyFileMagicBytes } from '../utils/security';
 
-export type PrivateBucketName = 'hospital-verification-docs' | 'private-medical-records';
+export type PrivateBucketName =
+  | 'hospital-verification-docs'
+  | 'private-medical-records'
+  | 'private-prescriptions'
+  | 'hospital-assets'
+  | 'patient-avatars';
 
-const ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export interface BucketSpec {
+  id: PrivateBucketName;
+  public: boolean;
+  fileSizeLimit: number;
+  allowedMimeTypes: string[];
+}
+
+export const REQUIRED_STORAGE_BUCKETS: BucketSpec[] = [
+  {
+    id: 'hospital-verification-docs',
+    public: false,
+    fileSizeLimit: 10 * 1024 * 1024, // 10 MB
+    allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+  },
+  {
+    id: 'private-medical-records',
+    public: false,
+    fileSizeLimit: 10 * 1024 * 1024, // 10 MB
+    allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+  },
+  {
+    id: 'private-prescriptions',
+    public: false,
+    fileSizeLimit: 10 * 1024 * 1024, // 10 MB
+    allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+  },
+  {
+    id: 'hospital-assets',
+    public: false,
+    fileSizeLimit: 5 * 1024 * 1024, // 5 MB
+    allowedMimeTypes: ['image/jpeg', 'image/png'],
+  },
+  {
+    id: 'patient-avatars',
+    public: false,
+    fileSizeLimit: 5 * 1024 * 1024, // 5 MB
+    allowedMimeTypes: ['image/jpeg', 'image/png'],
+  },
+];
+
+const BUCKET_SPEC_MAP = new Map<PrivateBucketName, BucketSpec>(
+  REQUIRED_STORAGE_BUCKETS.map((b) => [b.id, b])
+);
 
 export interface UploadedPrivateObject {
   docId: string;
@@ -15,44 +61,40 @@ export interface UploadedPrivateObject {
   fileName: string;
   mimeType: string;
   fileSizeBytes: number;
-  storageBackend: 'supabase-storage' | 'ephemeral-test-store';
+  storageBackend: 'supabase-storage';
 }
 
-// Ephemeral in-memory store used strictly when Supabase Storage is not configured in local dev/test.
-// Production mode REFUSES ephemeral storage and returns a safe 503 configuration error.
-const ephemeralStore = new Map<
-  string,
-  {
-    docId: string;
-    bucket: PrivateBucketName;
-    storagePath: string;
-    fileName: string;
-    mimeType: string;
-    ownerHospitalId?: string;
-    ownerPatientId?: string;
-    ownerUid?: string;
-    revoked: boolean;
-    bytes: Buffer;
-  }
->();
-
 export function validateAndDecodeUpload(input: {
+  bucket?: PrivateBucketName;
   fileName?: string;
   mimeType?: string;
   base64Data?: string;
-}): { ok: true; buffer: Buffer; safeFileName: string; ext: string; mimeType: string } | { ok: false; error: string } {
+}):
+  | { ok: true; buffer: Buffer; safeFileName: string; ext: string; mimeType: string }
+  | { ok: false; error: string } {
   const { fileName, mimeType, base64Data } = input;
   if (!fileName || !mimeType || !base64Data) {
     return { ok: false, error: 'fileName, mimeType, and base64Data are required.' };
   }
-  if (!ALLOWED_MIMES.has(mimeType)) {
-    return { ok: false, error: 'Only PDF, JPG, and PNG documents are permitted.' };
+
+  const spec = input.bucket ? BUCKET_SPEC_MAP.get(input.bucket) : undefined;
+  const allowedMimes = spec?.allowedMimeTypes ?? ['application/pdf', 'image/jpeg', 'image/png'];
+  const maxBytes = spec?.fileSizeLimit ?? 10 * 1024 * 1024;
+
+  if (!allowedMimes.includes(mimeType)) {
+    return {
+      ok: false,
+      error: `Disallowed MIME type. Allowed types for this bucket: ${allowedMimes.join(', ')}.`,
+    };
   }
 
   const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
   const buffer = Buffer.from(cleanBase64, 'base64');
-  if (buffer.length === 0 || buffer.length > MAX_FILE_BYTES) {
-    return { ok: false, error: 'File size must be between 1 byte and 10 MB.' };
+  if (buffer.length === 0 || buffer.length > maxBytes) {
+    return {
+      ok: false,
+      error: `File size must be between 1 byte and ${Math.round(maxBytes / (1024 * 1024))} MB.`,
+    };
   }
   if (!verifyFileMagicBytes(buffer, mimeType)) {
     return {
@@ -80,6 +122,71 @@ export function buildScopedStoragePath(params: {
     : `${safeScope}/${params.docId}.${params.ext}`;
 }
 
+/**
+ * Ensures all 5 permanent private Supabase Storage buckets exist with strict size & MIME limits.
+ * Additive and idempotent: never deletes or overwrites existing buckets or files.
+ */
+export async function ensurePermanentStorageBuckets(): Promise<{
+  ok: boolean;
+  created: string[];
+  existing: string[];
+  errors: Array<{ bucket: string; error: string }>;
+}> {
+  const sb = getSupabaseServerClient();
+  if (!sb) {
+    return {
+      ok: false,
+      created: [],
+      existing: [],
+      errors: [{ bucket: 'all', error: 'Supabase service-role client is not configured.' }],
+    };
+  }
+
+  const { data: existingBuckets, error: listErr } = await sb.storage.listBuckets();
+  if (listErr) {
+    return {
+      ok: false,
+      created: [],
+      existing: [],
+      errors: [{ bucket: 'all', error: listErr.message }],
+    };
+  }
+
+  const existingIds = new Set((existingBuckets ?? []).map((b) => b.id));
+  const created: string[] = [];
+  const existing: string[] = [];
+  const errors: Array<{ bucket: string; error: string }> = [];
+
+  for (const spec of REQUIRED_STORAGE_BUCKETS) {
+    if (existingIds.has(spec.id)) {
+      existing.push(spec.id);
+      await sb.storage.updateBucket(spec.id, {
+        public: false,
+        fileSizeLimit: spec.fileSizeLimit,
+        allowedMimeTypes: spec.allowedMimeTypes,
+      });
+      continue;
+    }
+
+    const { error: createErr } = await sb.storage.createBucket(spec.id, {
+      public: false,
+      fileSizeLimit: spec.fileSizeLimit,
+      allowedMimeTypes: spec.allowedMimeTypes,
+    });
+    if (createErr) {
+      errors.push({ bucket: spec.id, error: createErr.message });
+    } else {
+      created.push(spec.id);
+    }
+  }
+
+  return { ok: errors.length === 0, created, existing, errors };
+}
+
+/**
+ * Uploads a validated private document directly to permanent Supabase Storage.
+ * Zero in-memory or local disk fallback: returns 503 if Supabase Storage is not configured.
+ */
 export async function uploadPrivateDocument(params: {
   bucket: PrivateBucketName;
   scopeSegment: string;
@@ -87,13 +194,25 @@ export async function uploadPrivateDocument(params: {
   fileName: string;
   mimeType: string;
   base64Data: string;
-  ownerHospitalId?: string;
-  ownerPatientId?: string;
-  ownerUid?: string;
 }): Promise<{ ok: true; data: UploadedPrivateObject } | { ok: false; status: number; error: string }> {
-  const decoded = validateAndDecodeUpload(params);
+  const decoded = validateAndDecodeUpload({
+    bucket: params.bucket,
+    fileName: params.fileName,
+    mimeType: params.mimeType,
+    base64Data: params.base64Data,
+  });
   if (!decoded.ok) {
     return { ok: false, status: 400, error: decoded.error };
+  }
+
+  const sb = getSupabaseServerClient();
+  if (!sb) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Permanent Supabase Storage is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on the server.',
+    };
   }
 
   const docId = crypto.randomUUID();
@@ -105,54 +224,17 @@ export async function uploadPrivateDocument(params: {
     ext: decoded.ext,
   });
 
-  const sb = getSupabaseServerClient();
-  if (sb) {
-    const { error } = await sb.storage.from(params.bucket).upload(storagePath, decoded.buffer, {
-      contentType: decoded.mimeType,
-      upsert: false,
-    });
-    if (error) {
-      return {
-        ok: false,
-        status: 502,
-        error: `Private storage upload failed: ${error.message}`,
-      };
-    }
-    return {
-      ok: true,
-      data: {
-        docId,
-        bucket: params.bucket,
-        storagePath,
-        fileName: decoded.safeFileName,
-        mimeType: decoded.mimeType,
-        fileSizeBytes: decoded.buffer.length,
-        storageBackend: 'supabase-storage',
-      },
-    };
-  }
-
-  if (ENV.IS_PRODUCTION) {
+  const { error } = await sb.storage.from(params.bucket).upload(storagePath, decoded.buffer, {
+    contentType: decoded.mimeType,
+    upsert: false,
+  });
+  if (error) {
     return {
       ok: false,
-      status: 503,
-      error:
-        'Private Supabase Storage is not configured in production. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on the server.',
+      status: 502,
+      error: `Private Supabase Storage upload failed: ${error.message}`,
     };
   }
-
-  ephemeralStore.set(docId, {
-    docId,
-    bucket: params.bucket,
-    storagePath,
-    fileName: decoded.safeFileName,
-    mimeType: decoded.mimeType,
-    ownerHospitalId: params.ownerHospitalId,
-    ownerPatientId: params.ownerPatientId,
-    ownerUid: params.ownerUid,
-    revoked: false,
-    bytes: decoded.buffer,
-  });
 
   return {
     ok: true,
@@ -163,62 +245,15 @@ export async function uploadPrivateDocument(params: {
       fileName: decoded.safeFileName,
       mimeType: decoded.mimeType,
       fileSizeBytes: decoded.buffer.length,
-      storageBackend: 'ephemeral-test-store',
+      storageBackend: 'supabase-storage',
     },
   };
 }
 
-export function signShortLivedStreamToken(payload: {
-  docId: string;
-  bucket: PrivateBucketName;
-  aud: string;
-  exp: number;
-}): string {
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto
-    .createHmac('sha256', ENV.DOCUMENT_SIGNING_SECRET)
-    .update(encoded)
-    .digest('base64url');
-  return `${encoded}.${sig}`;
-}
-
-export function verifyShortLivedStreamToken(token: string): {
-  valid: boolean;
-  reason?: string;
-  payload?: { docId: string; bucket: PrivateBucketName; aud: string; exp: number };
-} {
-  const parts = token.split('.');
-  if (parts.length !== 2) return { valid: false, reason: 'Malformed signed token.' };
-  const [encoded, sig] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', ENV.DOCUMENT_SIGNING_SECRET)
-    .update(encoded)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return { valid: false, reason: 'Invalid or tampered document signature.' };
-  }
-  try {
-    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
-      docId: string;
-      bucket: PrivateBucketName;
-      aud: string;
-      exp: number;
-    };
-    if (!payload.docId || typeof payload.exp !== 'number') {
-      return { valid: false, reason: 'Invalid token payload.' };
-    }
-    if (Date.now() > payload.exp) {
-      return { valid: false, reason: 'Signed document URL has expired.' };
-    }
-    return { valid: true, payload };
-  } catch {
-    return { valid: false, reason: 'Corrupt token payload.' };
-  }
-}
-
+/**
+ * Issues a short-lived signed download URL (30s–300s) directly from private Supabase Storage.
+ * Zero local/in-memory stream fallback.
+ */
 export async function createPrivateSignedUrl(params: {
   bucket: PrivateBucketName;
   storagePath?: string;
@@ -230,55 +265,45 @@ export async function createPrivateSignedUrl(params: {
   const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
 
   const sb = getSupabaseServerClient();
-  if (sb && params.storagePath) {
-    const { data, error } = await sb.storage
-      .from(params.bucket)
-      .createSignedUrl(params.storagePath, ttl);
-    if (error || !data?.signedUrl) {
-      return { ok: false, status: 502, error: 'Failed to create signed storage URL.' };
-    }
-    return { ok: true, signedUrl: data.signedUrl, expiresAt };
+  if (!sb) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Permanent Supabase Storage is not configured.',
+    };
+  }
+  if (!params.storagePath) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'Private storage object reference not found in PostgreSQL.',
+    };
   }
 
-  if (ENV.IS_PRODUCTION) {
-    return { ok: false, status: 503, error: 'Private storage signing requires Supabase Storage in production.' };
+  const { data, error } = await sb.storage
+    .from(params.bucket)
+    .createSignedUrl(params.storagePath, ttl);
+
+  if (error || !data?.signedUrl) {
+    return {
+      ok: false,
+      status: 502,
+      error: `Failed to issue signed Supabase Storage URL: ${error?.message || 'unknown error'}`,
+    };
   }
 
-  const record = ephemeralStore.get(params.docId);
-  if (!record || record.bucket !== params.bucket || record.revoked) {
-    return { ok: false, status: 404, error: 'Private document record not found or revoked.' };
-  }
-
-  const token = signShortLivedStreamToken({
-    docId: params.docId,
-    bucket: params.bucket,
-    aud: params.audienceUid,
-    exp: Date.now() + ttl * 1000,
-  });
-
-  return {
-    ok: true,
-    signedUrl: `/api/platform/documents/stream/${encodeURIComponent(token)}`,
-    expiresAt,
-  };
+  return { ok: true, signedUrl: data.signedUrl, expiresAt };
 }
 
-export function getEphemeralDocument(docId: string) {
-  return ephemeralStore.get(docId) ?? null;
-}
-
+/**
+ * Permanently removes an object from Supabase Storage (revocation or orphan cleanup).
+ */
 export async function revokePrivateDocument(params: {
   bucket: PrivateBucketName;
   storagePath?: string;
-  docId: string;
 }): Promise<boolean> {
   const sb = getSupabaseServerClient();
-  if (sb && params.storagePath) {
-    const { error } = await sb.storage.from(params.bucket).remove([params.storagePath]);
-    return !error;
-  }
-  const rec = ephemeralStore.get(params.docId);
-  if (!rec) return false;
-  rec.revoked = true;
-  return true;
+  if (!sb || !params.storagePath) return false;
+  const { error } = await sb.storage.from(params.bucket).remove([params.storagePath]);
+  return !error;
 }

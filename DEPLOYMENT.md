@@ -44,19 +44,22 @@ Configure these in your hosting environment (never commit secrets to git):
 | `SUPABASE_URL` | Server-only | Supabase project origin (`https://<ref>.supabase.co`) |
 | `SUPABASE_PUBLISHABLE_KEY` | Server-only | Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only | Trusted server-side database & private storage signed URLs |
+| `SUPABASE_JWT_SECRET` | Server-only | Optional JWT secret for minting short-lived Firebase-to-Supabase Realtime bridge tokens (`POST /api/auth/realtime-token`) |
 | `VITE_SUPABASE_URL` | Client-safe | Enables browser Supabase Realtime subscriptions |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Client-safe | Browser Realtime client key (never service role!) |
 | `PLATFORM_SUPER_ADMIN_EMAIL` | Server-only | Single owner email allowed Platform Super Admin access |
 | `DOCUMENT_SIGNING_SECRET` | Server-only | 32+ byte random hex string for HMAC stream tokens |
 | `GEMINI_API_KEY` | Server-only | Enables live Gemini operational AI assistant (`/api/ai/chat`) |
 | `APP_URL` / `ALLOWED_ORIGINS` | Server-only | Trusted origins for CORS allowlist |
+| `TEST_DATABASE_URL` | Test/CI only | Disposable PostgreSQL test database URL for running `tests/postgres-rls-integration.test.ts` (never production) |
 | `VITE_ENABLE_DEMO_MODE` | Client | Must remain `"false"` in production |
 
 ---
 
 ## 5. Build, Health Check & Backup / Recovery
 - **Install & Build**: `npm install && npm run build`
-- **Run Tests**: `npx tsx tests/security-and-domain.test.ts`
+- **Run API & Domain Regression Tests**: `npx tsx tests/security-and-domain.test.ts`
+- **Run Real PostgreSQL RLS Integration Tests** (disposable test DB only): `TEST_DATABASE_URL="postgresql://..." npx tsx tests/postgres-rls-integration.test.ts`
 - **Start Production**: `NODE_ENV=production npm start`
 - **Health Probes**:
   - `GET /api/health` — verifies `applicationRunning`, `databaseReachable`, `databaseSchemaReady`, `authenticationConfigured`, `storageConfigured`, `realtimeConfigured`, `aiConfigured`, and `productionReady`.
