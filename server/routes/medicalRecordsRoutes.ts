@@ -1,7 +1,12 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import type { createAuthMiddleware } from '../middleware/auth';
+import {
+  getAllUserMemberships,
+  hasApprovedPatientHospitalAccess,
+  isMembershipOperational,
+  type createAuthMiddleware,
+} from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import {
   createPrivateSignedUrl,
@@ -63,22 +68,41 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         return;
       }
 
-      if (user.platformRole === 'patient' && patientId !== user.patientId && patientId !== user.uid) {
-        res.status(403).json({ error: 'Forbidden: patients can only upload to their own medical records.' });
-        return;
+      if (user.platformRole === 'patient') {
+        if (patientId !== user.patientId && patientId !== user.uid) {
+          res.status(403).json({ error: 'Forbidden: patients can only upload to their own medical records.' });
+          return;
+        }
+        if (hospitalId && !hasApprovedPatientHospitalAccess(user, hospitalId)) {
+          await recordAuditLog({
+            actorUid: user.uid,
+            actorEmail: user.email,
+            actorRole: user.platformRole,
+            action: 'PATIENT_UNAPPROVED_MEDICAL_UPLOAD_BLOCKED',
+            targetType: 'patient_medical_documents',
+            targetId: patientId || user.uid,
+            hospitalId,
+            branchId,
+            outcome: 'DENIED',
+            requestId: req.requestId,
+          });
+          res.status(403).json({
+            error: 'Forbidden: Hospital Admin approval is required before uploading medical records to this hospital.',
+            code: 'FORBIDDEN_PATIENT_NOT_APPROVED',
+          });
+          return;
+        }
       }
 
       if (user.platformRole === 'doctor' || user.platformRole === 'hospital_admin') {
-        const authorized = user.memberships.some(
+        const authorized = getAllUserMemberships(user).some(
           (m) =>
-            m.active &&
-            m.hospitalOperationalActive &&
-            m.hospitalStatus === 'APPROVED' &&
+            isMembershipOperational(m) &&
             m.hospitalId === hospitalId &&
             ['doctor', 'hospital_admin'].includes(m.role)
         );
         if (!authorized) {
-          res.status(403).json({ error: 'Forbidden: active hospital membership required.' });
+          res.status(403).json({ error: 'Forbidden: active approved hospital membership required.' });
           return;
         }
       }
@@ -397,20 +421,28 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
       if (user.platformRole === 'patient' && user.patientId === docRow.patient_id) {
         authorized = true;
       } else if (user.platformRole === 'doctor' && user.doctorId) {
-        const { data: activeSess } = await sb
-          .from('document_access_sessions')
-          .select('id, approved_categories, expires_at')
-          .eq('doctor_id', user.doctorId)
-          .eq('patient_id', docRow.patient_id)
-          .eq('hospital_id', docRow.hospital_id)
-          .eq('status', 'ACTIVE')
-          .is('revoked_at', null)
-          .gt('expires_at', new Date().toISOString())
-          .limit(1)
-          .maybeSingle();
+        const doctorOperationalInHospital = getAllUserMemberships(user).some(
+          (m) =>
+            isMembershipOperational(m) &&
+            m.hospitalId === docRow.hospital_id &&
+            m.role === 'doctor'
+        );
+        if (doctorOperationalInHospital) {
+          const { data: activeSess } = await sb
+            .from('document_access_sessions')
+            .select('id, approved_categories, expires_at')
+            .eq('doctor_id', user.doctorId)
+            .eq('patient_id', docRow.patient_id)
+            .eq('hospital_id', docRow.hospital_id)
+            .eq('status', 'ACTIVE')
+            .is('revoked_at', null)
+            .gt('expires_at', new Date().toISOString())
+            .limit(1)
+            .maybeSingle();
 
-        if (activeSess && (activeSess.approved_categories || []).includes(docRow.category)) {
-          authorized = true;
+          if (activeSess && (activeSess.approved_categories || []).includes(docRow.category)) {
+            authorized = true;
+          }
         }
       }
 

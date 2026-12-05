@@ -11,28 +11,15 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.get(
     '/api/hospitals/:hospitalId/branches/:branchId/appointments',
     auth.authenticateFirebaseUser,
+    auth.requireApprovedPatientHospitalAccess({
+      allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
+      allowSuperAdmin: true,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
       const offset = Math.max(0, Number(req.query.offset) || 0);
-
-      // Server-side authorization check (never trust client query params)
-      if (user.platformRole !== 'platform_super_admin' && user.platformRole !== 'patient') {
-        const hasBranch = user.memberships.some(
-          (m) =>
-            m.active &&
-            m.hospitalOperationalActive &&
-            m.hospitalStatus === 'APPROVED' &&
-            m.hospitalId === hospitalId &&
-            (m.role === 'hospital_admin' || m.branchId === branchId) &&
-            ['hospital_admin', 'receptionist', 'doctor'].includes(m.role)
-        );
-        if (!hasBranch) {
-          res.status(403).json({ error: 'Forbidden: unauthorized hospital or branch scope.' });
-          return;
-        }
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -363,7 +350,12 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
       res.status(502).json({ error: 'Failed to load notifications.' });
       return;
     }
-    res.json({ items: data ?? [], total: count ?? 0 });
+    res.json({
+      items: data ?? [],
+      total: count ?? 0,
+      deliveryChannel: 'IN_APP',
+      externalSmsEmailProviderConfigured: false,
+    });
   });
 
   return router;

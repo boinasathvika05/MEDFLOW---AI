@@ -8,29 +8,73 @@
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- 0. SCHEMA, TABLE & SEQUENCE PRIVILEGES (Fixes 42501 on PostgREST/service_role)
--- Ensures service_role (backend API) and authenticated (RLS-governed JWTs) can
--- access all 34 public tables while anon cannot directly mutate clinical data.
+-- 0. MINIMUM-PRIVILEGE SCHEMA, TABLE & SEQUENCE GRANTS (Fixes 42501 safely)
+-- - service_role receives DML (SELECT, INSERT, UPDATE, DELETE) — NOT TRUNCATE/TRIGGER.
+-- - authenticated receives ONLY the minimum DML required per table (append-only
+--   audit/log/event/payment tables NEVER get UPDATE or DELETE; global tables
+--   NEVER get DELETE). Every authenticated operation remains gated by RLS.
+-- - anon is revoked from all public table & sequence access (defense-in-depth).
 -- ----------------------------------------------------------------------------
 do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on all tables in schema public from anon;
+    revoke all on all sequences in schema public from anon;
+  end if;
+
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant usage on schema public to service_role;
-    grant all on all tables in schema public to service_role;
+    grant select, insert, update, delete on all tables in schema public to service_role;
     grant usage, select on all sequences in schema public to service_role;
-    alter default privileges in schema public grant all on tables to service_role;
+    alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
     alter default privileges in schema public grant usage, select on sequences to service_role;
   end if;
 
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
     grant usage on schema public to authenticated;
-    grant select, insert, update, delete on all tables in schema public to authenticated;
+    revoke all on all tables in schema public from authenticated;
     grant usage, select on all sequences in schema public to authenticated;
-    alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
-    alter default privileges in schema public grant usage, select on sequences to authenticated;
-  end if;
 
-  if exists (select 1 from pg_roles where rolname = 'anon') then
-    revoke insert, update, delete, truncate on all tables in schema public from anon;
+    -- Read-mostly / Super-Admin-managed platform tables (NO DELETE for authenticated)
+    grant select, update on public.user_profiles to authenticated;
+    grant select, insert, update on public.hospitals to authenticated;
+    grant select, insert, update, delete on public.hospital_branches to authenticated;
+    grant select, insert, update on public.hospital_applications to authenticated;
+    grant select, insert, update on public.hospital_documents to authenticated;
+    grant select, insert, update on public.hospital_memberships to authenticated;
+    grant select, insert, update on public.hospital_admin_invitations to authenticated;
+    grant select, insert, update, delete on public.hospital_promotions to authenticated;
+
+    -- Append-only governance & audit tables (SELECT + INSERT only; NEVER UPDATE/DELETE)
+    grant select, insert on public.hospital_approval_history to authenticated;
+    grant select, insert on public.audit_logs to authenticated;
+    grant select, insert on public.queue_events to authenticated;
+    grant select, insert on public.pharmacy_inventory_logs to authenticated;
+    grant select, insert on public.pharmacy_payments to authenticated;
+    grant select, insert on public.document_access_audit_events to authenticated;
+
+    -- Clinical & operational tables (RLS enforces tenant/branch/role isolation)
+    grant select, insert, update, delete on public.departments to authenticated;
+    grant select, insert, update on public.doctors to authenticated;
+    grant select, insert, update on public.staff to authenticated;
+    grant select, insert, update on public.patients to authenticated;
+    grant select, insert, update on public.patient_hospital_registrations to authenticated;
+    grant select, insert, update on public.appointments to authenticated;
+    grant select, insert, update on public.visits to authenticated;
+    grant select, insert, update on public.queue_sessions to authenticated;
+    grant select, insert, update on public.queue_entries to authenticated;
+    grant select, update on public.notifications to authenticated;
+
+    -- Pharmacy & medical records tables (NO DELETE on medical records/consents)
+    grant select, insert, update on public.pharmacy_stores to authenticated;
+    grant select, insert, update on public.pharmacy_inventory_items to authenticated;
+    grant select, insert, update on public.pharmacy_orders to authenticated;
+    grant select, insert, update, delete on public.pharmacy_order_items to authenticated;
+    grant select, insert, update on public.pharmacy_bills to authenticated;
+    grant select, insert, update on public.patient_medical_documents to authenticated;
+    grant select, insert, update on public.document_access_requests to authenticated;
+    grant select, insert, update on public.document_access_approvals to authenticated;
+    grant select, insert on public.document_auth_codes to authenticated;
+    grant select, update on public.document_access_sessions to authenticated;
   end if;
 end $$;
 
@@ -330,14 +374,46 @@ as $$
     select 1
     from public.document_access_sessions das
     join public.doctors d on d.id = das.doctor_id
+    join public.user_profiles up on up.firebase_uid = d.user_uid
+    join public.hospital_memberships hm
+      on hm.user_uid = d.user_uid
+     and hm.hospital_id = das.hospital_id
+     and hm.role = 'doctor'
     join public.hospitals h on h.id = das.hospital_id
     where d.user_uid = public.current_firebase_uid()
+      and d.active = true
+      and up.active = true
+      and hm.active = true
+      and hm.revoked_at is null
       and das.hospital_id = target_hospital_id
       and das.patient_id = target_patient_id
       and das.status = 'ACTIVE'
       and das.expires_at > now()
       and das.revoked_at is null
       and doc_category = any(das.approved_categories)
+      and h.onboarding_status = 'APPROVED'
+      and h.operational_active = true
+  );
+$$;
+
+-- Tighten 001 helper so revoked memberships or deactivated users cannot pass is_approved_hospital_member
+create or replace function public.is_approved_hospital_member(target_hospital_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.hospital_memberships hm
+    join public.user_profiles up on up.firebase_uid = hm.user_uid
+    join public.hospitals h on h.id = hm.hospital_id
+    where hm.user_uid = public.current_firebase_uid()
+      and hm.hospital_id = target_hospital_id
+      and hm.active = true
+      and hm.revoked_at is null
+      and up.active = true
       and h.onboarding_status = 'APPROVED'
       and h.operational_active = true
   );
@@ -414,8 +490,17 @@ create policy user_profiles_update_self_no_escalation on public.user_profiles
   with check (
     firebase_uid = public.current_firebase_uid()
     and platform_role <> 'platform_super_admin'
+    and active = true
     and platform_role = (
       select up.platform_role from public.user_profiles up
+      where up.firebase_uid = public.current_firebase_uid()
+    )
+    and email_verified = (
+      select up.email_verified from public.user_profiles up
+      where up.firebase_uid = public.current_firebase_uid()
+    )
+    and mfa_enrolled = (
+      select up.mfa_enrolled from public.user_profiles up
       where up.firebase_uid = public.current_firebase_uid()
     )
   );
@@ -482,7 +567,11 @@ drop policy if exists applications_insert_authenticated on public.hospital_appli
 create policy applications_insert_authenticated on public.hospital_applications
   for insert with check (
     public.is_platform_super_admin()
-    or applicant_uid = public.current_firebase_uid()
+    or (
+      applicant_uid = public.current_firebase_uid()
+      and status in ('DRAFT', 'SUBMITTED')
+      and hospital_id is null
+    )
   );
 
 drop policy if exists applications_update_super_admin_or_draft_owner on public.hospital_applications;
@@ -506,7 +595,15 @@ drop policy if exists hospital_documents_insert_owner_or_super on public.hospita
 create policy hospital_documents_insert_owner_or_super on public.hospital_documents
   for insert with check (
     public.is_platform_super_admin()
-    or uploaded_by_uid = public.current_firebase_uid()
+    or (
+      uploaded_by_uid = public.current_firebase_uid()
+      and verification_status = 'PENDING_VERIFICATION'
+      and exists (
+        select 1 from public.hospital_applications ha
+        where ha.id = application_id
+          and ha.applicant_uid = public.current_firebase_uid()
+      )
+    )
   );
 
 drop policy if exists hospital_documents_update_super_only on public.hospital_documents;
@@ -543,7 +640,8 @@ create policy promotions_write_hospital_admin on public.hospital_promotions
     or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
   );
 
--- Hospital approval history: append-only (Super Admin all; applicant can view own application history)
+-- Hospital approval history: append-only (replaces 001 approval_history_super_admin_only cleanly without duplicates)
+drop policy if exists approval_history_super_admin_only on public.hospital_approval_history;
 drop policy if exists hospital_approval_history_select_scoped on public.hospital_approval_history;
 create policy hospital_approval_history_select_scoped on public.hospital_approval_history
   for select using (
@@ -606,8 +704,15 @@ create policy doctors_select_scoped on public.doctors
   );
 
 drop policy if exists doctors_write_admin_or_self_status on public.doctors;
-create policy doctors_write_admin_or_self_status on public.doctors
-  for all using (
+drop policy if exists doctors_insert_hospital_admin on public.doctors;
+create policy doctors_insert_hospital_admin on public.doctors
+  for insert with check (
+    public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+  );
+
+drop policy if exists doctors_update_admin_or_self_status on public.doctors;
+create policy doctors_update_admin_or_self_status on public.doctors
+  for update using (
     public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
     or public.is_own_doctor_record(id)
   )
@@ -650,19 +755,9 @@ create policy patients_select_scoped on public.patients
   );
 
 drop policy if exists patients_write_scoped on public.patients;
-create policy patients_write_scoped on public.patients
-  for all using (
-    public.is_own_patient_record(id)
-    or exists (
-      select 1 from public.patient_hospital_registrations phr
-      where phr.patient_id = id
-        and (
-          public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
-          or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
-        )
-    )
-  )
-  with check (
+drop policy if exists patients_insert_scoped on public.patients;
+create policy patients_insert_scoped on public.patients
+  for insert with check (
     user_uid = public.current_firebase_uid()
     or public.is_platform_super_admin()
     or exists (
@@ -674,6 +769,31 @@ create policy patients_write_scoped on public.patients
         and hm.revoked_at is null
         and h.onboarding_status = 'APPROVED'
         and h.operational_active = true
+    )
+  );
+
+drop policy if exists patients_update_scoped on public.patients;
+create policy patients_update_scoped on public.patients
+  for update using (
+    public.is_own_patient_record(id)
+    or exists (
+      select 1 from public.patient_hospital_registrations phr
+      where phr.patient_id = id
+        and (
+          public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
+          or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
+        )
+    )
+  )
+  with check (
+    public.is_own_patient_record(id)
+    or exists (
+      select 1 from public.patient_hospital_registrations phr
+      where phr.patient_id = id
+        and (
+          public.has_hospital_role(phr.hospital_id, array['hospital_admin'::public.platform_role])
+          or public.has_branch_access(phr.hospital_id, phr.primary_branch_id, array['receptionist'::public.platform_role])
+        )
     )
   );
 
@@ -969,10 +1089,19 @@ create policy patient_med_docs_insert_scoped on public.patient_medical_documents
   for insert with check (
     is_private = true
     and storage_bucket = 'private-medical-records'
+    and uploaded_by_uid = public.current_firebase_uid()
     and (
       public.is_own_patient_record(patient_id)
-      or (doctor_id is not null and public.is_own_doctor_record(doctor_id))
-      or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+      or (
+        (
+          (doctor_id is not null and public.is_own_doctor_record(doctor_id))
+          or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+        )
+        and exists (
+          select 1 from public.patient_hospital_registrations phr
+          where phr.hospital_id = hospital_id and phr.patient_id = patient_id
+        )
+      )
     )
   );
 
@@ -1010,11 +1139,20 @@ create policy doc_access_req_cancel_doctor on public.document_access_requests
   with check (public.is_own_doctor_record(doctor_id) and status = 'CANCELLED');
 
 drop policy if exists doc_access_approvals_scoped on public.document_access_approvals;
-create policy doc_access_approvals_scoped on public.document_access_approvals
-  for all using (
+drop policy if exists doc_access_approvals_select_scoped on public.document_access_approvals;
+create policy doc_access_approvals_select_scoped on public.document_access_approvals
+  for select using (
     public.is_own_patient_record(patient_id)
     or public.is_own_doctor_record(doctor_id)
-  )
+  );
+
+drop policy if exists doc_access_approvals_insert_patient on public.document_access_approvals;
+create policy doc_access_approvals_insert_patient on public.document_access_approvals
+  for insert with check (public.is_own_patient_record(patient_id));
+
+drop policy if exists doc_access_approvals_update_patient on public.document_access_approvals;
+create policy doc_access_approvals_update_patient on public.document_access_approvals
+  for update using (public.is_own_patient_record(patient_id))
   with check (public.is_own_patient_record(patient_id));
 
 -- Auth code hashes: patients see own metadata; doctors CANNOT read code_hash directly
@@ -1038,7 +1176,7 @@ create policy doc_access_sessions_revoke_patient on public.document_access_sessi
   for update using (public.is_own_patient_record(patient_id))
   with check (public.is_own_patient_record(patient_id) and status = 'REVOKED');
 
--- Document access audit events: immutable (SELECT + INSERT only)
+-- Document access audit events: immutable (SELECT + strictly actor/tenant-scoped INSERT only)
 drop policy if exists doc_access_audit_select_scoped on public.document_access_audit_events;
 create policy doc_access_audit_select_scoped on public.document_access_audit_events
   for select using (
@@ -1049,7 +1187,15 @@ create policy doc_access_audit_select_scoped on public.document_access_audit_eve
 
 drop policy if exists doc_access_audit_insert_auth on public.document_access_audit_events;
 create policy doc_access_audit_insert_auth on public.document_access_audit_events
-  for insert with check (public.is_active_user());
+  for insert with check (
+    public.is_active_user()
+    and actor_uid = public.current_firebase_uid()
+    and (
+      public.is_platform_super_admin()
+      or (patient_id is not null and public.is_own_patient_record(patient_id))
+      or public.is_active_hospital_member(hospital_id)
+    )
+  );
 
 -- ----------------------------------------------------------------------------
 -- 4. TRANSACTIONAL ROW-LOCKED QUEUE & PHARMACY RPCs (Phase E & Pharmacy)
@@ -1372,10 +1518,7 @@ do $$ begin
       ('private-prescriptions', 'private-prescriptions', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png']),
       ('hospital-assets', 'hospital-assets', false, 5242880, array['image/jpeg', 'image/png']),
       ('patient-avatars', 'patient-avatars', false, 5242880, array['image/jpeg', 'image/png'])
-    on conflict (id) do update
-      set public = false,
-          file_size_limit = excluded.file_size_limit,
-          allowed_mime_types = excluded.allowed_mime_types;
+    on conflict (id) do nothing;
   end if;
 
   -- Enforce private storage.objects isolation: zero public/anon access.

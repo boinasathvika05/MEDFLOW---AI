@@ -1,6 +1,12 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
+import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
+import { initializeAppCheck, ReCaptchaV3Provider, type AppCheck } from 'firebase/app-check';
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -10,17 +16,34 @@ import {
   signInWithPhoneNumber,
   RecaptchaVerifier,
   onAuthStateChanged,
+  onIdTokenChanged,
   updateProfile,
   signOut,
+  multiFactor,
+  TotpMultiFactorGenerator,
+  getMultiFactorResolver,
   type Auth,
   type ConfirmationResult,
+  type MultiFactorError,
+  type MultiFactorResolver,
+  type TotpSecret,
   type User,
 } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
+let cachedAppCheck: AppCheck | null = null;
+let cachedAnalytics: Analytics | null = null;
+let persistenceConfigured = false;
 let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
+
+export type FirebaseConfigSource = 'env' | 'applet-config' | 'unconfigured';
+
+export interface ResolvedFirebaseWebConfig {
+  source: FirebaseConfigSource;
+  options: FirebaseOptions;
+}
 
 export interface FirebaseAuthResult {
   ok: boolean;
@@ -30,23 +53,223 @@ export interface FirebaseAuthResult {
   uid?: string;
   emailVerified?: boolean;
   idToken?: string;
+  mfaRequired?: boolean;
+  mfaResolver?: MultiFactorResolver;
   error?: string;
   errorCode?: string;
 }
 
+export interface FirebaseConfigAudit {
+  configured: boolean;
+  configSource: FirebaseConfigSource;
+  projectId: string;
+  authDomain: string;
+  appId: string;
+  analyticsConfigured: boolean;
+  appCheckInitialized: boolean;
+  recaptchaSiteKeyConfigured: boolean;
+  warnings: string[];
+}
+
+function readEnv(key: string): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env) {
+    const val = (import.meta.env as Record<string, unknown>)[key];
+    if (typeof val === 'string') return val.trim();
+  }
+  return '';
+}
+
+/**
+ * Resolves Firebase Web SDK options with environment variables taking strict precedence
+ * over the fallback firebase-applet-config.json. No literal API keys exist in source code.
+ */
+export function resolveFirebaseWebConfig(
+  envOverride?: Record<string, string | undefined>
+): ResolvedFirebaseWebConfig {
+  const getVar = (key: string) =>
+    (envOverride ? (envOverride[key] || '').trim() : readEnv(key));
+
+  const envApiKey = getVar('VITE_FIREBASE_API_KEY');
+  const envAuthDomain = getVar('VITE_FIREBASE_AUTH_DOMAIN');
+  const envProjectId = getVar('VITE_FIREBASE_PROJECT_ID');
+
+  if (envApiKey && envAuthDomain && envProjectId) {
+    const measurementId = getVar('VITE_FIREBASE_MEASUREMENT_ID') || undefined;
+    return {
+      source: 'env',
+      options: {
+        apiKey: envApiKey,
+        authDomain: envAuthDomain,
+        projectId: envProjectId,
+        storageBucket: getVar('VITE_FIREBASE_STORAGE_BUCKET') || `${envProjectId}.firebasestorage.app`,
+        messagingSenderId: getVar('VITE_FIREBASE_MESSAGING_SENDER_ID') || undefined,
+        appId: getVar('VITE_FIREBASE_APP_ID') || undefined,
+        ...(measurementId ? { measurementId } : {}),
+      },
+    };
+  }
+
+  if (
+    appletFirebaseConfig?.apiKey &&
+    appletFirebaseConfig?.projectId &&
+    appletFirebaseConfig?.projectId !== 'remixed-project-id' &&
+    appletFirebaseConfig?.authDomain
+  ) {
+    return {
+      source: 'applet-config',
+      options: {
+        apiKey: appletFirebaseConfig.apiKey,
+        authDomain: appletFirebaseConfig.authDomain,
+        projectId: appletFirebaseConfig.projectId,
+        storageBucket: appletFirebaseConfig.storageBucket,
+        messagingSenderId: appletFirebaseConfig.messagingSenderId,
+        appId: appletFirebaseConfig.appId,
+        ...(appletFirebaseConfig.measurementId
+          ? { measurementId: appletFirebaseConfig.measurementId }
+          : {}),
+      },
+    };
+  }
+
+  return { source: 'unconfigured', options: {} };
+}
+
 export function isFirebaseClientConfigured(): boolean {
-  return Boolean(firebaseConfig?.apiKey && firebaseConfig?.projectId && firebaseConfig?.authDomain);
+  return resolveFirebaseWebConfig().source !== 'unconfigured';
+}
+
+export function getFirebaseWebConfigSummary(): {
+  source: FirebaseConfigSource;
+  projectId: string;
+  authDomain: string;
+  appId: string;
+  hasMeasurementId: boolean;
+} {
+  const resolved = resolveFirebaseWebConfig();
+  return {
+    source: resolved.source,
+    projectId: resolved.options.projectId || '',
+    authDomain: resolved.options.authDomain || '',
+    appId: resolved.options.appId || '',
+    hasMeasurementId: Boolean(resolved.options.measurementId),
+  };
+}
+
+function getAppCheckSiteKey(): string {
+  const fromEnv = readEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY');
+  const fromConfig = (appletFirebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey;
+  return (fromEnv || fromConfig || '').trim();
+}
+
+export function ensureFirebaseAppCheck(app: FirebaseApp): AppCheck | null {
+  if (cachedAppCheck) return cachedAppCheck;
+  const siteKey = getAppCheckSiteKey();
+  if (!siteKey || typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    cachedAppCheck = initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(siteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    return cachedAppCheck;
+  } catch {
+    return null;
+  }
+}
+
+export function getFirebaseApp(): FirebaseApp | null {
+  const resolved = resolveFirebaseWebConfig();
+  if (resolved.source === 'unconfigured') return null;
+  if (!cachedApp) {
+    cachedApp = getApps().length ? getApps()[0] : initializeApp(resolved.options);
+    ensureFirebaseAppCheck(cachedApp);
+    if (typeof window !== 'undefined' && resolved.options.measurementId) {
+      void getFirebaseAnalytics();
+    }
+  }
+  return cachedApp;
+}
+
+/**
+ * Initializes Firebase Analytics in supported browser contexts whenever
+ * measurementId is configured (unless explicitly disabled with VITE_FIREBASE_ENABLE_ANALYTICS=false).
+ */
+export async function getFirebaseAnalytics(): Promise<Analytics | null> {
+  if (cachedAnalytics) return cachedAnalytics;
+  if (typeof window === 'undefined') return null;
+  const resolved = resolveFirebaseWebConfig();
+  const explicitFlag = readEnv('VITE_FIREBASE_ENABLE_ANALYTICS').toLowerCase();
+  if (explicitFlag === 'false' || !resolved.options.measurementId) return null;
+  const app = getFirebaseApp();
+  if (!app) return null;
+  try {
+    if (await isAnalyticsSupported()) {
+      cachedAnalytics = getAnalytics(app);
+      return cachedAnalytics;
+    }
+  } catch {
+    // Non-fatal in restricted browser environments or ad-blocked contexts
+  }
+  return null;
 }
 
 export function getFirebaseAuth(): Auth | null {
-  if (!isFirebaseClientConfigured()) return null;
-  if (!cachedApp) {
-    cachedApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-  }
+  const app = getFirebaseApp();
+  if (!app) return null;
   if (!cachedAuth) {
-    cachedAuth = getAuth(cachedApp);
+    cachedAuth = getAuth(app);
+  }
+  if (!persistenceConfigured && typeof window !== 'undefined') {
+    persistenceConfigured = true;
+    // Persist auth across tabs/reloads, gracefully degrading in strict iframe/private contexts
+    setPersistence(cachedAuth, browserLocalPersistence).catch(() =>
+      setPersistence(cachedAuth!, browserSessionPersistence).catch(() =>
+        setPersistence(cachedAuth!, inMemoryPersistence).catch(() => undefined)
+      )
+    );
   }
   return cachedAuth;
+}
+
+/**
+ * Audits current Firebase client configuration and explains exact causes of common auth warnings.
+ */
+export function getFirebaseAuthDiagnostics(): FirebaseConfigAudit {
+  const resolved = resolveFirebaseWebConfig();
+  const siteKey = getAppCheckSiteKey();
+  const warnings: string[] = [];
+
+  if (resolved.source === 'applet-config') {
+    warnings.push(
+      'Using fallback firebase-applet-config.json. Set VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_MESSAGING_SENDER_ID, and VITE_FIREBASE_APP_ID to bind to your custom Firebase project.'
+    );
+  }
+  if (!siteKey) {
+    warnings.push(
+      'App Check reCAPTCHA v3 site key is not set (VITE_FIREBASE_APP_CHECK_SITE_KEY). Configure a reCAPTCHA v3 site key in Firebase Console -> App Check to enable attestation.'
+    );
+  }
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.run.app')) {
+    warnings.push(
+      `Preview origin (${window.location.hostname}) must be allowlisted in Firebase Console -> Authentication -> Settings -> Authorized domains to avoid auth/unauthorized-domain.`
+    );
+  }
+  warnings.push(
+    'Email/Password, Google, and Phone OTP providers must be enabled in Firebase Console -> Authentication -> Sign-in method (otherwise Firebase throws auth/operation-not-allowed or auth/billing-not-enabled for live SMS).'
+  );
+
+  return {
+    configured: resolved.source !== 'unconfigured',
+    configSource: resolved.source,
+    projectId: resolved.options.projectId || '',
+    authDomain: resolved.options.authDomain || '',
+    appId: resolved.options.appId || '',
+    analyticsConfigured: Boolean(resolved.options.measurementId),
+    appCheckInitialized: Boolean(cachedAppCheck),
+    recaptchaSiteKeyConfigured: Boolean(siteKey),
+    warnings,
+  };
 }
 
 function formatFirebaseError(err: unknown, fallback: string): { message: string; code?: string } {
@@ -58,10 +281,18 @@ function formatFirebaseError(err: unknown, fallback: string): { message: string;
       return { message: 'Invalid email or password. Please verify your credentials.', code };
     case 'auth/email-already-in-use':
       return { message: 'An account with this email already exists. Sign in instead.', code };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        message:
+          'An account already exists with this email using a different sign-in provider. Sign in with your original method.',
+        code,
+      };
     case 'auth/weak-password':
       return { message: 'Password must be at least 6 characters long.', code };
     case 'auth/invalid-email':
       return { message: 'Please enter a valid email address.', code };
+    case 'auth/user-disabled':
+      return { message: 'This account has been disabled by an administrator.', code };
     case 'auth/invalid-phone-number':
       return {
         message: 'Enter a valid mobile number in international E.164 format (e.g. +15035550194 or +919876543210).',
@@ -70,7 +301,7 @@ function formatFirebaseError(err: unknown, fallback: string): { message: string;
     case 'auth/operation-not-allowed':
       return {
         message:
-          'This sign-in method is not yet enabled in Firebase Console (Authentication → Sign-in method). Enable Email/Password or Phone in Firebase Console.',
+          'This sign-in method is not yet enabled in Firebase Console (Authentication → Sign-in method). Enable Email/Password, Google, or Phone in Firebase Console.',
         code,
       };
     case 'auth/unauthorized-domain':
@@ -86,10 +317,32 @@ function formatFirebaseError(err: unknown, fallback: string): { message: string;
       };
     case 'auth/popup-closed-by-user':
       return { message: 'Sign-in popup was closed before completion.', code };
+    case 'auth/popup-blocked':
+      return {
+        message: 'Sign-in popup was blocked by the browser. Allow popups for this site and try again.',
+        code,
+      };
+    case 'auth/network-request-failed':
+      return {
+        message: 'Network error communicating with Firebase Authentication. Check your connection and retry.',
+        code,
+      };
+    case 'auth/requires-recent-login':
+    case 'auth/id-token-expired':
+    case 'auth/user-token-expired':
+      return {
+        message: 'Your session has expired. Please sign in again to continue.',
+        code,
+      };
     case 'auth/invalid-verification-code':
-      return { message: 'Invalid SMS verification code. Check the 6-digit code and try again.', code };
+      return { message: 'Invalid verification code. Check the 6-digit code and try again.', code };
     case 'auth/code-expired':
-      return { message: 'The SMS verification code has expired. Request a new code.', code };
+      return { message: 'The verification code has expired. Request a new code.', code };
+    case 'auth/multi-factor-auth-required':
+      return {
+        message: 'Multi-Factor Authentication (MFA) verification is required to finish signing in.',
+        code,
+      };
     case 'auth/billing-not-enabled':
       return {
         message:
@@ -117,6 +370,26 @@ async function userToAuthResult(user: User): Promise<FirebaseAuthResult> {
   };
 }
 
+function handlePossibleMfaError(auth: Auth, err: unknown, fallback: string): FirebaseAuthResult {
+  const code = (err as { code?: string })?.code;
+  if (code === 'auth/multi-factor-auth-required') {
+    try {
+      const resolver = getMultiFactorResolver(auth, err as MultiFactorError);
+      return {
+        ok: false,
+        mfaRequired: true,
+        mfaResolver: resolver,
+        error: 'Enter your 6-digit authenticator code to complete MFA sign-in.',
+        errorCode: code,
+      };
+    } catch {
+      // fall through
+    }
+  }
+  const formatted = formatFirebaseError(err, fallback);
+  return { ok: false, error: formatted.message, errorCode: formatted.code };
+}
+
 export async function signInWithGoogle(): Promise<FirebaseAuthResult> {
   const auth = getFirebaseAuth();
   if (!auth) {
@@ -128,8 +401,7 @@ export async function signInWithGoogle(): Promise<FirebaseAuthResult> {
     const credential = await signInWithPopup(auth, provider);
     return await userToAuthResult(credential.user);
   } catch (err: unknown) {
-    const formatted = formatFirebaseError(err, 'Google sign-in was cancelled or failed.');
-    return { ok: false, error: formatted.message, errorCode: formatted.code };
+    return handlePossibleMfaError(auth, err, 'Google sign-in was cancelled or failed.');
   }
 }
 
@@ -146,8 +418,93 @@ export async function signInWithEmail(email: string, password: string): Promise<
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
     return await userToAuthResult(credential.user);
   } catch (err: unknown) {
-    const formatted = formatFirebaseError(err, 'Email/password sign-in failed.');
+    return handlePossibleMfaError(auth, err, 'Email/password sign-in failed.');
+  }
+}
+
+/**
+ * Resolve a Firebase TOTP Multi-Factor sign-in challenge.
+ */
+export async function resolveTotpMfaSignIn(
+  resolver: MultiFactorResolver,
+  totpCode: string
+): Promise<FirebaseAuthResult> {
+  try {
+    const totpHint = resolver.hints.find(
+      (h) => h.factorId === TotpMultiFactorGenerator.FACTOR_ID
+    );
+    if (!totpHint) {
+      return { ok: false, error: 'No TOTP authenticator factor is enrolled on this account.' };
+    }
+    const assertion = TotpMultiFactorGenerator.assertionForSignIn(totpHint.uid, totpCode.trim());
+    const credential = await resolver.resolveSignIn(assertion);
+    return await userToAuthResult(credential.user);
+  } catch (err: unknown) {
+    const formatted = formatFirebaseError(err, 'MFA verification code was rejected.');
     return { ok: false, error: formatted.message, errorCode: formatted.code };
+  }
+}
+
+/**
+ * Inspect currently enrolled MFA factors for the signed-in Firebase user.
+ */
+export function getEnrolledMfaFactors(): Array<{ uid: string; factorId: string; displayName?: string | null }> {
+  const auth = getFirebaseAuth();
+  if (!auth?.currentUser) return [];
+  return multiFactor(auth.currentUser).enrolledFactors.map((f) => ({
+    uid: f.uid,
+    factorId: f.factorId,
+    displayName: f.displayName,
+  }));
+}
+
+/**
+ * Begin TOTP MFA enrollment for privileged users (Super Admin / Hospital Admin).
+ */
+export async function startTotpMfaEnrollment(): Promise<{
+  ok: boolean;
+  secret?: TotpSecret;
+  qrCodeUri?: string;
+  manualKey?: string;
+  error?: string;
+}> {
+  const auth = getFirebaseAuth();
+  if (!auth?.currentUser) {
+    return { ok: false, error: 'Sign in first before enrolling MFA.' };
+  }
+  try {
+    const session = await multiFactor(auth.currentUser).getSession();
+    const secret = await TotpMultiFactorGenerator.generateSecret(session);
+    const qrCodeUri = secret.generateQrCodeUrl(
+      auth.currentUser.email || auth.currentUser.uid,
+      'MediFlow AI'
+    );
+    return { ok: true, secret, qrCodeUri, manualKey: secret.secretKey };
+  } catch (err: unknown) {
+    const formatted = formatFirebaseError(
+      err,
+      'Unable to start TOTP MFA enrollment. Ensure Firebase Identity Platform MFA is enabled.'
+    );
+    return { ok: false, error: formatted.message };
+  }
+}
+
+export async function finalizeTotpMfaEnrollment(
+  secret: TotpSecret,
+  verificationCode: string,
+  displayName = 'Authenticator App'
+): Promise<{ ok: boolean; error?: string }> {
+  const auth = getFirebaseAuth();
+  if (!auth?.currentUser) {
+    return { ok: false, error: 'Sign in first.' };
+  }
+  try {
+    const assertion = TotpMultiFactorGenerator.assertionForEnrollment(secret, verificationCode.trim());
+    await multiFactor(auth.currentUser).enroll(assertion, displayName);
+    return { ok: true };
+  } catch (err: unknown) {
+    const formatted = formatFirebaseError(err, 'Invalid authenticator code.');
+    return { ok: false, error: formatted.message };
   }
 }
 
@@ -226,6 +583,24 @@ export async function sendRealPhoneOtp(
     };
   }
 
+  // Enforce backend OTP rate-limit preflight before dispatching SMS
+  try {
+    const preflight = await fetch('/api/auth/otp-preflight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'phone-otp' }),
+    });
+    if (preflight.status === 429) {
+      return {
+        ok: false,
+        error: 'Too many OTP requests from this network. Please wait 15 minutes before trying again.',
+        errorCode: 'auth/too-many-requests',
+      };
+    }
+  } catch {
+    // Allow Firebase reCAPTCHA to proceed if preflight endpoint is unreachable in offline test
+  }
+
   try {
     clearRecaptchaVerifier();
     activeRecaptchaVerifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
@@ -271,6 +646,15 @@ export function subscribeToFirebaseAuth(callback: (user: User | null) => void): 
     return () => undefined;
   }
   return onAuthStateChanged(auth, callback);
+}
+
+export function subscribeToFirebaseIdToken(callback: (user: User | null) => void): () => void {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    callback(null);
+    return () => undefined;
+  }
+  return onIdTokenChanged(auth, callback);
 }
 
 export async function signOutFirebaseClient(): Promise<void> {

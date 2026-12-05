@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+*firebase-adminsdk*.json
+serviceAccountKey.json
+google-service-account*.json

@@ -1,6 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import type { createAuthMiddleware } from '../middleware/auth';
+import {
+  getAllUserMemberships,
+  hasApprovedPatientHospitalAccess,
+  isMembershipOperational,
+  type createAuthMiddleware,
+} from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import {
   createPrivateSignedUrl,
@@ -163,22 +168,29 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const targetPatientId = user.platformRole === 'patient' ? user.patientId : patientId;
       const isOwnPatient =
-        user.platformRole === 'patient' && Boolean(user.patientId) && (!patientId || patientId === user.patientId);
+        user.platformRole === 'patient' &&
+        Boolean(user.patientId) &&
+        (!patientId || patientId === user.patientId) &&
+        hasApprovedPatientHospitalAccess(user, hospitalId);
       const isBranchPharmacyStaff =
         user.platformRole === 'platform_super_admin' ||
-        user.memberships.some(
+        getAllUserMemberships(user).some(
           (m) =>
-            m.active &&
-            m.hospitalOperationalActive &&
-            m.hospitalStatus === 'APPROVED' &&
+            isMembershipOperational(m) &&
             m.hospitalId === hospitalId &&
             ['hospital_admin', 'pharmacist'].includes(m.role) &&
-            (m.role === 'hospital_admin' || m.branchId === branchId)
+            (Boolean(m.allBranchesAccess) ||
+              (m.role === 'hospital_admin' && m.branchId === null) ||
+              m.branchId === branchId)
         );
 
       if (!isOwnPatient && !isBranchPharmacyStaff) {
         res.status(403).json({
-          error: 'Forbidden: only the owning patient or authorized branch pharmacy staff may upload prescriptions.',
+          error:
+            user.platformRole === 'patient'
+              ? 'Forbidden: approved patient hospital registration is required to upload prescriptions for this hospital.'
+              : 'Forbidden: only the approved owning patient or authorized branch pharmacy staff may upload prescriptions.',
+          code: user.platformRole === 'patient' ? 'FORBIDDEN_PATIENT_NOT_APPROVED' : 'FORBIDDEN_BRANCH_SCOPE',
         });
         return;
       }
@@ -316,17 +328,20 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      const isOwnPatient = user.platformRole === 'patient' && user.patientId === orderRow.patient_id;
+      const isOwnPatient =
+        user.platformRole === 'patient' &&
+        user.patientId === orderRow.patient_id &&
+        hasApprovedPatientHospitalAccess(user, hospitalId);
       const isBranchPharmacyStaff =
         user.platformRole === 'platform_super_admin' ||
-        user.memberships.some(
+        getAllUserMemberships(user).some(
           (m) =>
-            m.active &&
-            m.hospitalOperationalActive &&
-            m.hospitalStatus === 'APPROVED' &&
+            isMembershipOperational(m) &&
             m.hospitalId === hospitalId &&
             ['hospital_admin', 'pharmacist'].includes(m.role) &&
-            (m.role === 'hospital_admin' || m.branchId === branchId)
+            (Boolean(m.allBranchesAccess) ||
+              (m.role === 'hospital_admin' && m.branchId === null) ||
+              m.branchId === branchId)
         );
 
       if (!isOwnPatient && !isBranchPharmacyStaff) {

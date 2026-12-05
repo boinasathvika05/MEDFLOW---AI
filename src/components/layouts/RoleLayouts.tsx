@@ -98,6 +98,7 @@ import {
   PharmacySectionId,
 } from '../pharmacy/PharmacyDashboardPortal';
 import { PatientPortal } from '../patient/PatientPortal';
+import { WorkspaceContextSwitcher } from '../common/WorkspaceContextSwitcher';
 
 interface NavGroup<T extends string> {
   label: string;
@@ -812,10 +813,8 @@ export const AdminLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadAdminCount }}
       headerRight={
-        <div className="flex items-center gap-3 text-xs text-slate-600">
-          <span className="hidden sm:inline font-medium text-[#0F172A]">
-            {activeHospital.name} · {activeBranch.name}
-          </span>
+        <div className="flex items-center gap-2.5 text-xs text-slate-600">
+          <WorkspaceContextSwitcher />
           <button
             type="button"
             onClick={() => setActiveTab('queues')}
@@ -860,10 +859,8 @@ export const ReceptionistLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadBranchAlerts }}
       headerRight={
-        <div className="flex items-center gap-3 text-xs text-slate-600">
-          <span className="hidden sm:inline font-medium text-[#0F172A]">
-            {assignedHospital.name} · {assignedBranch.name}
-          </span>
+        <div className="flex items-center gap-2.5 text-xs text-slate-600">
+          <WorkspaceContextSwitcher />
           <button
             type="button"
             onClick={() => setActiveTab('patient-checkin')}
@@ -900,9 +897,9 @@ export const DoctorLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={{ notifications: unreadDoctorCount }}
       headerRight={
-        <span className="text-xs font-medium text-slate-500 hidden sm:inline">
-          {activeHospital.name} · Doctor Workspace
-        </span>
+        <div className="flex items-center gap-2.5">
+          <WorkspaceContextSwitcher />
+        </div>
       }
     >
       <DoctorPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
@@ -954,9 +951,9 @@ export const PharmacistLayout: React.FC = () => {
       onLogout={logout}
       badgeCounts={badgeCounts}
       headerRight={
-        <span className="text-xs font-medium text-slate-500 hidden sm:inline">
-          {activeHospital.name} · {assignedStore?.name ?? 'Branch Pharmacy'}
-        </span>
+        <div className="flex items-center gap-2.5">
+          <WorkspaceContextSwitcher />
+        </div>
       }
     >
       {activeTab === 'notifications' ? (

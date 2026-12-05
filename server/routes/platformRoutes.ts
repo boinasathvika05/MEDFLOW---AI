@@ -7,6 +7,7 @@ import {
   createPrivateSignedUrl,
   revokePrivateDocument,
   uploadPrivateDocument,
+  validateAndDecodeUpload,
 } from '../services/storageService';
 import { isValidUuid } from '../utils/security';
 
@@ -550,9 +551,54 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         documentType?: string;
       };
 
-      if (!applicationId || !fileName || !mimeType || !base64Data) {
-        res.status(400).json({ error: 'applicationId, fileName, mimeType, and base64Data are required.' });
+      if (!isValidUuid(applicationId) || !fileName || !mimeType || !base64Data) {
+        res.status(400).json({ error: 'Valid applicationId UUID, fileName, mimeType, and base64Data are required.' });
         return;
+      }
+
+      // Fail fast on disallowed MIME types, oversized payloads, or spoofed magic bytes before querying DB
+      const precheck = validateAndDecodeUpload({
+        bucket: 'hospital-verification-docs',
+        fileName,
+        mimeType,
+        base64Data,
+      });
+      if (!precheck.ok) {
+        res.status(400).json({ error: precheck.error });
+        return;
+      }
+
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      // Enforce strict ownership: only the application's applicant or Platform Super Admin may upload verification docs
+      if (user.platformRole !== 'platform_super_admin') {
+        const { data: appRow } = await sb
+          .from('hospital_applications')
+          .select('id, applicant_uid')
+          .eq('id', applicationId)
+          .maybeSingle();
+
+        if (!appRow || appRow.applicant_uid !== user.uid) {
+          await recordAuditLog({
+            actorUid: user.uid,
+            actorEmail: user.email,
+            actorRole: user.platformRole,
+            action: 'UNAUTHORIZED_HOSPITAL_DOC_UPLOAD',
+            targetType: 'hospital_applications',
+            targetId: applicationId,
+            outcome: 'DENIED',
+            requestId: req.requestId,
+          });
+          res.status(403).json({
+            error: 'Forbidden: you may only upload verification documents to your own hospital application.',
+            code: 'FORBIDDEN_APPLICATION_OWNERSHIP',
+          });
+          return;
+        }
       }
 
       const uploaded = await uploadPrivateDocument({
@@ -565,16 +611,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       if (!uploaded.ok) {
         res.status(uploaded.status).json({ error: uploaded.error });
-        return;
-      }
-
-      const sb = getSupabaseServerClient();
-      if (!sb) {
-        await revokePrivateDocument({
-          bucket: 'hospital-verification-docs',
-          storagePath: uploaded.data.storagePath,
-        });
-        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
 

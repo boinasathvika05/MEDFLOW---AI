@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import {
   ENV,
+  getActiveFirebaseProjectId,
+  getFirebaseConfigSource,
   getSupabaseClient,
   getSupabaseServerClient,
   isFirebaseConfigured,
@@ -133,6 +135,8 @@ export function createHealthRouter(): Router {
       databaseWritable: db.databaseWritable,
       databaseGrantBlocked: db.databaseGrantBlocked,
       authenticationConfigured: isFirebaseConfigured(),
+      firebaseProjectId: getActiveFirebaseProjectId() || null,
+      firebaseConfigSource: getFirebaseConfigSource(),
       storageConfigured: db.storageConfigured,
       storageBucketsReady: db.storageBucketsReady,
       missingStorageBuckets: db.missingStorageBuckets,

@@ -190,6 +190,8 @@ async function applyMigrationsIfRequested(client: PoolClient): Promise<void> {
     '002_mediflow_clinical_operations_schema.sql',
     '003_mediflow_pharmacy_and_medical_records_schema.sql',
     '004_mediflow_rls_and_transactional_ops.sql',
+    '005_mediflow_enterprise_expansion.sql',
+    '006_mediflow_patient_registration_approval.sql',
   ];
   for (const file of files) {
     const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
@@ -341,25 +343,58 @@ async function seedFixture(client: PoolClient): Promise<void> {
     [IDS.pat1, IDS.pat2, UIDS.pat1, UIDS.pat2]
   );
 
-  await client.query(
-    `insert into public.patient_hospital_registrations (id, patient_id, hospital_id, primary_branch_id, hospital_mrn)
-     values
-       ($1, $4, $6, $8, 'MRN-A-1001'),
-       ($2, $5, $6, $9, 'MRN-A-1002'),
-       ($3, $5, $7, $10, 'MRN-B-2002')`,
-    [
-      IDS.regPat1A,
-      IDS.regPat2A,
-      IDS.regPat2B,
-      IDS.pat1,
-      IDS.pat2,
-      IDS.hospA,
-      IDS.hospB,
-      IDS.branchA1,
-      IDS.branchA2,
-      IDS.branchB1,
-    ]
+  const hasApprovalWorkflowRes = await client.query<{ exists: boolean }>(
+    `select exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public'
+         and table_name = 'patient_hospital_registrations'
+         and column_name = 'approved_at'
+     ) as exists`
   );
+  const hasApprovalWorkflow = Boolean(hasApprovalWorkflowRes.rows[0]?.exists);
+
+  if (hasApprovalWorkflow) {
+    await client.query(
+      `insert into public.patient_hospital_registrations (
+         id, patient_id, hospital_id, primary_branch_id, hospital_mrn, registration_status, active, approved_at
+       ) values
+         ($1, $4, $6, $8, 'MRN-A-1001', 'APPROVED', true, now()),
+         ($2, $5, $6, $9, 'MRN-A-1002', 'APPROVED', true, now()),
+         ($3, $5, $7, $10, 'MRN-B-2002', 'APPROVED', true, now())`,
+      [
+        IDS.regPat1A,
+        IDS.regPat2A,
+        IDS.regPat2B,
+        IDS.pat1,
+        IDS.pat2,
+        IDS.hospA,
+        IDS.hospB,
+        IDS.branchA1,
+        IDS.branchA2,
+        IDS.branchB1,
+      ]
+    );
+  } else {
+    await client.query(
+      `insert into public.patient_hospital_registrations (id, patient_id, hospital_id, primary_branch_id, hospital_mrn)
+       values
+         ($1, $4, $6, $8, 'MRN-A-1001'),
+         ($2, $5, $6, $9, 'MRN-A-1002'),
+         ($3, $5, $7, $10, 'MRN-B-2002')`,
+      [
+        IDS.regPat1A,
+        IDS.regPat2A,
+        IDS.regPat2B,
+        IDS.pat1,
+        IDS.pat2,
+        IDS.hospA,
+        IDS.hospB,
+        IDS.branchA1,
+        IDS.branchA2,
+        IDS.branchB1,
+      ]
+    );
+  }
 
   // Appointments
   await client.query(
@@ -940,6 +975,50 @@ async function main(): Promise<void> {
         /already called or in consultation/i
       );
     });
+
+    // -----------------------------------------------------------------------
+    // 11. MIGRATION 006: PATIENT REGISTRATION APPROVAL & REVOCATION RLS
+    // -----------------------------------------------------------------------
+    const has006 = (
+      await client.query<{ exists: boolean }>(
+        `select exists (
+           select 1 from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname = 'is_approved_hospital_patient'
+         ) as exists`
+      )
+    ).rows[0]?.exists;
+
+    if (has006) {
+      await runTest('RLS/PatientApproval (006): Pending/Revoked patient loses hospital access and cannot self-approve', async () => {
+        // Patient 1 cannot self-insert an APPROVED registration for Hospital B
+        await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+          await expectSqlError(c, () =>
+            c.query(
+              `insert into public.patient_hospital_registrations (
+                 patient_id, hospital_id, registration_status, active
+               ) values ($1, $2, 'APPROVED', true)`,
+              [IDS.pat1, IDS.hospB]
+            )
+          );
+        });
+
+        // Revoke Patient 1 at Hospital A -> immediately loses appointment visibility in Hospital A
+        await client.query(
+          `update public.patient_hospital_registrations
+           set registration_status = 'REVOKED', active = false, revoked_at = now()
+           where id = $1`,
+          [IDS.regPat1A]
+        );
+        await asAuthenticatedUser(client, UIDS.pat1, 'rls-pat-1@mediflow.test', async (c) => {
+          const appts = await c.query(
+            `select id from public.appointments where id = $1`,
+            [IDS.apptA1Pat1]
+          );
+          assert.equal(appts.rows.length, 0, 'Revoked patient must see ZERO Hospital A appointments');
+        });
+      });
+    }
 
     await client.query('rollback');
   } finally {

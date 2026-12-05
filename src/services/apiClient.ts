@@ -25,6 +25,16 @@ export interface ServerAuthProfile {
   }>;
   patientId: string | null;
   doctorId: string | null;
+  patientRegistrations?: Array<{
+    id: string;
+    patientId: string;
+    hospitalId: string;
+    primaryBranchId: string | null;
+    registrationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REVOKED';
+    active: boolean;
+    hospitalStatus: string;
+    hospitalOperationalActive: boolean;
+  }>;
   databaseConfigured?: boolean;
   authSource: 'firebase-id-token';
 }
@@ -61,14 +71,23 @@ export async function apiFetch<T = unknown>(
 
   try {
     let res = await execute(false);
-    if (res.status === 401 && !skipAuth && !idTokenOverride) {
-      res = await execute(true);
-    }
-
-    const contentType = res.headers.get('content-type') || '';
-    const payload = contentType.includes('application/json')
+    let contentType = res.headers.get('content-type') || '';
+    let payload = contentType.includes('application/json')
       ? ((await res.json()) as Record<string, unknown>)
       : undefined;
+
+    if (
+      res.status === 401 &&
+      !skipAuth &&
+      !idTokenOverride &&
+      payload?.code !== 'AUTH_SESSION_REVOKED'
+    ) {
+      res = await execute(true);
+      contentType = res.headers.get('content-type') || '';
+      payload = contentType.includes('application/json')
+        ? ((await res.json()) as Record<string, unknown>)
+        : undefined;
+    }
 
     if (!res.ok) {
       return {
@@ -728,3 +747,292 @@ export async function sendAiChatApi(payload: {
     body: JSON.stringify(payload),
   });
 }
+
+// =========================================================================
+// MODULE 1 & 10: MULTI-HOSPITAL CONTEXT SWITCHER, LOGIN HISTORY & REVOCATION
+// =========================================================================
+
+export interface AuthorizedBranchContextDto {
+  branchId: string;
+  branchName: string;
+  role: 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist' | 'patient';
+  membershipId: string;
+}
+
+export interface AuthorizedHospitalContextDto {
+  hospitalId: string;
+  hospitalName: string;
+  hospitalCode: string;
+  defaultRole: 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist' | 'patient';
+  allBranchesAccess: boolean;
+  branches: AuthorizedBranchContextDto[];
+}
+
+export async function fetchAuthorizedContextsApi(): Promise<
+  ApiResponse<{
+    uid: string;
+    platformRole: string;
+    contexts: AuthorizedHospitalContextDto[];
+  }>
+> {
+  return apiFetch('/api/auth/contexts', { method: 'GET' });
+}
+
+export async function switchWorkspaceContextApi(
+  hospitalId: string,
+  branchId?: string | null
+): Promise<
+  ApiResponse<{
+    authorized: boolean;
+    hospitalId: string;
+    branchId: string | null;
+    effectiveRole: string;
+    allBranchesAccess?: boolean;
+    hospitalName?: string | null;
+  }>
+> {
+  return apiFetch('/api/auth/switch-context', {
+    method: 'POST',
+    body: JSON.stringify({ hospitalId, branchId: branchId ?? null }),
+  });
+}
+
+export async function fetchLoginHistoryApi(): Promise<
+  ApiResponse<{
+    history: Array<{
+      id: string;
+      surface: string;
+      auth_provider: string;
+      mfa_verified: boolean;
+      outcome: string;
+      failure_reason: string | null;
+      created_at: string;
+    }>;
+    persisted: boolean;
+  }>
+> {
+  return apiFetch('/api/auth/login-history', { method: 'GET' });
+}
+
+export async function revokeAllSessionsApi(
+  reason?: string,
+  targetUid?: string
+): Promise<ApiResponse<{ ok: boolean; targetUid: string; revokedBefore: string }>> {
+  return apiFetch('/api/auth/revoke-sessions', {
+    method: 'POST',
+    body: JSON.stringify({ reason, targetUid }),
+  });
+}
+
+// =========================================================================
+// MODULE 4: HOSPITAL ADMIN ANALYTICS (PostgreSQL-backed)
+// =========================================================================
+
+export interface HospitalAnalyticsReport {
+  hospitalId: string;
+  branchId: string | null;
+  period: 'daily' | 'monthly' | 'annual';
+  range: { startIso: string; endIso: string; prevStartIso: string; prevEndIso: string };
+  generatedAt: string;
+  source: 'postgresql' | 'demo-state';
+  summary: {
+    patientRegistrations: number;
+    patientRegistrationsDeltaPct: number | null;
+    appointments: number;
+    appointmentsDeltaPct: number | null;
+    consultations: number;
+    avgWaitTimeMinutes: number;
+    waitSampleSize: number;
+    pharmacyOrders: number;
+    pharmacyDispensed: number;
+    inventoryUnitsConsumed: number;
+    inventoryUnitsRestocked: number;
+    paymentRevenue: number;
+    paymentRevenueDeltaPct: number | null;
+    paymentTransactions: number;
+  };
+  departmentPerformance: Array<{ name: string; appointments: number; completed: number }>;
+  doctorUtilization: Array<{
+    doctorId: string;
+    doctorName: string;
+    specialty: string;
+    appointments: number;
+    consultations: number;
+    completionRatePct: number;
+  }>;
+  timeline: Array<{
+    label: string;
+    registrations: number;
+    appointments: number;
+    consultations: number;
+    revenue: number;
+  }>;
+}
+
+export async function fetchHospitalAnalyticsApi(
+  hospitalId: string,
+  params: {
+    period: 'daily' | 'monthly' | 'annual';
+    startDate?: string;
+    endDate?: string;
+    branchId?: string;
+  }
+): Promise<ApiResponse<HospitalAnalyticsReport>> {
+  const qs = new URLSearchParams({ period: params.period });
+  if (params.startDate) qs.set('startDate', params.startDate);
+  if (params.endDate) qs.set('endDate', params.endDate);
+  if (params.branchId) qs.set('branchId', params.branchId);
+  return apiFetch<HospitalAnalyticsReport>(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/analytics?${qs.toString()}`,
+    { method: 'GET' }
+  );
+}
+
+// =========================================================================
+// MODULE 5: SEPARATE PLATFORM CONTROL CENTER APIs
+// =========================================================================
+
+export async function fetchControlCenterOverviewApi(
+  idTokenOverride?: string
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiFetch('/api/control-center/overview', {
+    method: 'GET',
+    idTokenOverride,
+  });
+}
+
+export async function fetchControlCenterAuditLogsApi(
+  limit = 100,
+  action?: string
+): Promise<ApiResponse<{ generatedAt: string; logs: Array<Record<string, unknown>> }>> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (action) qs.set('action', action);
+  return apiFetch(`/api/control-center/audit-logs?${qs.toString()}`, { method: 'GET' });
+}
+
+export async function fetchControlCenterHealthApi(): Promise<
+  ApiResponse<Record<string, unknown>>
+> {
+  return apiFetch('/api/control-center/health', { method: 'GET' });
+}
+
+export async function updateHospitalSubscriptionApi(
+  hospitalId: string,
+  payload: {
+    planTier: string;
+    status: string;
+    seatLimit: number;
+    branchLimit: number;
+    monthlyPriceCents: number;
+  }
+): Promise<ApiResponse<{ ok: boolean; subscription: Record<string, unknown> }>> {
+  return apiFetch(`/api/control-center/subscriptions/${encodeURIComponent(hospitalId)}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// =========================================================================
+// MODULE 6: MEDIFLOW INDOOR NAVIGATION APIs
+// =========================================================================
+
+export async function fetchIndoorNavigationGraphApi(
+  hospitalId: string,
+  branchId: string
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/graph`,
+    { method: 'GET' }
+  );
+}
+
+export async function saveIndoorFloorApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    floorNumber: number;
+    floorName: string;
+    mapWidthMeters?: number;
+    mapHeightMeters?: number;
+    floorPlanFileName?: string;
+    floorPlanMimeType?: string;
+    floorPlanBase64?: string;
+  }
+): Promise<ApiResponse<{ floor: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/floors`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+}
+
+export async function createIndoorNodeApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    floorId: string;
+    locationName: string;
+    locationType: string;
+    x: number;
+    y: number;
+    description?: string;
+    wheelchairAccessible?: boolean;
+    isPublic?: boolean;
+    landmarkFileName?: string;
+    landmarkMimeType?: string;
+    landmarkBase64?: string;
+  }
+): Promise<ApiResponse<{ node: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/nodes`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteIndoorNodeApi(
+  hospitalId: string,
+  branchId: string,
+  nodeId: string
+): Promise<ApiResponse<{ ok: boolean }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/nodes/${encodeURIComponent(nodeId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function createIndoorEdgeApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    fromNodeId: string;
+    toNodeId: string;
+    distanceMeters: number;
+    wheelchairAccessible?: boolean;
+    transitionType?: 'WALKWAY' | 'ELEVATOR' | 'STAIRS' | 'RAMP';
+    bidirectional?: boolean;
+  }
+): Promise<ApiResponse<{ edge: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/edges`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+}
+
+export async function registerIndoorBeaconApi(
+  hospitalId: string,
+  branchId: string,
+  payload: {
+    floorId: string;
+    nodeId?: string;
+    protocol: 'BLE_IBEACON' | 'BLE_EDDYSTONE' | 'WIFI_RTT' | 'UWB';
+    hardwareIdentifier: string;
+    x: number;
+    y: number;
+    txPowerDbm?: number;
+  }
+): Promise<ApiResponse<{ beacon: Record<string, unknown> }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/branches/${encodeURIComponent(branchId)}/navigation/beacons`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+}
+

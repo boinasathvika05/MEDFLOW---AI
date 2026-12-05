@@ -15,6 +15,34 @@ export function normalizeSupabaseOriginUrl(rawUrl?: string | null): string | nul
   }
 }
 
+export function getActiveFirebaseProjectId(): string {
+  const fromEnv = (
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.VITE_FIREBASE_PROJECT_ID ||
+    ''
+  ).trim();
+  if (fromEnv && fromEnv !== 'remixed-project-id') {
+    return fromEnv;
+  }
+  const fromConfig = (firebaseConfig?.projectId || '').trim();
+  if (fromConfig && fromConfig !== 'remixed-project-id') {
+    return fromConfig;
+  }
+  return '';
+}
+
+export function getFirebaseConfigSource(): 'env' | 'applet-config' | 'unconfigured' {
+  const fromEnv = (
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.VITE_FIREBASE_PROJECT_ID ||
+    ''
+  ).trim();
+  if (fromEnv && fromEnv !== 'remixed-project-id') return 'env';
+  const fromConfig = (firebaseConfig?.projectId || '').trim();
+  if (fromConfig && fromConfig !== 'remixed-project-id') return 'applet-config';
+  return 'unconfigured';
+}
+
 export const ENV = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   IS_PRODUCTION: process.env.NODE_ENV === 'production',
@@ -36,7 +64,7 @@ export const ENV = {
   SUPABASE_SERVICE_ROLE_KEY: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
   SUPABASE_JWT_SECRET: (process.env.SUPABASE_JWT_SECRET || '').trim(),
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
-  FIREBASE_PROJECT_ID: firebaseConfig?.projectId || '',
+  FIREBASE_PROJECT_ID: getActiveFirebaseProjectId(),
 };
 
 export function isSupabaseJwtBridgeConfigured(): boolean {
@@ -62,7 +90,7 @@ export function isSupabaseAdminConfigured(): boolean {
 }
 
 export function isFirebaseConfigured(): boolean {
-  return Boolean(ENV.FIREBASE_PROJECT_ID && ENV.FIREBASE_PROJECT_ID !== 'remixed-project-id');
+  return Boolean(getActiveFirebaseProjectId());
 }
 
 let cachedPublishableClient: SupabaseClient | null = null;

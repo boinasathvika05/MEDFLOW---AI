@@ -8,14 +8,16 @@
 
 ---
 
-## 2. Firebase Console Setup (Required for Real-Time Auth & SMS OTP)
-Open Firebase Console for project `gen-lang-client-0513807718`:
+## 2. Firebase Console Setup (Unified Web, Android & iOS — `medflow-ai-d2e10`)
+Open Firebase Console for your Firebase project (e.g., `medflow-ai-d2e10`):
 1. **Authentication → Sign-in method**:
    - Enable **Google** (for Platform Super Admin & staff/patient SSO).
    - Enable **Email/Password** (for Hospital Admin, Receptionist, Doctor, Pharmacist, and Patient accounts).
-   - Enable **Phone** (for real Patient SMS OTP via reCAPTCHA). Note: Real SMS delivery may require Blaze billing quota; Firebase also lets you configure test phone numbers for QA under Phone → Phone numbers for testing.
+   - Enable **Phone** (for real Patient SMS OTP via reCAPTCHA). Note: Real SMS delivery requires Blaze billing quota; Firebase also lets you configure test phone numbers for QA under Phone → Phone numbers for testing.
 2. **Authentication → Settings → Authorized domains**:
-   - Add your deployed production domain(s) (and AI Studio preview host if different from `localhost`).
+   - Add your deployed production domain(s) and AI Studio preview host(s) (`*.run.app`) alongside `localhost`.
+3. **Mobile Apps (when Android/iOS native builds are added)**:
+   - See `FIREBASE_MULTIPLATFORM.md` for exact `android/app/google-services.json`, `GoogleService-Info.plist`, SHA-1/SHA-256 fingerprints, APNs key, Gradle BoM `35.2.0`, and Swift Package Manager setup.
 
 ---
 
@@ -25,14 +27,16 @@ Run the SQL migrations in exact order inside **Supabase SQL Editor**:
 2. `supabase/migrations/002_mediflow_clinical_operations_schema.sql`
 3. `supabase/migrations/003_mediflow_pharmacy_and_medical_records_schema.sql`
 4. `supabase/migrations/004_mediflow_rls_and_transactional_ops.sql`
+5. `supabase/migrations/005_mediflow_enterprise_expansion.sql`
+6. `supabase/migrations/006_mediflow_patient_registration_approval.sql`
 
 Then run the read-only verification script:
 - `supabase/scripts/verify_migrations.sql`
 Confirm:
-- All 34 tables exist with `rowsecurity = true` and policies applied.
-- Composite tenant foreign keys exist across branches, departments, doctors, appointments, visits, queue sessions/entries/events, pharmacy, and medical records.
-- Both storage buckets (`hospital-verification-docs`, `private-medical-records`) exist with `public = false`.
-- `supabase_realtime` publication includes `queue_sessions`, `queue_entries`, `notifications`, `pharmacy_orders`, `document_access_requests`, and `document_access_sessions`.
+- All public tables exist with `rowsecurity = true` and policies applied.
+- Composite tenant foreign keys exist across branches, departments, doctors, appointments, visits, queue sessions/entries/events, pharmacy, medical records, and indoor navigation.
+- All 5 private storage buckets (`hospital-verification-docs`, `private-medical-records`, `private-prescriptions`, `hospital-assets`, `patient-avatars`) exist with `public = false`.
+- `supabase_realtime` publication includes `appointments`, `queue_sessions`, `queue_entries`, `notifications`, `pharmacy_orders`, `document_access_requests`, `document_access_sessions`, and `patient_hospital_registrations`.
 
 ---
 
@@ -41,6 +45,15 @@ Configure these in your hosting environment (never commit secrets to git):
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
+| `VITE_FIREBASE_API_KEY` | Client-safe | Firebase Web SDK API key (`medflow-ai-d2e10`) |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Client-safe | Firebase Auth domain (`medflow-ai-d2e10.firebaseapp.com`) |
+| `VITE_FIREBASE_PROJECT_ID` | Client-safe | Firebase Project ID (`medflow-ai-d2e10`) |
+| `VITE_FIREBASE_STORAGE_BUCKET` | Client-safe | Firebase Storage bucket (`medflow-ai-d2e10.firebasestorage.app`) |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Client-safe | Firebase Sender ID (`74785167043`) |
+| `VITE_FIREBASE_APP_ID` | Client-safe | Firebase Web App ID |
+| `VITE_FIREBASE_MEASUREMENT_ID` | Client-safe | Optional Firebase Analytics Measurement ID |
+| `VITE_FIREBASE_APP_CHECK_SITE_KEY` | Client-safe | Optional Firebase App Check reCAPTCHA v3 site key |
+| `FIREBASE_PROJECT_ID` | Server-only | Firebase Project ID verified by Express `firebase-admin` (`medflow-ai-d2e10`) |
 | `SUPABASE_URL` | Server-only | Supabase project origin (`https://<ref>.supabase.co`) |
 | `SUPABASE_PUBLISHABLE_KEY` | Server-only | Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only | Trusted server-side database & private storage signed URLs |

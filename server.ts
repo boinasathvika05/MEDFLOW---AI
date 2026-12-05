@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Express } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ENV } from './server/config/env';
@@ -9,10 +10,12 @@ import {
   type AuthMiddlewareDeps,
 } from './server/middleware/auth';
 import { createAiRouter } from './server/routes/aiRoutes';
+import { createAnalyticsAndControlCenterRouter } from './server/routes/analyticsRoutes';
 import { createAuthRouter } from './server/routes/authRoutes';
 import { createClinicalRouter } from './server/routes/clinicalRoutes';
 import { createHealthRouter } from './server/routes/healthRoutes';
 import { createMedicalRecordsRouter } from './server/routes/medicalRecordsRoutes';
+import { createNavigationRouter } from './server/routes/navigationRoutes';
 import { createPharmacyRouter } from './server/routes/pharmacyRoutes';
 import { createPlatformRouter } from './server/routes/platformRoutes';
 import { createWorkspaceRouter } from './server/routes/workspaceRoutes';
@@ -55,6 +58,8 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   app.use(createAuthRouter(auth));
   app.use(createWorkspaceRouter(auth));
   app.use(createPlatformRouter(auth));
+  app.use(createAnalyticsAndControlCenterRouter(auth));
+  app.use(createNavigationRouter(auth));
   app.use(createClinicalRouter(auth));
   app.use(createPharmacyRouter(auth));
   app.use(createMedicalRecordsRouter(auth));
@@ -78,12 +83,42 @@ async function startServer(): Promise<void> {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
+
     app.use(vite.middlewares);
+
+    // Serve the separately deployable MediFlow Control Center frontend at /control-center
+    app.get(['/control-center', '/control-center/*'], async (req, res, next) => {
+      try {
+        const htmlPath = path.resolve(__dirname, 'control-center.html');
+        const raw = fs.readFileSync(htmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, raw);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    // Main MediFlow Hospital & Patient SPA
+    app.get('*', async (req, res, next) => {
+      try {
+        const htmlPath = path.resolve(__dirname, 'index.html');
+        const raw = fs.readFileSync(htmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, raw);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
+
+    app.get(['/control-center', '/control-center/*'], (_req, res) => {
+      res.sendFile(path.join(distPath, 'control-center.html'));
+    });
+
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

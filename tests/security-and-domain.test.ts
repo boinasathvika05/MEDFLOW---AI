@@ -20,6 +20,13 @@ import {
 } from '../src/services/medicalRecordsEngine';
 import { buildScopedRealtimeSubscriptions } from '../src/services/queueRealtimeAdapter';
 import { applyWorkspaceTables } from '../src/services/workspaceMapper';
+import { redactAuditDetails } from '../server/services/auditService';
+import {
+  computeIndoorRoute,
+  createDemoIndoorGraph,
+} from '../src/services/indoorNavigationEngine';
+import { resolveFirebaseWebConfig } from '../src/lib/firebaseClient';
+import { getActiveFirebaseProjectId, getFirebaseConfigSource } from '../server/config/env';
 
 interface TestResult {
   name: string;
@@ -46,6 +53,7 @@ const HOSP_B = '22222222-2222-4222-8222-222222222222';
 const HOSP_SUSPENDED = '33333333-3333-4333-8333-333333333333';
 const BRANCH_A1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const BRANCH_A2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+const BRANCH_A3 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
 const BRANCH_B1 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
 const DOCTOR_A1_ID = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1';
 const PATIENT_A_ID = 'pppppppp-pppp-4ppp-8ppp-ppppppppppp1';
@@ -199,6 +207,269 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
     active: true,
     memberships: [],
     patientId: PATIENT_A_ID,
+    patientRegistrations: [
+      {
+        id: 'preg-a-hosp-a',
+        patientId: PATIENT_A_ID,
+        hospitalId: HOSP_A,
+        primaryBranchId: BRANCH_A1,
+        registrationStatus: 'APPROVED',
+        active: true,
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-patient-unregistered-1234567890': {
+    uid: 'uid-patient-unreg',
+    email: 'patient-unreg@example.com',
+    emailVerified: true,
+    fullName: 'Unregistered Patient',
+    platformRole: 'patient',
+    active: true,
+    memberships: [],
+    patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp3',
+    patientRegistrations: [],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-patient-pending-1234567890': {
+    uid: 'uid-patient-pending',
+    email: 'patient-pending@example.com',
+    emailVerified: true,
+    fullName: 'Pending Patient',
+    platformRole: 'patient',
+    active: true,
+    memberships: [],
+    patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp4',
+    patientRegistrations: [
+      {
+        id: 'preg-pending-a',
+        patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp4',
+        hospitalId: HOSP_A,
+        primaryBranchId: BRANCH_A1,
+        registrationStatus: 'PENDING',
+        active: false,
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-patient-rejected-1234567890': {
+    uid: 'uid-patient-rejected',
+    email: 'patient-rejected@example.com',
+    emailVerified: true,
+    fullName: 'Rejected Patient',
+    platformRole: 'patient',
+    active: true,
+    memberships: [],
+    patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp5',
+    patientRegistrations: [
+      {
+        id: 'preg-rejected-a',
+        patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp5',
+        hospitalId: HOSP_A,
+        primaryBranchId: BRANCH_A1,
+        registrationStatus: 'REJECTED',
+        active: false,
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-patient-suspended-1234567890': {
+    uid: 'uid-patient-suspended',
+    email: 'patient-suspended@example.com',
+    emailVerified: true,
+    fullName: 'Suspended Patient',
+    platformRole: 'patient',
+    active: true,
+    memberships: [],
+    patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp6',
+    patientRegistrations: [
+      {
+        id: 'preg-suspended-a',
+        patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp6',
+        hospitalId: HOSP_A,
+        primaryBranchId: BRANCH_A1,
+        registrationStatus: 'SUSPENDED',
+        active: false,
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  'token-patient-revoked-1234567890': {
+    uid: 'uid-patient-revoked',
+    email: 'patient-revoked@example.com',
+    emailVerified: true,
+    fullName: 'Revoked Patient',
+    platformRole: 'patient',
+    active: true,
+    memberships: [],
+    patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp7',
+    patientRegistrations: [
+      {
+        id: 'preg-revoked-a',
+        patientId: 'pppppppp-pppp-4ppp-8ppp-ppppppppppp7',
+        hospitalId: HOSP_A,
+        primaryBranchId: BRANCH_A1,
+        registrationStatus: 'REVOKED',
+        active: false,
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 5: Control Center Owner with MFA + fresh auth_time (< 30 min)
+  'token-owner-mfa-fresh-1234567890': {
+    uid: 'uid-owner-mfa-fresh',
+    email: 'boinasathvika05@gmail.com',
+    emailVerified: true,
+    fullName: 'Platform Owner (MFA)',
+    platformRole: 'platform_super_admin',
+    active: true,
+    memberships: [],
+    mfaVerified: true,
+    authTimeSec: Math.floor(Date.now() / 1000) - 60,
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 5: Control Center Owner with MFA but STALE session (> 30 min)
+  'token-owner-mfa-stale-1234567890': {
+    uid: 'uid-owner-mfa-stale',
+    email: 'boinasathvika05@gmail.com',
+    emailVerified: true,
+    fullName: 'Platform Owner (Stale)',
+    platformRole: 'platform_super_admin',
+    active: true,
+    memberships: [],
+    mfaVerified: true,
+    authTimeSec: Math.floor(Date.now() / 1000) - 3600,
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 1: User whose session was revoked server-side after token issuance
+  'token-revoked-session-1234567890': {
+    uid: 'uid-session-revoked',
+    email: 'revoked-session@hosp-a.org',
+    emailVerified: true,
+    fullName: 'Revoked Session User',
+    platformRole: 'doctor',
+    active: true,
+    memberships: [],
+    authTimeSec: Math.floor(Date.now() / 1000) - 600,
+    sessionRevokedBefore: new Date(Date.now() - 60 * 1000).toISOString(),
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 10: Multi-branch Doctor (Branch A1 + A2 approved, NOT A3)
+  'token-multi-branch-doc-1234567890': {
+    uid: 'uid-multi-branch-doc',
+    email: 'multibranch-doc@hosp-a.org',
+    emailVerified: true,
+    fullName: 'Dr. Multi Branch',
+    platformRole: 'doctor',
+    active: true,
+    memberships: [],
+    branchMemberships: [
+      {
+        id: 'bm-a1',
+        hospitalId: HOSP_A,
+        branchId: BRANCH_A1,
+        role: 'doctor',
+        active: true,
+        membershipStatus: 'APPROVED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+      {
+        id: 'bm-a2',
+        hospitalId: HOSP_A,
+        branchId: BRANCH_A2,
+        role: 'doctor',
+        active: true,
+        membershipStatus: 'APPROVED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 10: Multi-hospital User (Doctor in Hospital A, Receptionist in Hospital B)
+  'token-multi-hosp-dualrole-1234567890': {
+    uid: 'uid-multi-hosp-dual',
+    email: 'dual@mediflow.org',
+    emailVerified: true,
+    fullName: 'Dual Role Clinician',
+    platformRole: 'doctor',
+    active: true,
+    memberships: [
+      {
+        id: 'mh-doc-a',
+        hospitalId: HOSP_A,
+        branchId: BRANCH_A1,
+        role: 'doctor',
+        active: true,
+        membershipStatus: 'APPROVED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+      {
+        id: 'mh-rec-b',
+        hospitalId: HOSP_B,
+        branchId: BRANCH_B1,
+        role: 'receptionist',
+        active: true,
+        membershipStatus: 'APPROVED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
+    authSource: 'firebase-id-token',
+    databaseConfigured: true,
+  },
+  // Module 10: Suspended in Hospital A, Active in Hospital B
+  'token-suspended-a-active-b-1234567890': {
+    uid: 'uid-susp-a-act-b',
+    email: 'partial-susp@mediflow.org',
+    emailVerified: true,
+    fullName: 'Partially Suspended Staff',
+    platformRole: 'receptionist',
+    active: true,
+    memberships: [
+      {
+        id: 'mh-susp-a',
+        hospitalId: HOSP_A,
+        branchId: BRANCH_A1,
+        role: 'receptionist',
+        active: false,
+        membershipStatus: 'SUSPENDED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+      {
+        id: 'mh-act-b',
+        hospitalId: HOSP_B,
+        branchId: BRANCH_B1,
+        role: 'receptionist',
+        active: true,
+        membershipStatus: 'APPROVED',
+        hospitalStatus: 'APPROVED',
+        hospitalOperationalActive: true,
+      },
+    ],
     authSource: 'firebase-id-token',
     databaseConfigured: true,
   },
@@ -241,10 +512,50 @@ async function main() {
     assert.match(sql004, /private-prescriptions/i);
     assert.match(sql004, /hospital-assets/i);
     assert.match(sql004, /patient-avatars/i);
-    assert.match(sql004, /grant all on all tables in schema public to service_role/i);
+    assert.match(sql004, /grant select, insert, update, delete on all tables in schema public to service_role/i);
+    assert.match(sql004, /on conflict \(id\) do nothing/i, 'Migration 004 must never overwrite existing live Storage buckets');
     assert.match(sql004, /supabase_realtime/i);
     assert.match(sql004, /alter publication supabase_realtime add table public\.appointments/i);
     assert.doesNotMatch(sql004, /drop table|truncate\s+table/i);
+  });
+
+  await runTest('SQL: Migration 005 is strictly additive, enforces append-only audit_logs & multi-branch/indoor schema', async () => {
+    const sql005 = await fs.readFile(
+      path.resolve('supabase/migrations/005_mediflow_enterprise_expansion.sql'),
+      'utf8'
+    );
+    assert.match(sql005, /create table if not exists public\.user_branch_memberships/i);
+    assert.match(sql005, /create table if not exists public\.user_login_history/i);
+    assert.match(sql005, /create table if not exists public\.user_session_revocations/i);
+    assert.match(sql005, /create table if not exists public\.hospital_subscriptions/i);
+    assert.match(sql005, /create table if not exists public\.indoor_floors/i);
+    assert.match(sql005, /create table if not exists public\.indoor_navigation_nodes/i);
+    assert.match(sql005, /create table if not exists public\.indoor_navigation_edges/i);
+    assert.match(sql005, /create table if not exists public\.indoor_positioning_beacons/i);
+    assert.match(sql005, /prevent_audit_log_mutation/i);
+    assert.match(sql005, /references public\.user_profiles\(firebase_uid\)/i);
+    assert.match(sql005, /h\.onboarding_status = 'APPROVED'/i);
+    assert.match(sql005, /create or replace function public\.has_hospital_role\(\s*target_hospital_id uuid,\s*allowed_roles public\.platform_role\[\]/i);
+    assert.match(sql005, /create or replace function public\.has_branch_access\(\s*target_hospital_id uuid,\s*target_branch_id uuid,\s*allowed_roles public\.platform_role\[\]/i);
+    assert.match(sql005, /revoke all on function public\.has_hospital_role\(uuid, public\.platform_role\[\]\) from public, anon/i);
+    assert.doesNotMatch(sql005, /drop table|truncate\s+table/i);
+  });
+
+  await runTest('SQL: Migration 006 enforces patient hospital registration approval workflow & RLS isolation', async () => {
+    const sql006 = await fs.readFile(
+      path.resolve('supabase/migrations/006_mediflow_patient_registration_approval.sql'),
+      'utf8'
+    );
+    assert.match(sql006, /'PENDING',\s*'APPROVED',\s*'REJECTED',\s*'SUSPENDED',\s*'REVOKED'/i);
+    assert.match(sql006, /chk_patient_hosp_reg_active_requires_approved/i);
+    assert.match(sql006, /function public\.is_approved_hospital_patient\(p_hospital_id uuid\)/i);
+    assert.match(sql006, /function public\.is_approved_patient_for_hospital\(\s*p_hospital_id uuid,\s*p_patient_id uuid/i);
+    assert.match(sql006, /revoke all on function public\.is_approved_hospital_patient\(uuid\) from public, anon/i);
+    assert.match(sql006, /revoke all on function public\.is_approved_patient_for_hospital\(uuid, uuid\) from public, anon/i);
+    assert.match(sql006, /patient_registrations_insert_scoped/i);
+    assert.match(sql006, /registration_status = 'PENDING'/i);
+    assert.match(sql006, /active = false/i);
+    assert.doesNotMatch(sql006, /drop table|truncate\s+table/i);
   });
 
   // -------------------------------------------------------------------------
@@ -267,6 +578,10 @@ async function main() {
         email_verified: user.emailVerified,
         name: user.fullName,
         exp: Math.floor(Date.now() / 1000) + 3600,
+        auth_time: user.authTimeSec ?? Math.floor(Date.now() / 1000) - 30,
+        firebase: user.mfaVerified
+          ? { sign_in_provider: 'password', sign_in_second_factor: 'totp' }
+          : { sign_in_provider: 'password' },
       };
     },
     resolveProfile: async (decoded: DecodedFirebaseToken): Promise<AuthenticatedUser | null> => {
@@ -618,7 +933,7 @@ async function main() {
       assert.equal(patPromo.status, 403);
 
       const patQueueStart = await reqJson(
-        `/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/queues/${DOCTOR_A1_ID}/start`,
+        `/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/queues/sess-1/start`,
         {
           method: 'POST',
           token: 'token-patient-a-valid-1234567890',
@@ -626,8 +941,168 @@ async function main() {
         }
       );
       assert.equal(patQueueStart.status, 403);
+    });
 
-      // Pharmacist cannot request clinical medical records or revoke patient consent
+    // -----------------------------------------------------------------------
+    // MODULE 1, 3, 4, 5, 10 ENTERPRISE SECURITY TESTS
+    // -----------------------------------------------------------------------
+    await runTest('Module 1: Server-side revoked session token rejected with 401 AUTH_SESSION_REVOKED', async () => {
+      const res = await reqJson('/api/auth/me', {
+        token: 'token-revoked-session-1234567890',
+      });
+      assert.equal(res.status, 401);
+      assert.equal(res.json?.code, 'AUTH_SESSION_REVOKED');
+    });
+
+    await runTest('Module 5: Control Center rejects non-owner (403), missing MFA (403), and stale >30m session (401)', async () => {
+      // Non-owner Hospital Admin denied 403
+      const nonOwner = await reqJson('/api/control-center/overview', {
+        token: 'token-admin-hosp-a-valid-1234567890',
+      });
+      assert.equal(nonOwner.status, 403);
+      assert.equal(nonOwner.json?.code, 'FORBIDDEN_CONTROL_CENTER_OWNER_ONLY');
+
+      // Owner without MFA denied 403
+      const noMfa = await reqJson('/api/control-center/overview', {
+        token: 'token-super-admin-valid-1234567890',
+      });
+      assert.equal(noMfa.status, 403);
+      assert.equal(noMfa.json?.code, 'CONTROL_CENTER_MFA_REQUIRED');
+
+      // Owner with MFA but stale (>30m) session rejected 401
+      const stale = await reqJson('/api/control-center/overview', {
+        token: 'token-owner-mfa-stale-1234567890',
+      });
+      assert.equal(stale.status, 401);
+      assert.equal(stale.json?.code, 'CONTROL_CENTER_REAUTH_REQUIRED');
+
+      // Owner with MFA and fresh session passes authorization (503 only because unit test has no live DB, or 200 if DB configured)
+      const fresh = await reqJson('/api/control-center/health', {
+        token: 'token-owner-mfa-fresh-1234567890',
+      });
+      assert.equal(fresh.status, 200);
+      assert.equal((fresh.json?.api as Record<string, unknown>)?.status, 'healthy');
+    });
+
+    await runTest('Module 4: Hospital Admin Analytics denies cross-hospital & non-admin access (403)', async () => {
+      const crossHosp = await reqJson(`/api/hospitals/${HOSP_B}/analytics?period=monthly`, {
+        token: 'token-admin-hosp-a-valid-1234567890',
+      });
+      assert.equal(crossHosp.status, 403);
+
+      const recDenied = await reqJson(`/api/hospitals/${HOSP_A}/analytics?period=monthly`, {
+        token: 'token-receptionist-a1-valid-1234567890',
+      });
+      assert.equal(recDenied.status, 403);
+    });
+
+    await runTest('Module 10 (Cases 1–10): Multi-Hospital, Multi-Branch Context Switching, Dual Roles, Suspension & Realtime Scope', async () => {
+      // Case 1: Hospital A only -> Hospital B switch denied (403)
+      const c1 = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-admin-hosp-a-valid-1234567890',
+        body: { hospitalId: HOSP_B, branchId: BRANCH_B1 },
+      });
+      assert.equal(c1.status, 403);
+
+      // Case 2 & 6: User with Hospital A (Doctor) & Hospital B (Receptionist) accesses both with distinct roles
+      const c2A = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-multi-hosp-dualrole-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A1 },
+      });
+      assert.equal(c2A.status, 200);
+      assert.equal(c2A.json?.effectiveRole, 'doctor');
+
+      const c2B = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-multi-hosp-dualrole-1234567890',
+        body: { hospitalId: HOSP_B, branchId: BRANCH_B1 },
+      });
+      assert.equal(c2B.status, 200);
+      assert.equal(c2B.json?.effectiveRole, 'receptionist');
+
+      // Dual-role user cannot invoke Doctor-only queue start in Hospital B where they are only Receptionist
+      const c6RoleCheck = await reqJson(
+        `/api/hospitals/${HOSP_B}/branches/${BRANCH_B1}/queues/s1/start`,
+        {
+          method: 'POST',
+          token: 'token-multi-hosp-dualrole-1234567890',
+          body: {},
+        }
+      );
+      assert.equal(c6RoleCheck.status, 403);
+
+      // Case 3 & 4: User granted Branch A1 & A2 allowed on A1/A2, strictly DENIED Branch A3 (403)
+      const c3A1 = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-multi-branch-doc-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A1 },
+      });
+      const c3A2 = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-multi-branch-doc-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A2 },
+      });
+      const c4A3 = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-multi-branch-doc-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A3 },
+      });
+      assert.equal(c3A1.status, 200);
+      assert.equal(c3A2.status, 200);
+      assert.equal(c4A3.status, 403);
+
+      // Case 5: Suspended in Hospital A (denied 403), Active in Hospital B (allowed 200)
+      const c5A = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-suspended-a-active-b-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A1 },
+      });
+      const c5B = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-suspended-a-active-b-1234567890',
+        body: { hospitalId: HOSP_B, branchId: BRANCH_B1 },
+      });
+      assert.equal(c5A.status, 403);
+      assert.equal(c5B.status, 200);
+
+      // Case 7 & 8: Realtime token request for unauthorized hospital/branch rejected 403
+      const c8Rt = await reqJson('/api/auth/realtime-token', {
+        method: 'POST',
+        token: 'token-multi-branch-doc-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A3 },
+      });
+      assert.equal(c8Rt.status, 403);
+      assert.equal(c8Rt.json?.code, 'FORBIDDEN_REALTIME_SCOPE');
+
+      // Case 9: Unauthorized medical document upload into Hospital B rejected 403
+      const c9Doc = await reqJson('/api/medical-records/upload', {
+        method: 'POST',
+        token: 'token-multi-branch-doc-1234567890',
+        body: {
+          hospitalId: HOSP_B,
+          branchId: BRANCH_B1,
+          patientId: PATIENT_A_ID,
+          category: 'LAB_REPORT',
+          title: 'Cross Hospital Attack',
+          fileName: 'x.pdf',
+          mimeType: 'application/pdf',
+          base64Data: Buffer.from('%PDF-1.4\n').toString('base64'),
+        },
+      });
+      assert.equal(c9Doc.status, 403);
+
+      // Case 10: Revoked hospital admin loses access immediately (403)
+      const c10Revoked = await reqJson('/api/auth/switch-context', {
+        method: 'POST',
+        token: 'token-admin-revoked-valid-1234567890',
+        body: { hospitalId: HOSP_A, branchId: BRANCH_A1 },
+      });
+      assert.equal(c10Revoked.status, 403);
+    });
+
+    await runTest('Clinical Privacy: Pharmacist cannot request medical records or revoke patient consent (403)', async () => {
       const pharmReq = await reqJson('/api/medical-records/requests', {
         method: 'POST',
         token: 'token-pharmacist-a1-valid-1234567890',
@@ -649,6 +1124,214 @@ async function main() {
         body: {},
       });
       assert.equal(pharmRevoke.status, 403);
+    });
+
+    // -----------------------------------------------------------------------
+    // AREA D: PATIENT HOSPITAL REGISTRATION APPROVAL, REVOCATION & ISOLATION
+    // -----------------------------------------------------------------------
+    await runTest('Area D: Unregistered, Pending, Rejected, Suspended & Revoked patients strictly denied hospital access (403)', async () => {
+      const deniedCases: Array<[string, string]> = [
+        ['token-patient-unregistered-1234567890', 'FORBIDDEN_PATIENT_NOT_REGISTERED'],
+        ['token-patient-pending-1234567890', 'FORBIDDEN_PATIENT_REGISTRATION_PENDING'],
+        ['token-patient-rejected-1234567890', 'FORBIDDEN_PATIENT_REGISTRATION_REJECTED'],
+        ['token-patient-suspended-1234567890', 'FORBIDDEN_PATIENT_REGISTRATION_SUSPENDED'],
+        ['token-patient-revoked-1234567890', 'FORBIDDEN_PATIENT_REGISTRATION_REVOKED'],
+      ];
+
+      for (const [token, expectedCode] of deniedCases) {
+        const apptList = await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/appointments`, {
+          token,
+        });
+        assert.equal(apptList.status, 403, `Expected 403 for ${expectedCode} on appointments GET`);
+        assert.equal(apptList.json?.code, expectedCode);
+
+        const apptCreate = await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/appointments`, {
+          method: 'POST',
+          token,
+          body: {
+            departmentId: 'd1',
+            doctorId: DOCTOR_A1_ID,
+            patientId: PATIENT_A_ID,
+            date: '2026-12-15',
+            timeSlot: '10:00',
+          },
+        });
+        assert.equal(apptCreate.status, 403, `Expected 403 for ${expectedCode} on appointments POST`);
+        assert.equal(apptCreate.json?.code, expectedCode);
+
+        const orderCreate = await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/pharmacy/orders`, {
+          method: 'POST',
+          token,
+          body: {
+            pharmacyStoreId: 'store-1',
+            patientId: PATIENT_A_ID,
+            items: [],
+          },
+        });
+        assert.equal(orderCreate.status, 403, `Expected 403 for ${expectedCode} on pharmacy orders POST`);
+        assert.equal(orderCreate.json?.code, expectedCode);
+
+        const navGraph = await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/navigation/graph`, {
+          token,
+        });
+        assert.equal(navGraph.status, 403, `Expected 403 for ${expectedCode} on navigation graph GET`);
+        assert.equal(navGraph.json?.code, expectedCode);
+
+        const promoList = await reqJson(`/api/hospitals/${HOSP_A}/promotions`, { token });
+        assert.equal(promoList.status, 403, `Expected 403 for ${expectedCode} on promotions GET`);
+        assert.equal(promoList.json?.code, expectedCode);
+
+        const rtScoped = await reqJson('/api/auth/realtime-token', {
+          method: 'POST',
+          token,
+          body: { hospitalId: HOSP_A },
+        });
+        assert.equal(rtScoped.status, 403, `Expected 403 for ${expectedCode} on hospital-scoped realtime token`);
+        assert.equal(rtScoped.json?.code, 'FORBIDDEN_REALTIME_SCOPE');
+      }
+    });
+
+    await runTest('Area D: Patient approved at Hospital A passes Hospital A guard, denied Hospital B (403), cannot self-approve or access staff routes', async () => {
+      // Approved at Hospital A -> passes auth guard (reaches DB layer -> 503 because unit test has no live DB, NOT 403)
+      const hospAGraph = await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/navigation/graph`, {
+        token: 'token-patient-a-valid-1234567890',
+      });
+      assert.notEqual(hospAGraph.status, 403);
+
+      // Approved at Hospital A MUST NOT grant access to Hospital B!
+      const hospBAppts = await reqJson(`/api/hospitals/${HOSP_B}/branches/${BRANCH_B1}/appointments`, {
+        token: 'token-patient-a-valid-1234567890',
+      });
+      assert.equal(hospBAppts.status, 403);
+      assert.equal(hospBAppts.json?.code, 'FORBIDDEN_PATIENT_NOT_REGISTERED');
+
+      const hospBRxUpload = await reqJson(
+        `/api/hospitals/${HOSP_B}/branches/${BRANCH_B1}/pharmacy/prescriptions/upload`,
+        {
+          method: 'POST',
+          token: 'token-patient-a-valid-1234567890',
+          body: {
+            patientId: PATIENT_A_ID,
+            fileName: 'rx.pdf',
+            mimeType: 'application/pdf',
+            base64Data: Buffer.from('%PDF-1.4\n%Rx\n').toString('base64'),
+          },
+        }
+      );
+      assert.equal(hospBRxUpload.status, 403);
+      assert.equal(hospBRxUpload.json?.code, 'FORBIDDEN_PATIENT_NOT_APPROVED');
+
+      const hospBMedUpload = await reqJson('/api/medical-records/upload', {
+        method: 'POST',
+        token: 'token-patient-a-valid-1234567890',
+        body: {
+          hospitalId: HOSP_B,
+          branchId: BRANCH_B1,
+          patientId: PATIENT_A_ID,
+          category: 'LAB_REPORT',
+          title: 'Cross Hospital Upload',
+          fileName: 'lab.pdf',
+          mimeType: 'application/pdf',
+          base64Data: Buffer.from('%PDF-1.4\n%Lab\n').toString('base64'),
+        },
+      });
+      assert.equal(hospBMedUpload.status, 403);
+      assert.equal(hospBMedUpload.json?.code, 'FORBIDDEN_PATIENT_NOT_APPROVED');
+
+      // Patient CANNOT self-approve their own or any hospital registration (403)
+      const selfApprove = await reqJson(
+        `/api/hospitals/${HOSP_A}/patient-registrations/${HOSP_A}/decision`,
+        {
+          method: 'POST',
+          token: 'token-patient-a-valid-1234567890',
+          body: { status: 'APPROVED' },
+        }
+      );
+      assert.equal(selfApprove.status, 403);
+
+      // Hospital A Admin CANNOT list or approve Hospital B patient registrations (403)
+      const crossAdminList = await reqJson(`/api/hospitals/${HOSP_B}/patient-registrations`, {
+        token: 'token-admin-hosp-a-valid-1234567890',
+      });
+      assert.equal(crossAdminList.status, 403);
+
+      const crossAdminDecision = await reqJson(
+        `/api/hospitals/${HOSP_B}/patient-registrations/${HOSP_B}/decision`,
+        {
+          method: 'POST',
+          token: 'token-admin-hosp-a-valid-1234567890',
+          body: { status: 'APPROVED' },
+        }
+      );
+      assert.equal(crossAdminDecision.status, 403);
+
+      // Patient approval at Hospital A NEVER grants staff membership privileges
+      const staffAnalytics = await reqJson(`/api/hospitals/${HOSP_A}/analytics`, {
+        token: 'token-patient-a-valid-1234567890',
+      });
+      assert.equal(staffAnalytics.status, 403);
+
+      const staffBranchCreate = await reqJson(`/api/hospitals/${HOSP_A}/branches`, {
+        method: 'POST',
+        token: 'token-patient-a-valid-1234567890',
+        body: { name: 'Unauthorized Branch', code: 'UNAUTH' },
+      });
+      assert.equal(staffBranchCreate.status, 403);
+
+      // /api/auth/me returns patientRegistrations separately from staff memberships
+      const meRes = await reqJson('/api/auth/me', {
+        token: 'token-patient-a-valid-1234567890',
+      });
+      assert.equal(meRes.status, 200);
+      assert.deepEqual(meRes.json?.memberships, []);
+      assert.ok(Array.isArray(meRes.json?.patientRegistrations));
+      assert.equal((meRes.json?.patientRegistrations as unknown[]).length, 1);
+    });
+
+    await runTest('Area C & F: Independent branch membership management, Analytics CSV export & Storage floor-plan RBAC enforced', async () => {
+      // Cross-hospital admin cannot manage Hospital B branch memberships
+      const crossBranchAssign = await reqJson(`/api/hospitals/${HOSP_B}/branch-memberships`, {
+        method: 'POST',
+        token: 'token-admin-hosp-a-valid-1234567890',
+        body: { userUid: 'uid-doc-a1', branchId: BRANCH_B1, role: 'doctor' },
+      });
+      assert.equal(crossBranchAssign.status, 403);
+
+      // Doctor cannot manage branch memberships in own hospital
+      const docBranchAssign = await reqJson(`/api/hospitals/${HOSP_A}/branch-memberships`, {
+        method: 'POST',
+        token: 'token-doctor-a1-valid-1234567890',
+        body: { userUid: 'uid-doc-a1', branchId: BRANCH_A2, role: 'doctor' },
+      });
+      assert.equal(docBranchAssign.status, 403);
+
+      // Analytics CSV export denies cross-hospital admin and non-admin staff
+      const crossExport = await reqJson(`/api/hospitals/${HOSP_B}/analytics/export`, {
+        token: 'token-admin-hosp-a-valid-1234567890',
+      });
+      assert.equal(crossExport.status, 403);
+
+      const pharmExport = await reqJson(`/api/hospitals/${HOSP_A}/analytics/export`, {
+        token: 'token-pharmacist-a1-valid-1234567890',
+      });
+      assert.equal(pharmExport.status, 403);
+
+      // Non-admin cannot upload indoor floor plan assets
+      const docFloorPlan = await reqJson(
+        `/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/navigation/floors`,
+        {
+          method: 'POST',
+          token: 'token-doctor-a1-valid-1234567890',
+          body: {
+            floorNumber: 1,
+            floorName: 'Ground Floor',
+            floorPlanFileName: 'floor1.png',
+            floorPlanMimeType: 'image/png',
+            floorPlanBase64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64'),
+          },
+        }
+      );
+      assert.equal(docFloorPlan.status, 403);
     });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -947,6 +1630,130 @@ async function main() {
     assert.match(ctxSource, /reconcileWorkspaceTables/);
     // Must use UI_PREFS_KEY for non-sensitive UI preferences only
     assert.match(ctxSource, /UI_PREFS_KEY/);
+  });
+
+  await runTest('Module 3: Audit redaction strips passwords, OTPs, JWTs, secrets & raw base64 payloads', () => {
+    const redacted = redactAuditDetails({
+      password: 'SuperSecretPassword!',
+      otp: '482910',
+      rawCode: 'AUTH-9988',
+      idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.sig',
+      nested: {
+        authorization: 'Bearer eyJ12345',
+        base64Data: 'data:application/pdf;base64,JVBERi0xLjQ=',
+        safeField: 'Hospital A',
+      },
+    }) as Record<string, any>;
+
+    assert.equal(redacted.password, '[REDACTED]');
+    assert.equal(redacted.otp, '[REDACTED]');
+    assert.equal(redacted.rawCode, '[REDACTED]');
+    assert.equal(redacted.idToken, '[REDACTED]');
+    assert.equal(redacted.nested.authorization, '[REDACTED]');
+    assert.equal(redacted.nested.base64Data, '[REDACTED]');
+    assert.equal(redacted.nested.safeField, 'Hospital A');
+  });
+
+  await runTest('Module 6: Indoor Navigation A*/Dijkstra routes across floors and avoids stairs in wheelchair mode', () => {
+    const graph = createDemoIndoorGraph(HOSP_A, BRANCH_A1);
+    const startId = `${BRANCH_A1}-entrance`;
+    const orthoId = `${BRANCH_A1}-orthopedics`;
+    const cardioId = `${BRANCH_A1}-cardiology`;
+
+    // Standard route from Main Entrance -> Cardiology (Floor 2)
+    const cardioRoute = computeIndoorRoute(graph, startId, cardioId, {
+      wheelchairOnly: false,
+      algorithm: 'A_STAR',
+    });
+    assert.equal(cardioRoute.reachable, true);
+    assert.ok(cardioRoute.totalDistanceMeters > 0);
+    assert.ok(cardioRoute.estimatedDurationSeconds > 0);
+    assert.ok(cardioRoute.floorsTraversed.length >= 2);
+    assert.ok(cardioRoute.steps.some((s) => /Cardiology/i.test(s.instruction)));
+
+    // Wheelchair-only route from Main Entrance -> Orthopedics MUST avoid stairs and use elevators
+    const wheelchairRoute = computeIndoorRoute(graph, startId, orthoId, {
+      wheelchairOnly: true,
+      algorithm: 'DIJKSTRA',
+    });
+    assert.equal(wheelchairRoute.reachable, true);
+    assert.equal(wheelchairRoute.wheelchairAccessible, true);
+    assert.equal(
+      wheelchairRoute.nodes.some((n) => n.locationType === 'STAIRS'),
+      false,
+      'Wheelchair route must never traverse stairs'
+    );
+    assert.equal(
+      wheelchairRoute.steps.some((s) => s.maneuver === 'ELEVATOR'),
+      true,
+      'Wheelchair multi-floor route must use elevator'
+    );
+  });
+
+  await runTest('Firebase Multi-Platform: Web & Backend prioritize env vars over applet-config and zero literal API keys exist in source', async () => {
+    const resolvedEnv = resolveFirebaseWebConfig({
+      VITE_FIREBASE_API_KEY: 'test-env-web-key',
+      VITE_FIREBASE_AUTH_DOMAIN: 'medflow-ai-d2e10.firebaseapp.com',
+      VITE_FIREBASE_PROJECT_ID: 'medflow-ai-d2e10',
+      VITE_FIREBASE_STORAGE_BUCKET: 'medflow-ai-d2e10.firebasestorage.app',
+      VITE_FIREBASE_MESSAGING_SENDER_ID: '74785167043',
+      VITE_FIREBASE_APP_ID: '1:74785167043:web:d9b5645cb768414ebbf476',
+      VITE_FIREBASE_MEASUREMENT_ID: 'G-84MR7B9XFV',
+    });
+    assert.equal(resolvedEnv.source, 'env');
+    assert.equal(resolvedEnv.options.projectId, 'medflow-ai-d2e10');
+    assert.equal(resolvedEnv.options.authDomain, 'medflow-ai-d2e10.firebaseapp.com');
+    assert.equal(resolvedEnv.options.measurementId, 'G-84MR7B9XFV');
+
+    const prevServerId = process.env.FIREBASE_PROJECT_ID;
+    const prevViteId = process.env.VITE_FIREBASE_PROJECT_ID;
+    try {
+      process.env.FIREBASE_PROJECT_ID = 'medflow-ai-d2e10';
+      assert.equal(getActiveFirebaseProjectId(), 'medflow-ai-d2e10');
+      assert.equal(getFirebaseConfigSource(), 'env');
+
+      delete process.env.FIREBASE_PROJECT_ID;
+      process.env.VITE_FIREBASE_PROJECT_ID = 'medflow-ai-d2e10';
+      assert.equal(getActiveFirebaseProjectId(), 'medflow-ai-d2e10');
+      assert.equal(getFirebaseConfigSource(), 'env');
+    } finally {
+      if (prevServerId === undefined) delete process.env.FIREBASE_PROJECT_ID;
+      else process.env.FIREBASE_PROJECT_ID = prevServerId;
+      if (prevViteId === undefined) delete process.env.VITE_FIREBASE_PROJECT_ID;
+      else process.env.VITE_FIREBASE_PROJECT_ID = prevViteId;
+    }
+
+    // Verify no hardcoded Firebase API keys (`AIza...`) in TypeScript source files or .env.example
+    const fbClientSrc = await fs.readFile(path.resolve('src/lib/firebaseClient.ts'), 'utf8');
+    const envTsSrc = await fs.readFile(path.resolve('server/config/env.ts'), 'utf8');
+    const envExampleSrc = await fs.readFile(path.resolve('.env.example'), 'utf8');
+    assert.doesNotMatch(fbClientSrc, /AIza[0-9A-Za-z_-]{20,}/);
+    assert.doesNotMatch(envTsSrc, /AIza[0-9A-Za-z_-]{20,}/);
+    assert.doesNotMatch(envExampleSrc, /AIza[0-9A-Za-z_-]{20,}/);
+    assert.match(envExampleSrc, /^VITE_FIREBASE_API_KEY=""$/m);
+    assert.match(envExampleSrc, /^FIREBASE_PROJECT_ID=""$/m);
+  });
+
+  await runTest('Firebase Multi-Platform: Attached Android & iOS config files share medflow-ai-d2e10 project and sender ID', async () => {
+    const androidJsonRaw = await fs.readFile(
+      path.resolve('public/assets/aistudio/google-services_d019d939.json'),
+      'utf8'
+    );
+    const androidJson = JSON.parse(androidJsonRaw) as {
+      project_info: { project_id: string; project_number: string };
+      client: Array<{ client_info: { android_client_info: { package_name: string } } }>;
+    };
+    const iosPlist = await fs.readFile(
+      path.resolve('public/assets/aistudio/GoogleService-Info_b87c6c35.plist'),
+      'utf8'
+    );
+
+    assert.equal(androidJson.project_info.project_id, 'medflow-ai-d2e10');
+    assert.equal(androidJson.project_info.project_number, '74785167043');
+    assert.equal(androidJson.client[0]?.client_info.android_client_info.package_name, 'com.Mediflow');
+    assert.match(iosPlist, /<key>PROJECT_ID<\/key>\s*<string>medflow-ai-d2e10<\/string>/);
+    assert.match(iosPlist, /<key>GCM_SENDER_ID<\/key>\s*<string>74785167043<\/string>/);
+    assert.match(iosPlist, /<key>BUNDLE_ID<\/key>\s*<string>com\.mediflow<\/string>/);
   });
 
   const passed = results.filter((r) => r.passed).length;
