@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ENV } from '../config/env';
+import { MemoryRateLimitStore, getRateLimitStore } from './rateLimitStore';
 
 /**
  * Secure HTTP headers.
@@ -102,28 +103,29 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
  * Sliding-window in-memory rate limiter keyed by authenticated UID or client IP.
  * NOTE: state is per server instance; use a shared store (Redis/Upstash) when running >1 instance.
  */
-interface Bucket {
-  timestamps: number[];
-}
-
 export function createRateLimiter(opts: {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
 }) {
-  const buckets = new Map<string, Bucket>();
+  // Per-limiter local counters are used when the shared store is unavailable.
+  const local = new MemoryRateLimitStore();
 
-  const middleware = (req: Request, res: Response, next: NextFunction): void => {
-    const now = Date.now();
+  const middleware = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const uid = (req as Request & { authUser?: { uid?: string } }).authUser?.uid;
     // req.ip honours the `trust proxy` setting; never read X-Forwarded-For directly (spoofable).
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${opts.keyPrefix}:${uid || ip}`;
+    const key = `rl:${opts.keyPrefix}:${uid || ip}`;
 
-    const bucket = buckets.get(key) ?? { timestamps: [] };
-    bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < opts.windowMs);
+    let count: number;
+    try {
+      count = await getRateLimitStore().hit(key, opts.windowMs);
+    } catch {
+      // Shared store unreachable: keep enforcing limits locally rather than failing open.
+      count = await local.hit(key, opts.windowMs);
+    }
 
-    if (bucket.timestamps.length >= opts.maxRequests) {
+    if (count > opts.maxRequests) {
       res.setHeader('Retry-After', String(Math.ceil(opts.windowMs / 1000)));
       res.status(429).json({
         error: 'Rate limit exceeded. Please wait before retrying.',
@@ -131,13 +133,13 @@ export function createRateLimiter(opts: {
       });
       return;
     }
-
-    bucket.timestamps.push(now);
-    buckets.set(key, bucket);
     next();
   };
 
-  middleware.reset = () => buckets.clear();
+  middleware.reset = () => {
+    local.reset();
+    getRateLimitStore().reset?.();
+  };
   return middleware;
 }
 

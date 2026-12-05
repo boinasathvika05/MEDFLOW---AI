@@ -1,4 +1,4 @@
-import { getFreshIdToken } from '../lib/firebaseClient';
+import { getFirebaseAppCheckToken, getFreshIdToken } from '../lib/firebaseClient';
 
 export interface ServerAuthProfile {
   uid: string;
@@ -77,6 +77,14 @@ export async function apiFetch<T = unknown>(
       if (token) {
         headers.set('Authorization', `Bearer ${token}`);
       }
+    }
+
+    // App Check token (best effort; server enforces it only when APP_CHECK_ENFORCE=true)
+    try {
+      const appCheckToken = await getFirebaseAppCheckToken();
+      if (appCheckToken) headers.set('X-Firebase-AppCheck', appCheckToken);
+    } catch {
+      // App Check not configured
     }
 
     return fetch(url, { ...fetchOpts, headers });

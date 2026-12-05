@@ -13,6 +13,7 @@ import {
   uploadPrivateDocument,
 } from '../services/storageService';
 import { isValidUuid } from '../utils/security';
+import { validateBody, inventoryAdjustBody, pharmacyPaymentBody, prescriptionUploadBody } from '../utils/validate';
 
 export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -54,7 +55,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/inventory/:itemId/adjust',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    async (req: Request, res: Response) => {
+    validateBody(inventoryAdjustBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, itemId } = req.params;
       const { quantityDelta, changeType, notes, referenceOrderId } = req.body as {
@@ -197,7 +198,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/prescriptions/upload',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(prescriptionUploadBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { patientId, orderId, fileName, mimeType, base64Data } = req.body as {
@@ -413,7 +414,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/payment',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    async (req: Request, res: Response) => {
+    validateBody(pharmacyPaymentBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, orderId } = req.params;
       const idempotencyKey = String(req.headers['idempotency-key'] || req.body?.idempotencyKey || '').trim();

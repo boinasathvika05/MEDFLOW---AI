@@ -8,6 +8,7 @@ import {
 } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import { validateBody, subscriptionBody } from '../utils/validate';
 
 type AnalyticsPeriod = 'daily' | 'monthly' | 'annual';
 
@@ -725,7 +726,7 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/control-center/subscriptions/:hospitalId',
     auth.authenticateFirebaseUser,
     auth.requireControlCenterOwner,
-    async (req: Request, res: Response) => {
+    validateBody(subscriptionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const planTier = String(req.body?.planTier || 'STANDARD').toUpperCase();

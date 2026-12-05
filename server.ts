@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createAppCheckMiddleware } from './server/middleware/appCheck';
 import { ENV, assertProductionSecurityConfig } from './server/config/env';
 import {
   createAuthMiddleware,
@@ -57,6 +58,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
     keyPrefix: 'api-global',
   });
   app.use('/api', globalApiLimiter);
+  app.use('/api', createAppCheckMiddleware());
 
   const auth = createAuthMiddleware(authDeps);
 

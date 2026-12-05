@@ -4,6 +4,7 @@ import { ENV, getSupabaseServerClient, isGeminiConfigured } from '../config/env'
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import { createRateLimiter } from '../utils/security';
+import { validateBody, aiChatBody } from '../utils/validate';
 
 const MAX_MESSAGE_LENGTH = 1500;
 const MAX_HISTORY_ITEMS = 6;
@@ -42,7 +43,7 @@ export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): R
     '/api/ai/chat',
     auth.authenticateFirebaseUser,
     aiRateLimiter,
-    async (req: Request, res: Response) => {
+    validateBody(aiChatBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       try {
         const { message, history = [], language = 'English' } = req.body as {

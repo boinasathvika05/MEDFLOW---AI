@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/phase1-identity-sessions.test.ts && tsx tests/security-and-domain.test.ts && tsx tests/demo-environment.test.ts && tsx tests/postgres-rls-integration.test.ts",
+    "test": "tsx tests/phase1-identity-sessions.test.ts && tsx tests/security-and-domain.test.ts && tsx tests/rate-limit-store.test.ts && tsx tests/demo-environment.test.ts && tsx tests/postgres-rls-integration.test.ts",
     "audit:prod": "npm audit --omit=dev --audit-level=high"
   },
   "dependencies": {

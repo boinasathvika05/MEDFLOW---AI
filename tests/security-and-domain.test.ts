@@ -734,6 +734,109 @@ async function main() {
       assert.equal(unauth.status, 401);
     });
 
+    await runTest('Authorization matrix: role x route and cross-hospital isolation (table-driven)', async () => {
+      const T = {
+        admin: 'token-admin-hosp-a-valid-1234567890',
+        reception: 'token-receptionist-a1-valid-1234567890',
+        doctor: 'token-doctor-a1-valid-1234567890',
+        pharmacist: 'token-pharmacist-a1-valid-1234567890',
+        patient: 'token-patient-a-valid-1234567890',
+        superAdmin: 'token-super-admin-valid-1234567890',
+      } as const;
+      type Who = keyof typeof T;
+      const A = `/api/hospitals/${HOSP_A}`;
+      const B = `/api/hospitals/${HOSP_B}`;
+      const AB = `${A}/branches/${BRANCH_A1}`;
+      const uuid = '33333333-3333-4333-8333-333333333333';
+      // [method, path, roles that MUST be refused (401/403/404)]
+      const mustRefuse: Array<[string, string, Who[], Record<string, unknown>?]> = [
+        // hospital-admin-only management routes
+        ['POST', `${A}/branches`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `${A}/departments`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `${A}/staff`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `${A}/doctors`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `${A}/promotions`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `${A}/memberships`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', `${A}/memberships`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', `${A}/analytics`, ['reception', 'doctor', 'pharmacist', 'patient']],
+        // super-admin-only platform routes
+        ['PATCH', `/api/platform/hospitals/${uuid}/status`, ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', `/api/platform/applications/${uuid}/decision`, ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', '/api/platform/admins/assign', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['POST', '/api/platform/hospitals/generate-id', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', '/api/platform/audit-logs', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', '/api/health/details', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        // staff-only clinical routes
+        ['POST', `${AB}/queues/${uuid}/enqueue`, ['patient']],
+        ['POST', `${AB}/pharmacy/inventory/${uuid}/adjust`, ['patient', 'reception', 'doctor']],
+        ['GET', `${AB}/pharmacy/inventory`, ['patient']],
+        // medical records: only patients approve/revoke, only doctors verify
+        ['POST', `/api/medical-records/requests/${uuid}/approve`, ['admin', 'reception', 'doctor', 'pharmacist'], { approvedCategories: ['Lab Report'] }],
+        ['POST', `/api/medical-records/sessions/${uuid}/revoke`, ['admin', 'reception', 'doctor', 'pharmacist']],
+        ['POST', `/api/medical-records/requests/${uuid}/verify-code`, ['admin', 'reception', 'pharmacist', 'patient'], { rawCode: 'MF-AAAAAA' }],
+      ];
+      for (const [method, path, roles, validBody] of mustRefuse) {
+        for (const who of roles) {
+          const r = await reqJson(path, { method, token: T[who], body: method === 'GET' ? undefined : (validBody ?? {}) });
+          assert.ok(
+            r.status === 401 || r.status === 403 || r.status === 404,
+            `${who} ${method} ${path} should be refused but got ${r.status}`
+          );
+        }
+        const anon = await reqJson(path, { method, body: method === 'GET' ? undefined : {} });
+        assert.equal(anon.status, 401, `anonymous ${method} ${path} must be 401, got ${anon.status}`);
+      }
+      // Cross-hospital: a Hospital A admin must be refused on Hospital B resources
+      const crossTenant: Array<[string, string]> = [
+        ['GET', `${B}/memberships`], ['POST', `${B}/branches`], ['POST', `${B}/departments`],
+        ['POST', `${B}/staff`], ['POST', `${B}/doctors`], ['POST', `${B}/promotions`],
+        ['GET', `${B}/analytics`], ['GET', `${B}/analytics/export`],
+        ['GET', `${B}/branches/${BRANCH_B1}/pharmacy/inventory`],
+        ['POST', `${B}/branches/${BRANCH_B1}/pharmacy/orders/${uuid}/payment`],
+        ['POST', `${B}/branches/${BRANCH_B1}/navigation/floors`],
+      ];
+      for (const [method, path] of crossTenant) {
+        const r = await reqJson(path, { method, token: T.admin, body: method === 'GET' ? undefined : {} });
+        assert.ok([401, 403, 404].includes(r.status), `admin A ${method} ${path} must be refused, got ${r.status}`);
+      }
+      // Receptionist of branch A1 must not act on sibling branch A2 or on hospital B
+      for (const path of [`${A}/branches/${BRANCH_A2}/pharmacy/inventory`, `${B}/branches/${BRANCH_B1}/pharmacy/inventory`]) {
+        const r = await reqJson(path, { token: T.reception });
+        assert.ok([401, 403, 404].includes(r.status), `receptionist GET ${path} must be refused, got ${r.status}`);
+      }
+      // Positive control: the right role is NOT refused by the auth layer (DB may be absent -> 400/503)
+      const ok = await reqJson(`${A}/departments`, { method: 'POST', token: T.admin, body: {} });
+      assert.ok(![401, 403].includes(ok.status), `admin A must pass auth on own hospital, got ${ok.status}`);
+    });
+
+    await runTest('Hardening: public supabase health is coarse; App Check enforcement is opt-in and fails closed', async () => {
+      const h = await reqJson('/api/supabase/health');
+      for (const leaked of ['missingStorageBuckets', 'databaseGrantBlocked', 'hospitalsTableReachable', 'realtimeBridgeConfigured']) {
+        assert.equal(h.json?.[leaked], undefined, `${leaked} must not be public`);
+      }
+      const { createAppCheckMiddleware } = await import('../server/middleware/appCheck');
+      const mw = createAppCheckMiddleware(async (tok) => tok === 'good-token');
+      const run = async (headers: Record<string, string>, path = '/api/x', method = 'GET') => {
+        let status = 0; let nexted = false;
+        const req = { method, path, get: (n: string) => headers[n.toLowerCase()] } as never;
+        const res = { status: (c: number) => { status = c; return { json: () => undefined }; } } as never;
+        await mw(req, res, () => { nexted = true; });
+        return { status, nexted };
+      };
+      delete process.env.APP_CHECK_ENFORCE;
+      assert.equal((await run({})).nexted, true, 'not enforced by default');
+      process.env.APP_CHECK_ENFORCE = 'true';
+      try {
+        assert.equal((await run({})).status, 401);
+        assert.equal((await run({ 'x-firebase-appcheck': 'bad' })).status, 401);
+        assert.equal((await run({ 'x-firebase-appcheck': 'good-token' })).nexted, true);
+        assert.equal((await run({}, '/api/health')).nexted, true, 'health probe exempt');
+        assert.equal((await run({}, '/api/x', 'OPTIONS')).nexted, true, 'preflight exempt');
+      } finally {
+        delete process.env.APP_CHECK_ENFORCE;
+      }
+    });
+
     await runTest('Auth: Unauthenticated requests rejected with 401', async () => {
       const r1 = await reqJson('/api/auth/me');
       const r2 = await reqJson('/api/platform/hospitals/generate-id', { method: 'POST', body: {} });

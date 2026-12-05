@@ -19,6 +19,7 @@ import {
   isValidUuid,
   verifyOneTimeCodeHash,
 } from '../utils/security';
+import { validateBody, recordApproveBody, recordRevokeBody, recordUploadBody, recordVerifyBody } from '../utils/validate';
 
 export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -43,7 +44,7 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/upload',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(recordUploadBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, patientId, category, title, summary, fileName, mimeType, base64Data } =
         req.body as {
@@ -208,7 +209,7 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
     '/api/medical-records/requests/:requestId/approve',
     auth.authenticateFirebaseUser,
     auth.requireRecentReauth(),
-    async (req: Request, res: Response) => {
+    validateBody(recordApproveBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { requestId } = req.params;
       const { approvedCategories } = req.body as { approvedCategories?: string[] };
@@ -318,7 +319,7 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
     '/api/medical-records/requests/:requestId/verify-code',
     auth.authenticateFirebaseUser,
     verifyCodeLimiter,
-    async (req: Request, res: Response) => {
+    validateBody(recordVerifyBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { requestId } = req.params;
       const { rawCode } = req.body as { rawCode?: string };
@@ -575,7 +576,7 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
   router.post(
     '/api/medical-records/sessions/:sessionId/revoke',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(recordRevokeBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { sessionId } = req.params;
       const { reason } = req.body as { reason?: string };

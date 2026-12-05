@@ -8,6 +8,7 @@ import {
 } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import { isValidUuid } from '../utils/security';
+import { validateBody, enqueueBody, patientRegisterBody, queueEntryActionBody } from '../utils/validate';
 
 function resolveEffectiveBranchRole(
   user: AuthenticatedUser,
@@ -109,7 +110,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/patients/register',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'receptionist']),
-    async (req: Request, res: Response) => {
+    validateBody(patientRegisterBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { fullName, phone, email, dateOfBirth, gender } = req.body as {
@@ -229,7 +230,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/enqueue',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'receptionist', 'doctor']),
-    async (req: Request, res: Response) => {
+    validateBody(enqueueBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { patientId, entryType, priority, appointmentId, visitId, reason } = req.body as {
@@ -331,7 +332,7 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/call-next',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    async (req: Request, res: Response) => {
+    validateBody(queueEntryActionBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { entryId } = req.body as { entryId?: string };

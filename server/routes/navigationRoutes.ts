@@ -11,6 +11,7 @@ import {
   revokePrivateDocument,
   uploadPrivateDocument,
 } from '../services/storageService';
+import { validateBody, navBeaconBody, navEdgeBody, navFloorBody, navNodeBody } from '../utils/validate';
 
 export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -178,7 +179,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/floors',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(navFloorBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
@@ -273,7 +274,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/nodes',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(navNodeBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
@@ -364,7 +365,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/edges',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(navEdgeBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);
@@ -429,7 +430,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/beacons',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(navBeaconBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = String(req.params.branchId);

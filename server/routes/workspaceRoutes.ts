@@ -10,6 +10,7 @@ import {
 } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
 import { isValidUuid } from '../utils/security';
+import { validateBody, appointmentCreateBody, appointmentUpdateBody, branchCreateBody, departmentCreateBody, doctorCreateBody, inventoryCreateBody, pharmacyOrderCreateBody, pharmacyOrderStatusBody, promotionCreateBody, queueEntryActionBody, queuePauseBody, recordRequestBody, staffCreateBody } from '../utils/validate';
 
 const RECONCILABLE_TABLES = new Set([
   'hospitals',
@@ -644,7 +645,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(branchCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { name, code, address, city, phone, opdHours, emergencyHours } = req.body as Record<string, string>;
@@ -696,7 +697,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/departments',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(departmentCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, code, name, floor, wing, description } = req.body as Record<string, string>;
@@ -748,7 +749,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/staff',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin']),
-    async (req: Request, res: Response) => {
+    validateBody(staffCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, fullName, email, phone, staffRole, userUid } = req.body as Record<string, string>;
@@ -799,7 +800,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/doctors',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin']),
-    async (req: Request, res: Response) => {
+    validateBody(doctorCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, departmentId, fullName, email, phone, specialization, licenseNumber, consultationFee, roomNumber } =
@@ -873,7 +874,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
       allowSuperAdmin: true,
     }),
-    async (req: Request, res: Response) => {
+    validateBody(appointmentCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { departmentId, doctorId, patientId, appointmentDate, timeSlot, reason } = req.body as Record<
@@ -989,7 +990,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
       allowSuperAdmin: true,
     }),
-    async (req: Request, res: Response) => {
+    validateBody(appointmentUpdateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, appointmentId } = req.params;
       const { status, appointmentDate, timeSlot, cancellationReason } = req.body as Record<string, string>;
@@ -1170,24 +1171,28 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/start',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
+    validateBody(queueEntryActionBody),
     handleQueueEntryTransition('start')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/complete',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
+    validateBody(queueEntryActionBody),
     handleQueueEntryTransition('complete')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/skip',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor', 'receptionist']),
+    validateBody(queueEntryActionBody),
     handleQueueEntryTransition('skip')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/no-show',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor', 'receptionist']),
+    validateBody(queueEntryActionBody),
     handleQueueEntryTransition('no-show')
   );
 
@@ -1195,7 +1200,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/pause-state',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    async (req: Request, res: Response) => {
+    validateBody(queuePauseBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { isPaused, delayMinutes } = req.body as { isPaused?: boolean; delayMinutes?: number };
@@ -1293,7 +1298,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
   router.post(
     '/api/medical-records/requests',
     auth.authenticateFirebaseUser,
-    async (req: Request, res: Response) => {
+    validateBody(recordRequestBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       if (user.platformRole !== 'doctor' || !user.doctorId) {
         res.status(403).json({ error: 'Forbidden: only verified doctors may request patient medical records.' });
@@ -1369,7 +1374,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       allowStaffRoles: ['hospital_admin', 'pharmacist'],
       allowSuperAdmin: true,
     }),
-    async (req: Request, res: Response) => {
+    validateBody(pharmacyOrderCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { pharmacyStoreId, patientId, fulfilmentMode, deliveryAddress, notes } = req.body as Record<string, string>;
@@ -1415,7 +1420,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/status',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    async (req: Request, res: Response) => {
+    validateBody(pharmacyOrderStatusBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, orderId } = req.params;
       const { status, pharmacistNotes } = req.body as { status?: string; pharmacistNotes?: string };
@@ -1453,7 +1458,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/inventory',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    async (req: Request, res: Response) => {
+    validateBody(inventoryCreateBody), async (req: Request, res: Response) => {
       const { hospitalId, branchId } = req.params;
       const {
         pharmacyStoreId,
@@ -1551,7 +1556,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/promotions',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    async (req: Request, res: Response) => {
+    validateBody(promotionCreateBody), async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, title, description, category, ctaLabel, validFrom, validUntil } = req.body as Record<

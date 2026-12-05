@@ -12,6 +12,7 @@ import {
   isSupabaseJwtBridgeConfigured,
 } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
+import { createRateLimiter } from '../utils/security';
 import { REQUIRED_STORAGE_BUCKETS } from '../services/storageService';
 
 export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
@@ -162,26 +163,16 @@ export function createHealthRouter(auth: ReturnType<typeof createAuthMiddleware>
     });
   });
 
-  // Backwards-compatible Supabase health endpoint used by Super Admin portal
-  router.get('/api/supabase/health', async (_req: Request, res: Response) => {
+  // Backwards-compatible Supabase status used by the client. PUBLIC, so it exposes only coarse
+  // booleans (no bucket names, grant state or schema details; those live in /api/health/details).
+  const supabaseHealthLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 30, keyPrefix: 'supabase-health' });
+  router.get('/api/supabase/health', supabaseHealthLimiter, async (_req: Request, res: Response) => {
     const db = await probeSupabase();
     res.status(db.configured && !db.reachable ? 502 : 200).json({
       configured: db.configured,
       connected: db.reachable,
       reachable: db.reachable,
-      hospitalsTableReachable: db.schemaReady,
-      databaseWritable: db.databaseWritable,
-      databaseGrantBlocked: db.databaseGrantBlocked,
-      storageConfigured: db.storageConfigured,
-      storageBucketsReady: db.storageBucketsReady,
-      missingStorageBuckets: db.missingStorageBuckets,
-      realtimeConfigured: db.realtimeConfigured,
-      realtimeBridgeConfigured: db.realtimeBridgeConfigured,
-      mode: !db.configured
-        ? 'unconfigured'
-        : db.reachable
-          ? 'supabase-connected'
-          : 'connection-error',
+      mode: !db.configured ? 'unconfigured' : db.reachable ? 'supabase-connected' : 'connection-error',
       message: db.message,
     });
   });
