@@ -314,6 +314,9 @@ begin
     grant execute on function public.verify_audit_log_chain(integer) to authenticated;
   end if;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant usage on schema public to service_role;
+    grant select, insert on table public.audit_logs to service_role;
+    revoke update, delete, truncate on table public.audit_logs from public, anon, authenticated, service_role;
     grant usage, select on sequence public.audit_logs_chain_seq to service_role;
     grant execute on function public.compute_audit_log_hash(text, text, text, text, text, text, uuid, text, jsonb, timestamptz) to service_role;
     grant execute on function public.audit_logs_assign_hash_chain() to service_role;

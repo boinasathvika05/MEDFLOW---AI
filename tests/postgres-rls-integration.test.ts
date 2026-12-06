@@ -399,7 +399,14 @@ async function applyMigrationsAndVerifyLegacy006(client: SqlClient, applyMigrati
     );
     await client.exec(sql009);
 
-    // Re-apply 004..009 once more to verify strict idempotency!
+    // Apply Migration 010 (deployed DB grants & append-only audit remediation)
+    const sql010 = await fs.readFile(
+      path.resolve('supabase/migrations', '010_mediflow_deployed_db_grants_and_audit_fix.sql'),
+      'utf8'
+    );
+    await client.exec(sql010);
+
+    // Re-apply 004..010 once more to verify strict idempotency!
     for (const file of [
       '004_mediflow_rls_and_transactional_ops.sql',
       '005_mediflow_enterprise_expansion.sql',
@@ -407,6 +414,7 @@ async function applyMigrationsAndVerifyLegacy006(client: SqlClient, applyMigrati
       '007_mediflow_rls_fk_and_schema_hardening.sql',
       '008_mediflow_anon_lockdown.sql',
       '009_mediflow_audit_hash_chain_encryption_and_retention.sql',
+      '010_mediflow_deployed_db_grants_and_audit_fix.sql',
     ]) {
       const sql = await fs.readFile(path.resolve('supabase/migrations', file), 'utf8');
       await client.exec(sql);
@@ -2242,7 +2250,16 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
   // 19. MIGRATION 007: AUDIT LOG PRIVILEGES (PUBLIC/anon/authenticated/service_role) & TRUST BOUNDARY
   // -----------------------------------------------------------------------
   await runTest('AuditLogs/007 PrivilegesAndTrustBoundary: Revokes UPDATE/DELETE/TRUNCATE from PUBLIC, anon, authenticated & service_role; distinguishes owner/superuser boundary', async () => {
-    // Verify effective privileges (including inherited PUBLIC grants) are FALSE for all non-owner roles
+    // Verify service_role retains SELECT and INSERT on public.audit_logs and USAGE/SELECT on audit_logs_chain_seq
+    for (const priv of ['SELECT', 'INSERT'] as const) {
+      const res = await client.query<{ has_priv: boolean }>(
+        `select has_table_privilege('service_role', 'public.audit_logs', $1) as has_priv`,
+        [priv]
+      );
+      assert.equal(res.rows[0]?.has_priv, true, `service_role MUST have ${priv} on public.audit_logs`);
+    }
+
+    // Verify effective privileges (including inherited PUBLIC grants) are FALSE for all non-owner roles on mutation ops
     for (const role of ['anon', 'authenticated', 'service_role'] as const) {
       for (const priv of ['UPDATE', 'DELETE', 'TRUNCATE'] as const) {
         const res = await client.query<{ has_priv: boolean }>(
@@ -2262,6 +2279,18 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
        ) as has_public_grant`
     );
     assert.equal(pubAcl.rows[0]?.has_public_grant, false, 'PUBLIC must have zero grants on public.audit_logs');
+
+    // Verify live INSERT under SET LOCAL ROLE service_role succeeds and assigns SHA-256 hash chain
+    await asRole(client, 'service_role', async (c) => {
+      const ins = await c.query<{ id: string; chain_seq: string; entry_hash: string }>(
+        `insert into public.audit_logs (actor_uid, actor_role, action, target_type, target_id, hospital_id, outcome, details)
+         values ($1, 'hospital_admin', 'SERVICE_ROLE_AUDIT_WRITE_TEST', 'hospitals', $2::text, $2::uuid, 'SUCCESS', '{"verified":true}'::jsonb)
+         returning id, chain_seq::text, entry_hash`,
+        [UIDS.adminA, IDS.hospA]
+      );
+      assert.equal(ins.rows.length, 1);
+      assert.match(ins.rows[0].entry_hash, /^[0-9a-f]{64}$/);
+    });
 
     // Under authenticated AND service_role: UPDATE, DELETE, TRUNCATE, and DISABLE TRIGGER are ALL rejected
     for (const role of ['authenticated', 'service_role'] as const) {

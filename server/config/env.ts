@@ -88,6 +88,8 @@ export const ENV = {
   SUPABASE_PUBLISHABLE_KEY: (
     process.env.SUPABASE_PUBLISHABLE_KEY ||
     process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
     ''
   ).trim(),
   SUPABASE_SERVICE_ROLE_KEY: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
@@ -95,6 +97,45 @@ export const ENV = {
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
   FIREBASE_PROJECT_ID: getActiveFirebaseProjectId(),
 };
+
+export type SupabaseDetectedKeyRole =
+  | 'service_role'
+  | 'anon'
+  | 'authenticated'
+  | 'custom'
+  | 'unconfigured';
+
+/**
+ * Inspects a Supabase key format or JWT payload `role` claim without ever logging or exposing the key.
+ */
+export function getSupabaseKeyRole(rawKey?: string | null): SupabaseDetectedKeyRole {
+  const key = (rawKey || '').trim();
+  if (!key || /YOUR_KEY|YOUR_|changeme|example/i.test(key)) return 'unconfigured';
+  if (key.startsWith('sb_secret_')) return 'service_role';
+  if (key.startsWith('sb_publishable_')) return 'anon';
+  if (key.startsWith('eyJ')) {
+    const parts = key.split('.');
+    if (parts.length === 3) {
+      try {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+          role?: string;
+        };
+        if (payload.role === 'service_role') return 'service_role';
+        if (payload.role === 'anon') return 'anon';
+        if (payload.role === 'authenticated') return 'authenticated';
+      } catch {
+        // Non-standard JWT payload
+      }
+    }
+  }
+  return 'custom';
+}
+
+export function getSupabaseServiceClientRole(): SupabaseDetectedKeyRole {
+  return getSupabaseKeyRole(
+    (process.env.SUPABASE_SERVICE_ROLE_KEY || ENV.SUPABASE_SERVICE_ROLE_KEY || '').trim()
+  );
+}
 
 export function isSupabaseJwtBridgeConfigured(): boolean {
   return ENV.SUPABASE_JWT_SECRET.length >= 16;
@@ -115,7 +156,18 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function isSupabaseAdminConfigured(): boolean {
-  return Boolean(ENV.SUPABASE_URL && ENV.SUPABASE_SERVICE_ROLE_KEY.length > 20);
+  const rawKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    ENV.SUPABASE_SERVICE_ROLE_KEY ||
+    ''
+  ).trim();
+  if (!ENV.SUPABASE_URL || rawKey.length <= 20) return false;
+  const detectedRole = getSupabaseKeyRole(rawKey);
+  // Never allow an anon/publishable or user-authenticated token to masquerade as service_role
+  if (detectedRole === 'anon' || detectedRole === 'authenticated' || detectedRole === 'unconfigured') {
+    return false;
+  }
+  return true;
 }
 
 export function isFirebaseConfigured(): boolean {
@@ -186,8 +238,11 @@ export function assertProductionSecurityConfig(): void {
 
   const signingSecret = (process.env.DOCUMENT_SIGNING_SECRET || '').trim();
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const serviceKeyRole = getSupabaseKeyRole(serviceRoleKey);
   if (bad(signingSecret, 32)) problems.push('DOCUMENT_SIGNING_SECRET (32+ chars required)');
-  if (bad(serviceRoleKey, 20)) problems.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (bad(serviceRoleKey, 20) || serviceKeyRole === 'anon' || serviceKeyRole === 'authenticated') {
+    problems.push('SUPABASE_SERVICE_ROLE_KEY (valid service_role key required)');
+  }
   if (signingSecret && serviceRoleKey && signingSecret === serviceRoleKey) {
     problems.push('DOCUMENT_SIGNING_SECRET must be distinct from SUPABASE_SERVICE_ROLE_KEY');
   }

@@ -1,11 +1,36 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+const RECAPTCHA_SITE_KEY_RE = /^6L[0-9A-Za-z_-]{38}$/;
+
+function resolveEffectiveAppCheckSiteKey(): string | undefined {
+  const procVal = (process.env.VITE_FIREBASE_APP_CHECK_SITE_KEY || '').trim();
+  if (RECAPTCHA_SITE_KEY_RE.test(procVal)) return procVal;
+  const envPath = path.resolve(__dirname, '.env');
+  if (fs.existsSync(envPath)) {
+    const parsed = dotenv.parse(fs.readFileSync(envPath, 'utf8'));
+    const dotEnvVal = (parsed.VITE_FIREBASE_APP_CHECK_SITE_KEY || '').trim();
+    if (RECAPTCHA_SITE_KEY_RE.test(dotEnvVal)) return dotEnvVal;
+  }
+  return undefined;
+}
+
 export default defineConfig(() => {
+  const effectiveAppCheckSiteKey = resolveEffectiveAppCheckSiteKey();
   return {
+    ...(effectiveAppCheckSiteKey
+      ? {
+          define: {
+            'import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY': JSON.stringify(
+              effectiveAppCheckSiteKey
+            ),
+          },
+        }
+      : {}),
     plugins: [
       react(),
       tailwindcss(),

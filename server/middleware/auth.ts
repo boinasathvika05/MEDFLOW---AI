@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import {
   ENV,
@@ -10,6 +10,7 @@ import {
   isSuperAdminHardwareKeyRequired,
 } from '../config/env';
 import { recordAuditLog } from '../services/auditService';
+import { logStructured } from '../utils/logger';
 import {
   checkAndTouchSessionActivity,
   isIpAllowedForSuperAdmin,
@@ -89,25 +90,147 @@ const MFA_ENROLLMENT_ALLOWLIST = new Set([
   '/api/auth/revoke-sessions',
 ]);
 
-// Initialize Firebase Admin SDK with projectId only — verifyIdToken(token) needs ZERO IAM
+let firebaseIamRevocationLookupUnavailable = false;
+
+export type ProfileResolutionFailureCategory =
+  | 'NO_MATCHING_ROW'
+  | 'PERMISSION_DENIED'
+  | 'CONNECTION_ERROR'
+  | 'QUERY_ERROR'
+  | 'PROFILE_MAPPING_ERROR';
+
+export class ProfileResolutionError extends Error {
+  readonly category: ProfileResolutionFailureCategory;
+  readonly table: string;
+  readonly pgCode?: string;
+  readonly httpStatus: number;
+
+  constructor(opts: {
+    category: ProfileResolutionFailureCategory;
+    table: string;
+    message: string;
+    pgCode?: string;
+    httpStatus?: number;
+  }) {
+    super(opts.message);
+    this.name = 'ProfileResolutionError';
+    this.category = opts.category;
+    this.table = opts.table;
+    this.pgCode = opts.pgCode;
+    this.httpStatus =
+      opts.httpStatus ??
+      (opts.category === 'NO_MATCHING_ROW'
+        ? 403
+        : opts.category === 'PERMISSION_DENIED' || opts.category === 'CONNECTION_ERROR'
+          ? 503
+          : 500);
+  }
+}
+
+function classifySupabaseError(
+  table: string,
+  err: { code?: string; message?: string }
+): ProfileResolutionError {
+  const pgCode = err.code || undefined;
+  const rawMessage = err.message || 'Unknown database error';
+  const isPermission =
+    pgCode === '42501' || /permission denied|insufficient privilege/i.test(rawMessage);
+  const isConnection =
+    /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|network|socket|timeout|502|503|504|connection/i.test(
+      rawMessage
+    );
+  const category: ProfileResolutionFailureCategory = isPermission
+    ? 'PERMISSION_DENIED'
+    : isConnection
+      ? 'CONNECTION_ERROR'
+      : 'QUERY_ERROR';
+  return new ProfileResolutionError({
+    category,
+    table,
+    pgCode,
+    message: `Database error on ${table}: ${rawMessage}${pgCode ? ` (code: ${pgCode})` : ''}`,
+  });
+}
+
+export function getFirebaseAdminApp(): App | null {
+  const projectId = getActiveFirebaseProjectId();
+  if (!projectId) return null;
+  const apps = getApps();
+  if (!apps.length) {
+    return initializeApp({ projectId });
+  }
+  const matching = apps.find((a) => a.options.projectId === projectId);
+  if (matching) return matching;
+  return initializeApp({ projectId }, `mediflow-${projectId}`);
+}
+
+// Initialize Firebase Admin SDK with projectId only — verifyIdToken(token, false) needs ZERO IAM
 // and works on both Google-hosted Starter Tier and user-owned projects.
 export function ensureFirebaseAdminInitialized(): boolean {
-  const projectId = getActiveFirebaseProjectId();
-  if (!projectId) return false;
-  if (!getApps().length) {
-    initializeApp({ projectId });
-  }
-  return true;
+  return Boolean(getFirebaseAdminApp());
+}
+
+function isFirebaseIamRevocationCheckEnabled(): boolean {
+  const explicit = (process.env.FIREBASE_ENABLE_IAM_REVOCATION_CHECK || '').trim().toLowerCase();
+  if (explicit === 'true') return true;
+  if (explicit === 'false') return false;
+  return Boolean((process.env.GOOGLE_APPLICATION_CREDENTIALS || '').trim());
 }
 
 const defaultVerifyFirebaseToken: TokenVerifierFn = async (
   idToken: string,
   checkRevoked = true
 ) => {
-  if (!ensureFirebaseAdminInitialized()) {
+  const app = getFirebaseAdminApp();
+  if (!app) {
     throw new Error('Firebase Admin SDK is not initialized.');
   }
-  const decoded = await getAuth().verifyIdToken(idToken, checkRevoked);
+  const adminAuth = getAuth(app);
+
+  // Step 1: Always cryptographically verify the RS256 signature against Google public x509 keys,
+  // token expiration (exp), issued-at (iat), audience (aud === projectId), and issuer
+  // (iss === https://securetoken.google.com/<projectId>). Requires zero IAM credentials.
+  let decoded = await adminAuth.verifyIdToken(idToken, false);
+
+  // Step 2: Only invoke Firebase Auth backend getUser() revocation check when IAM credentials
+  // for the target Firebase project are explicitly configured (GOOGLE_APPLICATION_CREDENTIALS
+  // or FIREBASE_ENABLE_IAM_REVOCATION_CHECK=true). Otherwise MediFlow enforces session
+  // revocation via user_session_revocations + in-memory revocation cutoff in isSessionRevoked().
+  if (
+    checkRevoked &&
+    isFirebaseIamRevocationCheckEnabled() &&
+    !firebaseIamRevocationLookupUnavailable
+  ) {
+    try {
+      decoded = await adminAuth.verifyIdToken(idToken, true);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      const message = err instanceof Error ? err.message : String(err);
+      if (
+        code === 'auth/id-token-revoked' ||
+        code === 'auth/user-disabled' ||
+        code === 'auth/user-not-found'
+      ) {
+        throw err;
+      }
+      const isIamOrAdcLookupError =
+        code === 'auth/internal-error' ||
+        code === 'auth/insufficient-permission' ||
+        code === 'app/invalid-credential' ||
+        /Identity Toolkit API has not been used|PERMISSION_DENIED|insufficient permission|credential/i.test(
+          message
+        );
+      if (!isIamOrAdcLookupError) {
+        throw err;
+      }
+      firebaseIamRevocationLookupUnavailable = true;
+      logStructured('info', 'auth:firebase_iam_revocation_check_fallback', {
+        projectId: app.options.projectId,
+        note: 'Using cryptographic verifyIdToken(token, false) + MediFlow user_session_revocations.',
+      });
+    }
+  }
+
   return {
     uid: decoded.uid,
     email: decoded.email,
@@ -131,7 +254,9 @@ const defaultVerifyFirebaseToken: TokenVerifierFn = async (
  * `user_branch_memberships`, `user_session_revocations`, `patients`, and `doctors`.
  * NEVER trusts frontend role, hospitalId, branchId, or userId.
  */
-const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFirebaseToken) => {
+export const defaultResolveUserProfile: ProfileResolverFn = async (
+  decoded: DecodedFirebaseToken
+) => {
   const email = (decoded.email || '').trim().toLowerCase();
   const configuredOwnerEmail = getPlatformSuperAdminEmail();
   const isOwnerEmail = Boolean(configuredOwnerEmail && email && email === configuredOwnerEmail);
@@ -147,8 +272,16 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
       .eq('firebase_uid', decoded.uid)
       .maybeSingle();
 
+    logStructured(profileErr ? 'error' : 'info', 'auth:profile_query', {
+      table: 'user_profiles',
+      filterField: 'firebase_uid',
+      uid: decoded.uid,
+      rowCount: profile ? 1 : 0,
+      ...(profileErr ? { pgCode: profileErr.code || null, error: profileErr.message } : {}),
+    });
+
     if (profileErr) {
-      throw new Error(`Profile resolution error: ${profileErr.message}`);
+      throw classifySupabaseError('user_profiles', profileErr);
     }
 
     let resolvedProfile = profile;
@@ -171,10 +304,44 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
         .select('firebase_uid, email, full_name, phone, platform_role, email_verified, mfa_enrolled, active')
         .single();
 
-      if (insertErr || !inserted) {
-        throw new Error(`Unable to create trusted user profile: ${insertErr?.message || 'unknown'}`);
+      if (insertErr?.code === '23505') {
+        const { data: racedProfile, error: raceErr } = await sb
+          .from('user_profiles')
+          .select('firebase_uid, email, full_name, phone, platform_role, email_verified, mfa_enrolled, active')
+          .eq('firebase_uid', decoded.uid)
+          .maybeSingle();
+        if (raceErr) {
+          throw classifySupabaseError('user_profiles', raceErr);
+        }
+        resolvedProfile = racedProfile;
+      } else if (insertErr) {
+        logStructured('error', 'auth:profile_bootstrap_failed', {
+          table: 'user_profiles',
+          filterField: 'firebase_uid',
+          uid: decoded.uid,
+          pgCode: insertErr.code || null,
+          error: insertErr.message,
+        });
+        throw classifySupabaseError('user_profiles', insertErr);
+      } else {
+        resolvedProfile = inserted;
       }
-      resolvedProfile = inserted;
+
+      if (!resolvedProfile) {
+        throw new ProfileResolutionError({
+          category: 'NO_MATCHING_ROW',
+          table: 'user_profiles',
+          message: `No row found in user_profiles for firebase_uid=${decoded.uid}.`,
+        });
+      }
+    }
+
+    if (!resolvedProfile.firebase_uid || !resolvedProfile.platform_role) {
+      throw new ProfileResolutionError({
+        category: 'PROFILE_MAPPING_ERROR',
+        table: 'user_profiles',
+        message: 'Resolved user_profiles record is missing required firebase_uid or platform_role.',
+      });
     }
 
     // Hard server invariant: only the single configured owner email may hold platform_super_admin
@@ -267,25 +434,98 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
       sessionRevokedBefore = revQuery.data.revoked_before;
     }
 
-    const [{ data: existingPatientRow }, { data: doctorRow }] = await Promise.all([
+    const [patientRes, doctorRes] = await Promise.all([
       sb.from('patients').select('id').eq('user_uid', decoded.uid).maybeSingle(),
       sb.from('doctors').select('id').eq('user_uid', decoded.uid).maybeSingle(),
     ]);
 
-    let patientId = existingPatientRow?.id ?? null;
+    logStructured(patientRes.error ? 'error' : 'info', 'auth:profile_query', {
+      table: 'patients',
+      filterField: 'user_uid',
+      uid: decoded.uid,
+      rowCount: patientRes.data ? 1 : 0,
+      ...(patientRes.error
+        ? { pgCode: patientRes.error.code || null, error: patientRes.error.message }
+        : {}),
+    });
+
+    if (patientRes.error && resolvedProfile.platform_role === 'patient') {
+      throw classifySupabaseError('patients', patientRes.error);
+    }
+
+    if (doctorRes.error) {
+      logStructured('warn', 'auth:profile_query', {
+        table: 'doctors',
+        filterField: 'user_uid',
+        uid: decoded.uid,
+        rowCount: 0,
+        pgCode: doctorRes.error.code || null,
+        error: doctorRes.error.message,
+      });
+      if (resolvedProfile.platform_role === 'doctor') {
+        throw classifySupabaseError('doctors', doctorRes.error);
+      }
+    }
+
+    const doctorRow = doctorRes.data;
+    let patientId = patientRes.data?.id ?? null;
     if (!patientId && resolvedProfile.platform_role === 'patient') {
-      const { data: createdPatient } = await sb
+      // public.patients.phone is NOT NULL (migration 002); coalesce null phone to '' so
+      // email/password and Google accounts without a phone number bootstrap cleanly.
+      const patientPhone = (resolvedProfile.phone || decoded.phone_number || '').trim();
+      const patientFullName =
+        (resolvedProfile.full_name || decoded.name || 'Verified Patient').trim() ||
+        'Verified Patient';
+
+      const { data: createdPatient, error: createPatientErr } = await sb
         .from('patients')
         .insert({
           user_uid: decoded.uid,
-          full_name: resolvedProfile.full_name || 'Verified Patient',
+          full_name: patientFullName,
           email: resolvedProfile.email || null,
-          phone: resolvedProfile.phone || null,
+          phone: patientPhone,
           active: true,
         })
         .select('id')
         .single();
-      patientId = createdPatient?.id ?? null;
+
+      if (createPatientErr?.code === '23505') {
+        const { data: racedPatient, error: raceFetchErr } = await sb
+          .from('patients')
+          .select('id')
+          .eq('user_uid', decoded.uid)
+          .maybeSingle();
+        if (raceFetchErr) {
+          throw classifySupabaseError('patients', raceFetchErr);
+        }
+        patientId = racedPatient?.id ?? null;
+      } else if (createPatientErr) {
+        logStructured('error', 'auth:patient_bootstrap_failed', {
+          table: 'patients',
+          filterField: 'user_uid',
+          uid: decoded.uid,
+          pgCode: createPatientErr.code || null,
+          error: createPatientErr.message,
+        });
+        throw classifySupabaseError('patients', createPatientErr);
+      } else {
+        patientId = createdPatient?.id ?? null;
+      }
+
+      logStructured('info', 'auth:patient_bootstrap', {
+        table: 'patients',
+        filterField: 'user_uid',
+        uid: decoded.uid,
+        rowCount: patientId ? 1 : 0,
+      });
+
+      if (!patientId) {
+        throw new ProfileResolutionError({
+          category: 'PROFILE_MAPPING_ERROR',
+          table: 'patients',
+          message: 'Patient bootstrap completed without returning a valid patients.id.',
+        });
+      }
     }
 
     // Query patient_hospital_registrations strictly separately from staff memberships
@@ -346,10 +586,7 @@ const defaultResolveUserProfile: ProfileResolverFn = async (decoded: DecodedFire
     return {
       uid: resolvedProfile.firebase_uid,
       email: resolvedProfile.email,
-      emailVerified:
-        decoded.email !== undefined
-          ? decoded.email_verified === true
-          : Boolean(resolvedProfile.email_verified),
+      emailVerified: decoded.email_verified === true || Boolean(resolvedProfile.email_verified),
       fullName: resolvedProfile.full_name,
       phone: resolvedProfile.phone,
       platformRole: resolvedProfile.platform_role as ServerPlatformRole,
@@ -452,7 +689,10 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         requestId: req.requestId,
         ipAddress: req.ip,
         userAgent: req.get('user-agent'),
-        details: { reason: isRevoked ? 'revoked' : isExpired ? 'expired' : 'invalid' },
+        details: {
+          reason: isRevoked ? 'revoked' : isExpired ? 'expired' : 'invalid',
+          ...(code ? { errorCode: code } : {}),
+        },
       });
       res.status(401).json({
         error: isRevoked
@@ -477,10 +717,46 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
     let user: AuthenticatedUser | null;
     try {
       user = await resolveProfile(decoded);
-    } catch {
+    } catch (err: unknown) {
+      if (err instanceof ProfileResolutionError) {
+        logStructured('error', 'auth:profile_resolution_failed', {
+          uid: decoded.uid,
+          category: err.category,
+          table: err.table,
+          pgCode: err.pgCode || null,
+          error: err.message,
+        });
+        res.status(err.httpStatus).json({
+          error: err.message,
+          code: `AUTH_PROFILE_${err.category}`,
+          databaseError: {
+            category: err.category,
+            table: err.table,
+            pgCode: err.pgCode ?? null,
+            message: err.message,
+          },
+        });
+        return;
+      }
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      const isConnection =
+        /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|network|socket|timeout|connection/i.test(
+          rawMessage
+        );
+      logStructured('error', 'auth:profile_resolution_failed', {
+        uid: decoded.uid,
+        category: isConnection ? 'CONNECTION_ERROR' : 'QUERY_ERROR',
+        error: rawMessage,
+      });
       res.status(503).json({
-        error: 'Unable to verify user account profile right now.',
-        code: 'AUTH_PROFILE_UNAVAILABLE',
+        error: rawMessage || 'Unable to verify user account profile right now.',
+        code: isConnection ? 'AUTH_PROFILE_CONNECTION_ERROR' : 'AUTH_PROFILE_UNAVAILABLE',
+        databaseError: {
+          category: isConnection ? 'CONNECTION_ERROR' : 'QUERY_ERROR',
+          table: null,
+          pgCode: null,
+          message: rawMessage,
+        },
       });
       return;
     }
@@ -521,7 +797,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       !decoded.email &&
       Boolean(decoded.phone_number || user.phone);
     const effectiveEmailVerified =
-      decoded.email_verified !== undefined ? decoded.email_verified === true : Boolean(user.emailVerified);
+      decoded.email_verified === true || Boolean(user.emailVerified);
 
     if (!isPhoneOnlyAccount && !effectiveEmailVerified) {
       await recordAuditLog({

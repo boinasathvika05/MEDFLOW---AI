@@ -1263,7 +1263,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return {
         ok: false,
         message:
-          'No verified database patient profile exists for this account. Ensure PostgreSQL is configured and connected.',
+          profile.platformRole !== 'patient'
+            ? `This account has platform role "${profile.platformRole}" and does not have a patient profile.`
+            : 'No verified database patient profile exists for this account. Ensure PostgreSQL is configured and connected.',
       };
     }
 

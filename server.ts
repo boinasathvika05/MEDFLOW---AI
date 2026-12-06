@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type Express } from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ENV, assertProductionSecurityConfig } from './server/config/env';
@@ -103,12 +104,18 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
 async function startServer(): Promise<void> {
   assertProductionSecurityConfig();
   const app = createApp();
+  const httpServer = http.createServer(app);
   const port = ENV.PORT;
 
   if (!ENV.IS_PRODUCTION) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+        watch: hmrDisabled ? null : {},
+      },
       appType: 'custom',
     });
 
@@ -156,7 +163,7 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     logStructured('info', 'mediflow_server_listening', {
       port,
       environment: ENV.IS_PRODUCTION ? 'production' : 'development',

@@ -397,7 +397,7 @@ export const MediFlowControlCenter: React.FC = () => {
           )}
 
           <div className="pt-3 border-t border-slate-800 text-[11px] text-slate-500 space-y-1">
-            <p>Project: {diagnostics.projectId} · App Check: {diagnostics.appCheckInitialized ? 'Active' : 'Site key pending'}</p>
+            <p>Project: {diagnostics.projectId} · App Check: {diagnostics.appCheckInitialized ? 'Active' : diagnostics.recaptchaSiteKeyConfigured ? 'Configured (preview-safe)' : 'Site key pending'}</p>
             <p>All login attempts and privileged actions are recorded in immutable audit logs.</p>
           </div>
         </div>
