@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createOwnerEntryGate, withOwnerFlags } from './server/middleware/ownerEntry';
 import { startAuditChainWatchdog } from './server/services/auditWatchdog';
 import { createAppCheckMiddleware } from './server/middleware/appCheck';
 import { ENV, assertProductionSecurityConfig } from './server/config/env';
@@ -98,6 +99,13 @@ async function startServer(): Promise<void> {
       appType: 'custom',
     });
 
+    // Secret owner entrance (no-op unless SUPER_ADMIN_LOGIN_PATH is set)
+    app.use(
+      createOwnerEntryGate(async (req) => {
+        const raw = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
+        return vite.transformIndexHtml(req.originalUrl, raw);
+      })
+    );
     app.use(vite.middlewares);
 
     // Serve the separately deployable MediFlow Control Center frontend at /control-center
@@ -117,7 +125,7 @@ async function startServer(): Promise<void> {
       try {
         const htmlPath = path.resolve(__dirname, 'index.html');
         const raw = fs.readFileSync(htmlPath, 'utf-8');
-        const transformed = await vite.transformIndexHtml(req.originalUrl, raw);
+        const transformed = withOwnerFlags(await vite.transformIndexHtml(req.originalUrl, raw), false);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
       } catch (err) {
         next(err);
@@ -125,14 +133,21 @@ async function startServer(): Promise<void> {
     });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    const readIndex = async () => fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+    // Secret owner entrance must run before static files / SPA fallback (no-op unless SUPER_ADMIN_LOGIN_PATH is set)
+    app.use(createOwnerEntryGate(readIndex));
+    app.use(express.static(distPath, { index: false }));
 
     app.get(['/control-center', '/control-center/*'], (_req, res) => {
       res.sendFile(path.join(distPath, 'control-center.html'));
     });
 
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.get('*', async (_req, res, next) => {
+      try {
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(withOwnerFlags(await readIndex(), false));
+      } catch (err) {
+        next(err);
+      }
     });
   }
 

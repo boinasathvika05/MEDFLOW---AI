@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
+import { isOwnerHidden } from '../../lib/ownerEntry';
 import { AuroraBackground } from '../ui/AuroraBackground';
 import { FloatingField } from '../ui/FloatingField';
 import {
@@ -141,7 +142,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
     setView(next);
     if (typeof window !== 'undefined') {
       const targetPath = next === 'landing' ? '/' : LOGIN_PATHS[next];
-      if (window.location.pathname !== targetPath) {
+      const hideOwnerUrl = next === 'super-admin-login' && isOwnerHidden();
+      if (!hideOwnerUrl && window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
     }

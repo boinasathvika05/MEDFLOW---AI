@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MediFlowProvider, useMediFlow } from './context/MediFlowContext';
 import { AuroraBackground } from './components/ui/AuroraBackground';
+import { isOwnerEntry, isOwnerHidden } from './lib/ownerEntry';
 import { ToastStack } from './components/ui/ToastStack';
 import { AuthFlow } from './components/auth/AuthFlow';
 import { DemoControlDashboard } from './components/demo/DemoControlDashboard';
@@ -37,13 +38,29 @@ const MediFlowRouter: React.FC = () => {
 
     const evaluateUnauthPath = () => {
       const pathname = window.location.pathname;
+      if (isOwnerEntry()) {
+        // Secret owner entrance: open the super admin login without revealing a public URL for it.
+        setUnauthRedirect({ portal: 'super-admin-login' });
+        return;
+      }
       const directLogin = parseLoginTargetFromPath(pathname);
+      if (directLogin === 'super-admin-login' && isOwnerHidden()) {
+        window.history.replaceState({}, '', '/');
+        setUnauthRedirect({});
+        return;
+      }
       if (directLogin) {
         setUnauthRedirect({ portal: directLogin });
         return;
       }
 
       const decision = evaluatePortalRouteAccess(null, pathname);
+      if (!decision.allowed && decision.targetRole === 'super-admin' && isOwnerHidden()) {
+        // Do not reveal that a super admin portal exists to anonymous visitors.
+        window.history.replaceState({}, '', '/');
+        setUnauthRedirect({});
+        return;
+      }
       if (!decision.allowed && decision.targetRole) {
         const loginTarget = ROLE_TO_LOGIN_TARGET[decision.targetRole];
         setUnauthRedirect({
