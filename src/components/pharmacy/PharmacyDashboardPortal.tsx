@@ -16,6 +16,7 @@ import {
 import { useMediFlow } from '../../context/MediFlowContext';
 import { PharmacyBillRecord, SmartPharmacyOrder } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { Paginated } from '../ui/Pagination';
 
 export type PharmacySectionId =
   | 'new-requests'
@@ -221,7 +222,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
     }
     return (
       <div className="space-y-3">
-        {orders.map((order) => {
+        {<Paginated items={orders} pageSize={8}>{(pageItems) => pageItems.map((order) => {
           const bill = order.billId
             ? state.pharmacyBills.find((b) => b.id === order.billId)
             : null;
@@ -364,7 +365,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
               </div>
             </div>
           );
-        })}
+        })}</Paginated>}
       </div>
     );
   };
@@ -490,7 +491,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EDF2EF]">
-                  {branchInventory.map((inv) => {
+                  {<Paginated items={branchInventory} pageSize={12} inTable>{(pageItems) => pageItems.map((inv) => {
                     const low = inv.availableQuantity <= inv.reorderLevel;
                     return (
                       <tr key={inv.id} className="hover:bg-[#FAFDFB]">
@@ -545,7 +546,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
                         </td>
                       </tr>
                     );
-                  })}
+                  })}</Paginated>}
                 </tbody>
               </table>
             </div>
@@ -591,7 +592,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
             {branchBills.length === 0 ? (
               <div className="p-6 text-[#546860]">No pharmacy bills generated for this branch yet.</div>
             ) : (
-              branchBills.map((bill) => (
+              <Paginated items={branchBills} pageSize={8}>{(pageItems) => pageItems.map((bill) => (
                 <div
                   key={bill.id}
                   className="p-4 flex flex-wrap items-center justify-between gap-3"
@@ -620,7 +621,7 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
                     </button>
                   </div>
                 </div>
-              ))
+              ))}</Paginated>
             )}
           </div>
         </div>

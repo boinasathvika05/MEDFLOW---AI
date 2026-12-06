@@ -22,6 +22,8 @@ import {
 } from '../../types/mediflow';
 import { buildSafeDemoPdfDataUrl, validateMedicalUploadFile } from '../../services/cryptoUtils';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { Paginated } from '../ui/Pagination';
+import { FileReadProgress } from '../ui/FileReadProgress';
 
 interface PatientPharmacyPortalProps {
   patientId: string;
@@ -72,6 +74,8 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
     previewDataUrl: string;
   } | null>(null);
   const [rxError, setRxError] = useState('');
+  const [readPct, setReadPct] = useState<number | null>(null);
+  const [readName, setReadName] = useState('');
 
   // Method 2: Search Medicines & Cart
   const [medSearch, setMedSearch] = useState('');
@@ -125,6 +129,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
 
   const handleRxFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     setRxError('');
+    setReadPct(null);
     const file = e.target.files?.[0];
     if (!file) return;
     const check = validateMedicalUploadFile({
@@ -138,7 +143,14 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
       return;
     }
     const reader = new FileReader();
+    setReadName(file.name);
+    setReadPct(0);
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable) setReadPct(Math.round((ev.loaded / ev.total) * 100));
+    };
+    reader.onerror = () => setReadPct(null);
     reader.onload = () => {
+      setReadPct(100);
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       const valid = validateMedicalUploadFile({
         fileName: file.name,
@@ -381,7 +393,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               You have no pharmacy orders yet. Upload a prescription or search available medicines to place a request.
             </div>
           ) : (
-            myOrders.map((order) => {
+            <Paginated items={myOrders} pageSize={6}>{(pageItems) => pageItems.map((order) => {
               const bill = order.billId
                 ? state.pharmacyBills.find((b) => b.id === order.billId)
                 : null;
@@ -543,7 +555,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                   </div>
                 </div>
               );
-            })
+            })}</Paginated>
           )}
         </div>
       )}
@@ -579,6 +591,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               onChange={handleRxFileSelect}
               className="w-full text-xs text-[#3C5048] file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#ECF6F2] file:text-[#0F7655]"
             />
+              <FileReadProgress pct={readPct} fileName={readName} />
             {rxFile ? (
               <p className="text-xs text-[#0F7655] font-mono mt-1">
                 Attached: {rxFile.fileName} ({Math.round(rxFile.fileSizeBytes / 1024)} KB)
@@ -856,6 +869,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                   onChange={handleRxFileSelect}
                   className="w-full text-[11px]"
                 />
+                  <FileReadProgress pct={readPct} fileName={readName} />
                 {!rxFile && (
                   <button
                     type="button"

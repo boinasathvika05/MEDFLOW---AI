@@ -28,6 +28,8 @@ import {
   validateMedicalUploadFile,
 } from '../../services/cryptoUtils';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { Paginated } from '../ui/Pagination';
+import { FileReadProgress } from '../ui/FileReadProgress';
 
 interface EphemeralCodeBanner {
   requestId: string;
@@ -71,6 +73,8 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
 
   // Upload form state
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [readPct, setReadPct] = useState<number | null>(null);
+  const [readName, setReadName] = useState('');
   const [docTitle, setDocTitle] = useState('');
   const [docCategory, setDocCategory] = useState<MedicalDocumentCategory>('Previous Prescriptions');
   const [docDate, setDocDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -163,7 +167,14 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
       return;
     }
     const reader = new FileReader();
+    setReadName(file.name);
+    setReadPct(0);
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable) setReadPct(Math.round((ev.loaded / ev.total) * 100));
+    };
+    reader.onerror = () => setReadPct(null);
     reader.onload = () => {
+      setReadPct(100);
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       const payloadCheck = validateMedicalUploadFile({
         fileName: file.name,
@@ -225,6 +236,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
     setDocTitle('');
     setDocSummary('');
     setSelectedFile(null);
+    setReadPct(null);
     setUploadOpen(false);
   };
 
@@ -474,7 +486,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                   No medical documents found in this category. Upload PDF, JPG, or PNG records using the button above.
                 </div>
               ) : (
-                filteredDocuments.map((doc) => {
+                <Paginated items={filteredDocuments} pageSize={8}>{(pageItems) => pageItems.map((doc) => {
                   const normCat = doc.normalizedCategory ?? normalizeMedicalCategory(doc.category);
                   return (
                     <div
@@ -524,7 +536,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                       </div>
                     </div>
                   );
-                })
+                })}</Paginated>
               )}
             </div>
           </div>
@@ -629,7 +641,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                   No doctors have requested access to your medical documents yet.
                 </div>
               ) : (
-                myRequests.map((req) => {
+                <Paginated items={myRequests} pageSize={6}>{(pageItems) => pageItems.map((req) => {
                   const activeCode = state.documentAuthCodes.find(
                     (c) => c.requestId === req.id && c.status === 'ACTIVE'
                   );
@@ -731,7 +743,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                       )}
                     </div>
                   );
-                })
+                })}</Paginated>
               )}
             </div>
           </div>
@@ -841,7 +853,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
               <span className="text-[11px] text-[#546860]">Read-only · Tamper-resistant history</span>
             </div>
             <div className="divide-y divide-[#EDF2EF] max-h-96 overflow-y-auto">
-              {myAuditEvents.map((ev) => (
+              {<Paginated items={myAuditEvents} pageSize={10}>{(pageItems) => pageItems.map((ev) => (
                 <div
                   key={ev.id}
                   className="px-5 py-3 flex flex-wrap items-start justify-between gap-3 text-xs"
@@ -861,7 +873,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                     {new Date(ev.timestampUtc).toLocaleString()}
                   </span>
                 </div>
-              ))}
+              ))}</Paginated>}
             </div>
           </div>
         </div>
@@ -933,6 +945,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 onChange={handleFileChange}
                 className="w-full text-xs text-[#3C5048] file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#ECF6F2] file:text-[#0F7655] hover:file:bg-[#DDF0E8]"
               />
+                <FileReadProgress pct={readPct} fileName={readName} />
               {selectedFile ? (
                 <p className="text-[11px] text-[#0F7655] mt-1 font-mono">
                   Ready: {selectedFile.fileName} ({Math.round(selectedFile.fileSizeBytes / 1024)} KB)

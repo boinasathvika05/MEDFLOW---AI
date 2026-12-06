@@ -71,3 +71,47 @@ export const Pagination: React.FC<{
     </nav>
   );
 };
+
+/**
+ * Drop-in pagination for any list. Hooks live inside so it can wrap an existing
+ * `items.map(...)`: <Paginated items={rows}>{(page) => page.map(...)}</Paginated>.
+ * Renders nothing extra while the list fits on one page, so small lists look unchanged.
+ * Clamps the page automatically when items are added/removed or filtered.
+ */
+export function Paginated<T>({
+  items,
+  pageSize = 10,
+  inTable = false,
+  children,
+}: {
+  items: readonly T[];
+  pageSize?: number;
+  /** Render the pager as a table row (use when wrapping <tbody> rows). */
+  inTable?: boolean;
+  children: (pageItems: T[]) => React.ReactNode;
+}) {
+  const [page, setPage] = React.useState(1);
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const current = Math.min(page, totalPages);
+  const start = (current - 1) * pageSize;
+  const slice = items.slice(start, start + pageSize);
+  const pager =
+    totalPages > 1 ? (
+      <div className="flex items-center justify-between gap-3 px-3 py-3 flex-wrap">
+        <p className="text-[11px] text-slate-500 tabular-nums">
+          Showing {start + 1}–{Math.min(start + pageSize, items.length)} of {items.length}
+        </p>
+        <Pagination page={current} totalPages={totalPages} onChange={setPage} />
+      </div>
+    ) : null;
+  return (
+    <>
+      {children(slice)}
+      {pager && (inTable ? (
+        <tr>
+          <td colSpan={99}>{pager}</td>
+        </tr>
+      ) : pager)}
+    </>
+  );
+}
