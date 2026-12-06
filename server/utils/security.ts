@@ -2,6 +2,13 @@ import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ENV } from '../config/env';
 import { MemoryRateLimitStore, getRateLimitStore } from './rateLimitStore';
+export {
+  isPrivateOrReservedIp,
+  validateOutboundUrl,
+  safeServerFetch,
+  type OutboundUrlValidationOptions,
+  type OutboundUrlValidationResult,
+} from './networkSafety';
 
 /**
  * Secure HTTP headers.
@@ -10,25 +17,35 @@ import { MemoryRateLimitStore, getRateLimitStore } from './rateLimitStore';
  * Set CSP_REPORT_ONLY=true to trial the policy without enforcing it.
  */
 function buildContentSecurityPolicy(): string {
-  const supabaseOrigin = ENV.SUPABASE_URL ? new URL(ENV.SUPABASE_URL).origin : '';
+  const rawSbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || ENV.SUPABASE_URL || '').trim();
+  let supabaseOrigin = '';
+  try {
+    if (rawSbUrl && !rawSbUrl.includes('YOUR_PROJECT_REF')) {
+      supabaseOrigin = new URL(rawSbUrl).origin;
+    }
+  } catch {
+    supabaseOrigin = '';
+  }
   const supabaseWs = supabaseOrigin.replace(/^http/, 'ws');
   const connect = [
     "'self'",
     'https://*.googleapis.com',
     'https://*.firebaseio.com',
+    'wss://*.firebaseio.com',
     'https://*.firebaseapp.com',
     'https://*.gstatic.com',
+    'https://www.google.com/recaptcha/',
     supabaseOrigin,
     supabaseWs,
   ].filter(Boolean);
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     `connect-src ${connect.join(' ')}`,
-    "frame-src https://*.firebaseapp.com https://accounts.google.com",
+    "frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -38,12 +55,13 @@ function buildContentSecurityPolicy(): string {
 }
 
 export function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction): void {
+  const isProd = process.env.NODE_ENV === 'production' || ENV.IS_PRODUCTION;
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  if (ENV.IS_PRODUCTION) {
+  if (isProd) {
     const reportOnly = process.env.CSP_REPORT_ONLY === 'true';
     res.setHeader(
       reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy',
@@ -62,15 +80,17 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
  * localhost origins are allowed outside production only.
  */
 export function corsMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const isProd = process.env.NODE_ENV === 'production' || ENV.IS_PRODUCTION;
   const origin = req.headers.origin;
   const allowedOrigins = new Set<string>();
-  if (!ENV.IS_PRODUCTION) {
+  if (!isProd) {
     allowedOrigins.add('http://localhost:3000');
     allowedOrigins.add('http://127.0.0.1:3000');
   }
-  if (ENV.APP_URL) {
+  const appUrl = (process.env.APP_URL || ENV.APP_URL || '').trim();
+  if (appUrl && !appUrl.includes('*')) {
     try {
-      allowedOrigins.add(new URL(ENV.APP_URL).origin);
+      allowedOrigins.add(new URL(appUrl).origin);
     } catch {
       // ignore invalid APP_URL
     }
@@ -79,7 +99,14 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
-  for (const o of extraOrigins) allowedOrigins.add(o);
+  for (const o of extraOrigins) {
+    if (o.includes('*')) continue;
+    try {
+      allowedOrigins.add(new URL(o).origin);
+    } catch {
+      // ignore malformed origin entries
+    }
+  }
 
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -216,3 +243,94 @@ export function safeErrorHandler(
     requestId: req.requestId,
   });
 }
+
+/**
+ * Escapes PostgreSQL LIKE / ILIKE wildcards (%, _, \) so user-supplied search terms
+ * are matched as literal substrings rather than wildcard patterns.
+ */
+export function escapeSqlLikePattern(raw: string): string {
+  return String(raw || '').replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+export interface JsonComplexityLimits {
+  maxDepth?: number;
+  maxKeys?: number;
+  maxArrayLength?: number;
+}
+
+/**
+ * Stack-safe iterative inspector rejecting deeply nested JSON, excessive object key counts,
+ * or oversized arrays before business logic runs.
+ */
+export function inspectJsonComplexity(
+  root: unknown,
+  limits: JsonComplexityLimits = {}
+): { ok: true } | { ok: false; reason: string } {
+  if (root === null || root === undefined || typeof root !== 'object') {
+    return { ok: true };
+  }
+  const maxDepth = limits.maxDepth ?? 16;
+  const maxKeys = limits.maxKeys ?? 2500;
+  const maxArrayLength = limits.maxArrayLength ?? 500;
+
+  const stack: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 1 }];
+  let totalKeys = 0;
+
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    const { node, depth } = current;
+    if (node === null || typeof node !== 'object') continue;
+
+    if (depth > maxDepth) {
+      return { ok: false, reason: `JSON nesting depth exceeds maximum allowed (${maxDepth}).` };
+    }
+
+    if (Array.isArray(node)) {
+      if (node.length > maxArrayLength) {
+        return { ok: false, reason: `JSON array length exceeds maximum allowed (${maxArrayLength}).` };
+      }
+      totalKeys += node.length;
+      if (totalKeys > maxKeys) {
+        return { ok: false, reason: `JSON payload complexity exceeds maximum key/element limit (${maxKeys}).` };
+      }
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        if (item !== null && typeof item === 'object') {
+          stack.push({ node: item, depth: depth + 1 });
+        }
+      }
+    } else {
+      const entries = Object.entries(node as Record<string, unknown>);
+      totalKeys += entries.length;
+      if (totalKeys > maxKeys) {
+        return { ok: false, reason: `JSON payload complexity exceeds maximum key/element limit (${maxKeys}).` };
+      }
+      for (const [k, v] of entries) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
+          return { ok: false, reason: `Forbidden property key "${k}" in JSON payload.` };
+        }
+        if (v !== null && typeof v === 'object') {
+          stack.push({ node: v, depth: depth + 1 });
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
+export function jsonComplexityMiddleware(
+  limits: JsonComplexityLimits = {}
+): (req: Request, res: Response, next: NextFunction) => void {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (req.body !== undefined && req.body !== null && typeof req.body === 'object') {
+      const check = inspectJsonComplexity(req.body, limits);
+      if (!check.ok) {
+        res.status(400).json({ error: check.reason, code: 'PAYLOAD_TOO_COMPLEX' });
+        return;
+      }
+    }
+    next();
+  };
+}
+

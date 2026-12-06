@@ -3,6 +3,12 @@ import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import {
+  can,
+  getAuthorizedHospitalIds,
+  RouteSchemas,
+  validateRequest,
+} from '../services/authorizationPolicy';
 import { revokeUserSessions } from '../services/sessionSecurityService';
 import {
   createPrivateSignedUrl,
@@ -10,17 +16,7 @@ import {
   uploadPrivateDocument,
   validateAndDecodeUpload,
 } from '../services/storageService';
-import { createRateLimiter, isValidUuid } from '../utils/security';
-import {
-  validateBody,
-  adminAssignBody,
-  applicationDecisionBody,
-  documentUploadBody,
-  hospitalApplicationBody,
-  hospitalStatusBody,
-  simpleUploadBody,
-  superAdminPromoteBody,
-} from '../utils/validate';
+import { createRateLimiter } from '../utils/security';
 
 const SECURITY_FEED_ACTIONS = [
   'AUTH_NEW_DEVICE_LOGIN',
@@ -30,6 +26,7 @@ const SECURITY_FEED_ACTIONS = [
   'CONTROL_CENTER_ACCESS',
   'SUPER_ADMIN_IP_DENIED',
   'SUPER_ADMIN_MFA_REQUIRED',
+  'CONTROL_CENTER_MFA_REQUIRED',
   'SUPER_ADMIN_HARDWARE_KEY_REQUIRED',
   'SUPER_ADMIN_PROMOTION_BLOCKED',
   'UNAUTHORIZED_SUPER_ADMIN_ACCESS',
@@ -42,17 +39,41 @@ const SECURITY_FEED_ACTIONS = [
 export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
-  // Unauthenticated endpoint that writes an audit row: cap it so it cannot flood the audit log.
-  const promoteLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 10, keyPrefix: 'super-admin-promote' });
+  const onboardingAppLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 15,
+    keyPrefix: 'platform-onboarding-app',
+  });
+  const platformUploadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'platform-upload',
+  });
+  const platformSignedUrlLimiter = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    keyPrefix: 'platform-signed-url',
+  });
+
+  // Unauthenticated endpoint: cap attempts hard so it cannot be used for probing or log flooding
+  const promoteLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 10,
+    keyPrefix: 'platform-promote-attempt',
+  });
 
   // Permanently block any attempt to create or promote another Platform Super Admin
-  router.post('/api/platform/super-admin/promote', promoteLimiter, validateBody(superAdminPromoteBody), async (req: Request, res: Response) => {
+  router.post(
+    '/api/platform/super-admin/promote',
+    promoteLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.superAdminPromoteAttemptBody }),
+    async (req: Request, res: Response) => {
     await recordAuditLog({
       actorUid: req.authUser?.uid ?? null,
       actorRole: req.authUser?.platformRole ?? 'anonymous',
       action: 'SUPER_ADMIN_PROMOTION_BLOCKED',
       targetType: 'user_profiles',
-      targetId: String(req.body?.email || 'unknown'),
+      targetId: String(req.body?.email || 'unknown').slice(0, 200),
       outcome: 'DENIED',
       requestId: req.requestId,
     });
@@ -68,10 +89,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/platform/hospitals/generate-id',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.emptyBody }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
-      let mediflowRegNumber = '';
-
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({
@@ -87,8 +107,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         });
         return;
       }
-      mediflowRegNumber = data;
-
+      const mediflowRegNumber = data;
       const hospitalUuid = crypto.randomUUID();
       const branchUuid = crypto.randomUUID();
       const branchCode = `BR-${mediflowRegNumber.slice(-4)}-01`;
@@ -117,10 +136,12 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
-  // List hospitals (Super Admin sees all with pagination; Hospital Admin sees assigned hospital only)
+  // List hospitals (Super Admin sees all with pagination; other staff see authorized hospitals only)
   router.get(
     '/api/platform/hospitals',
     auth.authenticateFirebaseUser,
+    auth.authorize('platform:list_hospitals'),
+    validateRequest({ query: RouteSchemas.paginationQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
@@ -142,11 +163,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         .range(offset, offset + limit - 1);
 
       if (user.platformRole !== 'platform_super_admin') {
-        const activeHospitalIds = user.memberships
-          .filter((m) => m.active && m.hospitalOperationalActive)
-          .map((m) => m.hospitalId);
+        const activeHospitalIds = getAuthorizedHospitalIds(user);
         if (activeHospitalIds.length === 0) {
-          res.json({ items: [], total: 0 });
+          res.json({ items: [], total: 0, limit, offset });
           return;
         }
         query = query.in('id', activeHospitalIds);
@@ -167,18 +186,18 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
     auth.requireRecentReauth(),
-    validateBody(hospitalStatusBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.hospitalStatusBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { action, reason } = req.body as {
-        action?: 'ACTIVATE' | 'SUSPEND' | 'DEACTIVATE';
+        action: 'ACTIVATE' | 'SUSPEND' | 'DEACTIVATE';
         reason?: string;
       };
-
-      if (!isValidUuid(hospitalId) || !action || !['ACTIVATE', 'SUSPEND', 'DEACTIVATE'].includes(action)) {
-        res.status(400).json({ error: 'Valid hospitalId UUID and action (ACTIVATE|SUSPEND|DEACTIVATE) required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -224,6 +243,8 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.get(
     '/api/platform/applications',
     auth.authenticateFirebaseUser,
+    auth.authorize('platform:list_applications'),
+    validateRequest({ query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const sb = getSupabaseServerClient();
@@ -232,7 +253,10 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      let query = sb.from('hospital_applications').select('*', { count: 'exact' }).order('created_at', { ascending: false });
+      let query = sb
+        .from('hospital_applications')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false });
       if (user.platformRole !== 'platform_super_admin') {
         query = query.eq('applicant_uid', user.uid);
       }
@@ -249,13 +273,16 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/platform/applications',
     auth.authenticateFirebaseUser,
-    validateBody(hospitalApplicationBody), async (req: Request, res: Response) => {
+    onboardingAppLimiter,
+    auth.authorize('platform:create_application'),
+    validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.createApplicationBody }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const body = req.body as {
-        legalName?: string;
-        displayName?: string;
+        legalName: string;
+        displayName: string;
         hospitalType?: string;
-        governmentRegNumber?: string;
+        governmentRegNumber: string;
         registrationAuthority?: string;
         address?: string;
         state?: string;
@@ -274,18 +301,45 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         status?: 'DRAFT' | 'SUBMITTED' | 'RESUBMITTED';
       };
 
-      if (!body.legalName?.trim() || !body.displayName?.trim() || !body.governmentRegNumber?.trim()) {
-        res.status(400).json({ error: 'legalName, displayName, and governmentRegNumber are required.' });
-        return;
-      }
-
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase PostgreSQL database is not configured.' });
         return;
       }
 
+      const normalizedRegNum = body.governmentRegNumber.trim();
       const status = body.status === 'DRAFT' || body.status === 'RESUBMITTED' ? body.status : 'SUBMITTED';
+
+      const { data: existingHospital } = await sb
+        .from('hospitals')
+        .select('id')
+        .eq('government_reg_number', normalizedRegNum)
+        .maybeSingle();
+      if (existingHospital) {
+        res.status(409).json({
+          error: 'A hospital with this government registration number is already registered.',
+          code: 'HOSPITAL_ALREADY_REGISTERED',
+        });
+        return;
+      }
+
+      if (status !== 'RESUBMITTED') {
+        const { data: existingApps } = await sb
+          .from('hospital_applications')
+          .select('id, status')
+          .eq('government_reg_number', normalizedRegNum);
+        const blockingApp = (existingApps ?? []).find((a: { status?: string }) =>
+          ['SUBMITTED', 'PENDING_REVIEW', 'RESUBMITTED', 'APPROVED'].includes(String(a.status || '').toUpperCase())
+        );
+        if (blockingApp) {
+          res.status(409).json({
+            error: 'An active or approved hospital onboarding application already exists for this registration number.',
+            code: 'DUPLICATE_HOSPITAL_APPLICATION',
+          });
+          return;
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const { data, error } = await sb
         .from('hospital_applications')
@@ -302,10 +356,24 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
           pin_code: body.pinCode?.trim() || '',
           official_email: body.officialEmail?.trim() || user.email || '',
           official_phone: body.officialPhone?.trim() || '',
-          representative_name: (body.representativeName || body.applicantName || user.fullName || 'Hospital Applicant').trim(),
-          representative_designation: (body.representativeDesignation || body.applicantRole || 'Hospital Director').trim(),
+          representative_name: (
+            body.representativeName ||
+            body.applicantName ||
+            user.fullName ||
+            'Hospital Applicant'
+          ).trim(),
+          representative_designation: (
+            body.representativeDesignation ||
+            body.applicantRole ||
+            'Hospital Director'
+          ).trim(),
           representative_email: (body.representativeEmail || user.email || body.officialEmail || '').trim(),
-          representative_phone: (body.representativePhone || body.applicantPhone || body.officialPhone || '').trim(),
+          representative_phone: (
+            body.representativePhone ||
+            body.applicantPhone ||
+            body.officialPhone ||
+            ''
+          ).trim(),
           branch_count: Math.max(1, Math.floor(Number(body.branchCount) || 1)),
           status,
           submitted_at: status === 'DRAFT' ? null : nowIso,
@@ -338,22 +406,18 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/platform/applications/:applicationId/decision',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
-    validateBody(applicationDecisionBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.applicationParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.applicationDecisionBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { applicationId } = req.params;
       const { decision, notes } = req.body as {
-        decision?: 'APPROVED' | 'REJECTED' | 'ADDITIONAL_DOCUMENTS_REQUIRED' | 'PENDING_REVIEW';
+        decision: 'APPROVED' | 'REJECTED' | 'ADDITIONAL_DOCUMENTS_REQUIRED' | 'PENDING_REVIEW';
         notes?: string;
       };
-
-      if (
-        !isValidUuid(applicationId) ||
-        !decision ||
-        !['APPROVED', 'REJECTED', 'ADDITIONAL_DOCUMENTS_REQUIRED', 'PENDING_REVIEW'].includes(decision)
-      ) {
-        res.status(400).json({ error: 'Valid applicationId UUID and decision are required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -365,9 +429,23 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         .from('hospital_applications')
         .select('*')
         .eq('id', applicationId)
-        .single();
+        .maybeSingle();
       if (fetchErr || !appRow) {
         res.status(404).json({ error: 'Hospital application not found.' });
+        return;
+      }
+      if (appRow.status === 'APPROVED') {
+        res.status(409).json({
+          error: 'This hospital application has already been approved and provisioned.',
+          code: 'APPLICATION_ALREADY_APPROVED',
+        });
+        return;
+      }
+      if (appRow.status === 'REJECTED' && decision === 'APPROVED') {
+        res.status(409).json({
+          error: 'A rejected hospital application must be resubmitted before it can be approved.',
+          code: 'INVALID_APPLICATION_TRANSITION',
+        });
         return;
       }
 
@@ -428,7 +506,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
           reviewer_notes: notes ?? appRow.reviewer_notes,
           rejection_reason: decision === 'REJECTED' ? notes || 'Application rejected.' : appRow.rejection_reason,
           additional_docs_requested_note:
-            decision === 'ADDITIONAL_DOCUMENTS_REQUIRED' ? notes || 'Additional documents required.' : null,
+            decision === 'ADDITIONAL_DOCUMENTS_REQUIRED'
+              ? notes || 'Additional documents required.'
+              : null,
           reviewed_at: nowIso,
           reviewed_by_uid: user.uid,
           updated_at: nowIso,
@@ -469,22 +549,42 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
     auth.requireRecentReauth(),
-    validateBody(adminAssignBody), async (req: Request, res: Response) => {
+    validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.assignAdminBody }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, targetUid, branchId } = req.body as {
-        hospitalId?: string;
-        targetUid?: string;
+        hospitalId: string;
+        targetUid: string;
         branchId?: string;
       };
-      if (!isValidUuid(hospitalId) || !targetUid?.trim()) {
-        res.status(400).json({ error: 'Valid hospitalId UUID and targetUid are required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase server database not configured.' });
         return;
+      }
+
+      const { data: hospRow } = await sb
+        .from('hospitals')
+        .select('id')
+        .eq('id', hospitalId)
+        .maybeSingle();
+      if (!hospRow) {
+        res.status(404).json({ error: 'Hospital not found.' });
+        return;
+      }
+
+      if (branchId) {
+        const { data: branchRow } = await sb
+          .from('hospital_branches')
+          .select('id, hospital_id')
+          .eq('id', branchId)
+          .eq('hospital_id', hospitalId)
+          .maybeSingle();
+        if (!branchRow) {
+          res.status(404).json({ error: 'Branch not found in this hospital.' });
+          return;
+        }
       }
 
       const { data, error } = await sb
@@ -493,9 +593,11 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
           {
             user_uid: targetUid.trim(),
             hospital_id: hospitalId,
-            branch_id: branchId && isValidUuid(branchId) ? branchId : null,
+            branch_id: branchId || null,
             role: 'hospital_admin',
             active: true,
+            membership_status: 'APPROVED',
+            all_branches_access: !branchId,
             assigned_by_uid: user.uid,
             revoked_at: null,
           },
@@ -530,6 +632,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         targetType: 'hospital_memberships',
         targetId: data.id,
         hospitalId,
+        branchId: branchId || null,
         outcome: 'SUCCESS',
         requestId: req.requestId,
       });
@@ -543,13 +646,10 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
     auth.requireRecentReauth(),
+    validateRequest({ params: RouteSchemas.membershipIdParam, query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { membershipId } = req.params;
-      if (!isValidUuid(membershipId)) {
-        res.status(400).json({ error: 'Valid membershipId UUID is required.' });
-        return;
-      }
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase server database not configured.' });
@@ -558,7 +658,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       const { data, error } = await sb
         .from('hospital_memberships')
-        .update({ active: false, revoked_at: new Date().toISOString() })
+        .update({ active: false, membership_status: 'REVOKED', revoked_at: new Date().toISOString() })
         .eq('id', membershipId)
         .select()
         .single();
@@ -568,7 +668,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      // Force immediate re-login / session termination for revoked Hospital Admin
       await revokeUserSessions({
         targetUid: data.user_uid,
         actorUid: user.uid,
@@ -601,22 +700,18 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/platform/documents/upload',
     auth.authenticateFirebaseUser,
-    validateBody(documentUploadBody), async (req: Request, res: Response) => {
+    platformUploadLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.uploadPlatformDocBody }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { applicationId, fileName, mimeType, base64Data, documentType } = req.body as {
-        applicationId?: string;
-        fileName?: string;
-        mimeType?: string;
-        base64Data?: string;
+        applicationId: string;
+        fileName: string;
+        mimeType: string;
+        base64Data: string;
         documentType?: string;
       };
 
-      if (!isValidUuid(applicationId) || !fileName || !mimeType || !base64Data) {
-        res.status(400).json({ error: 'Valid applicationId UUID, fileName, mimeType, and base64Data are required.' });
-        return;
-      }
-
-      // Fail fast on disallowed MIME types, oversized payloads, or spoofed magic bytes before querying DB
       const precheck = validateAndDecodeUpload({
         bucket: 'hospital-verification-docs',
         fileName,
@@ -634,7 +729,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      // Enforce strict ownership: only the application's applicant or Platform Super Admin may upload verification docs
       if (user.platformRole !== 'platform_super_admin') {
         const { data: appRow } = await sb
           .from('hospital_applications')
@@ -642,7 +736,11 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
           .eq('id', applicationId)
           .maybeSingle();
 
-        if (!appRow || appRow.applicant_uid !== user.uid) {
+        const policyDecision = can(user, 'platform:upload_application_doc', {
+          applicantUid: appRow?.applicant_uid ?? null,
+          ipAddress: req.ip,
+        });
+        if (!policyDecision.allowed) {
           await recordAuditLog({
             actorUid: user.uid,
             actorEmail: user.email,
@@ -653,9 +751,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
             outcome: 'DENIED',
             requestId: req.requestId,
           });
-          res.status(403).json({
-            error: 'Forbidden: you may only upload verification documents to your own hospital application.',
-            code: 'FORBIDDEN_APPLICATION_OWNERSHIP',
+          res.status(policyDecision.status).json({
+            error: policyDecision.reason,
+            code: policyDecision.code,
           });
           return;
         }
@@ -674,27 +772,24 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      if (isValidUuid(applicationId)) {
-        const { error: dbErr } = await sb.from('hospital_documents').insert({
-          id: uploaded.data.docId,
-          application_id: applicationId,
-          document_type: documentType || 'HOSPITAL_REGISTRATION_CERTIFICATE',
-          file_name: uploaded.data.fileName,
-          mime_type: uploaded.data.mimeType,
-          file_size_bytes: uploaded.data.fileSizeBytes,
-          storage_bucket: uploaded.data.bucket,
-          storage_path: uploaded.data.storagePath,
-          uploaded_by_uid: user.uid,
+      const { error: dbErr } = await sb.from('hospital_documents').insert({
+        id: uploaded.data.docId,
+        application_id: applicationId,
+        document_type: documentType || 'HOSPITAL_REGISTRATION_CERTIFICATE',
+        file_name: uploaded.data.fileName,
+        mime_type: uploaded.data.mimeType,
+        file_size_bytes: uploaded.data.fileSizeBytes,
+        storage_bucket: uploaded.data.bucket,
+        storage_path: uploaded.data.storagePath,
+        uploaded_by_uid: user.uid,
+      });
+      if (dbErr) {
+        await revokePrivateDocument({
+          bucket: 'hospital-verification-docs',
+          storagePath: uploaded.data.storagePath,
         });
-        if (dbErr) {
-          // Clean up orphaned storage object immediately on DB metadata failure
-          await revokePrivateDocument({
-            bucket: 'hospital-verification-docs',
-            storagePath: uploaded.data.storagePath,
-          });
-          res.status(502).json({ error: `Failed to persist verification document metadata: ${dbErr.message}` });
-          return;
-        }
+        res.status(502).json({ error: `Failed to persist verification document metadata: ${dbErr.message}` });
+        return;
       }
 
       await recordAuditLog({
@@ -722,7 +817,9 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/platform/documents/:docId/signed-url',
     auth.authenticateFirebaseUser,
+    platformSignedUrlLimiter,
     auth.requirePlatformSuperAdmin,
+    validateRequest({ params: RouteSchemas.docIdParam, query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { docId } = req.params;
@@ -733,20 +830,16 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      if (!isValidUuid(docId)) {
-        res.status(400).json({ error: 'Valid docId UUID is required.' });
-        return;
-      }
-
       const { data } = await sb
         .from('hospital_documents')
-        .select('storage_path')
+        .select('application_id, storage_path')
         .eq('id', docId)
         .maybeSingle();
 
       const signed = await createPrivateSignedUrl({
         bucket: 'hospital-verification-docs',
         storagePath: data?.storage_path,
+        expectedPrefix: data?.application_id ? `${data.application_id}/` : undefined,
         docId,
         audienceUid: user.uid,
         ttlSeconds: 180,
@@ -777,16 +870,13 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/platform/documents/:docId',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    validateRequest({ params: RouteSchemas.docIdParam, query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { docId } = req.params;
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
-        return;
-      }
-      if (!isValidUuid(docId)) {
-        res.status(400).json({ error: 'Valid docId UUID is required.' });
         return;
       }
 
@@ -825,19 +915,21 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/logo',
     auth.authenticateFirebaseUser,
+    platformUploadLimiter,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    validateBody(simpleUploadBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.uploadBinaryAssetBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { fileName, mimeType, base64Data } = req.body as {
-        fileName?: string;
-        mimeType?: string;
-        base64Data?: string;
+        fileName: string;
+        mimeType: string;
+        base64Data: string;
       };
-      if (!fileName || !mimeType || !base64Data) {
-        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
-        return;
-      }
       const uploaded = await uploadPrivateDocument({
         bucket: 'hospital-assets',
         scopeSegment: hospitalId,
@@ -881,19 +973,21 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/patients/:patientId/avatar',
     auth.authenticateFirebaseUser,
+    platformUploadLimiter,
     auth.requirePatientOwnership('patientId'),
-    validateBody(simpleUploadBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.patientParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.uploadBinaryAssetBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { patientId } = req.params;
       const { fileName, mimeType, base64Data } = req.body as {
-        fileName?: string;
-        mimeType?: string;
-        base64Data?: string;
+        fileName: string;
+        mimeType: string;
+        base64Data: string;
       };
-      if (!fileName || !mimeType || !base64Data) {
-        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
-        return;
-      }
       const uploaded = await uploadPrivateDocument({
         bucket: 'patient-avatars',
         scopeSegment: patientId,
@@ -920,11 +1014,74 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
     }
   );
 
+  // Paginated platform audit logs (Super Admin ONLY — strictly from PostgreSQL, zero in-memory fallback)
+  router.get(
+    '/api/platform/audit-logs',
+    auth.authenticateFirebaseUser,
+    auth.requirePlatformSuperAdmin,
+    validateRequest({ query: RouteSchemas.paginationQuery }),
+    async (req: Request, res: Response) => {
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const { data, count, error } = await sb
+        .from('audit_logs')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (error) {
+        res.status(502).json({ error: 'Failed to load audit logs from PostgreSQL.' });
+        return;
+      }
+      res.json({ items: data ?? [], total: count ?? 0, limit, offset });
+    }
+  );
+
+  // Tamper check for the audit log hash chain (Super Admin ONLY). Uses the SECURITY INVOKER verifier from migration 009.
+  router.get(
+    '/api/platform/audit-logs/verify',
+    auth.authenticateFirebaseUser,
+    auth.requirePlatformSuperAdmin,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req: Request, res: Response) => {
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+      const { data, error } = await sb.rpc('verify_audit_log_chain', { max_rows: 5000 });
+      if (error || !Array.isArray(data) || data.length === 0) {
+        res.status(502).json({ error: 'Audit chain verification is unavailable. Is migration 009 applied?' });
+        return;
+      }
+      const row = data[0] as { chain_valid: boolean; checked_rows: number; broken_id: string | null };
+      await recordAuditLog({
+        actorUid: req.authUser?.uid ?? null,
+        actorRole: req.authUser?.platformRole ?? 'platform_super_admin',
+        action: 'AUDIT_CHAIN_VERIFIED',
+        targetType: 'audit_logs',
+        targetId: 'hash-chain',
+        outcome: row.chain_valid ? 'SUCCESS' : 'DENIED',
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+        details: { checkedRows: row.checked_rows, brokenId: row.broken_id },
+      });
+      res.json({ ok: row.chain_valid, checkedRows: row.checked_rows, brokenId: row.broken_id });
+    }
+  );
+
   // Owner-facing security feed: recent sign-ins, blocked attempts, privileged changes (Super Admin ONLY)
   router.get(
     '/api/platform/security-activity',
     auth.authenticateFirebaseUser,
     auth.requirePlatformSuperAdmin,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
     async (_req: Request, res: Response) => {
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -952,68 +1109,6 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         userAgent: (r.user_agent as string | null) ?? null,
       }));
       res.json({ events });
-    }
-  );
-
-  // Tamper check for the audit log hash chain (Super Admin ONLY; requires migration 009)
-  router.get(
-    '/api/platform/audit-logs/verify',
-    auth.authenticateFirebaseUser,
-    auth.requirePlatformSuperAdmin,
-    async (req: Request, res: Response) => {
-      const sb = getSupabaseServerClient();
-      if (!sb) {
-        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
-        return;
-      }
-      const { data, error } = await sb.rpc('verify_audit_log_chain');
-      if (error || !Array.isArray(data) || data.length === 0) {
-        res.status(502).json({ error: 'Audit chain verification is unavailable. Apply migration 009.' });
-        return;
-      }
-      const row = data[0] as { ok: boolean; rows_checked: number | string; first_broken_seq: number | string | null };
-      await recordAuditLog({
-        actorUid: req.authUser!.uid,
-        actorEmail: req.authUser!.email,
-        actorRole: req.authUser!.platformRole,
-        action: 'AUDIT_CHAIN_VERIFIED',
-        targetType: 'audit_logs',
-        targetId: 'hash_chain',
-        outcome: row.ok ? 'SUCCESS' : 'DENIED',
-        requestId: req.requestId,
-      });
-      res.json({
-        intact: Boolean(row.ok),
-        rowsChecked: Number(row.rows_checked),
-        firstBrokenSequence: row.first_broken_seq === null ? null : Number(row.first_broken_seq),
-      });
-    }
-  );
-
-  // Paginated platform audit logs (Super Admin ONLY — strictly from PostgreSQL, zero in-memory fallback)
-  router.get(
-    '/api/platform/audit-logs',
-    auth.authenticateFirebaseUser,
-    auth.requirePlatformSuperAdmin,
-    async (req: Request, res: Response) => {
-      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
-      const offset = Math.max(0, Number(req.query.offset) || 0);
-      const sb = getSupabaseServerClient();
-      if (!sb) {
-        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
-        return;
-      }
-
-      const { data, count, error } = await sb
-        .from('audit_logs')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
-      if (error) {
-        res.status(502).json({ error: 'Failed to load audit logs from PostgreSQL.' });
-        return;
-      }
-      res.json({ items: data ?? [], total: count ?? 0, limit, offset });
     }
   );
 

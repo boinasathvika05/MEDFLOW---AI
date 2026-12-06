@@ -8,7 +8,13 @@ import {
 } from '../config/env';
 import type { createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
-import { validateBody, subscriptionBody } from '../utils/validate';
+import {
+  can,
+  getAuthorizedBranchScopeForHospital,
+  RouteSchemas,
+  validateRequest,
+} from '../services/authorizationPolicy';
+import { escapeSqlLikePattern } from '../utils/security';
 
 type AnalyticsPeriod = 'daily' | 'monthly' | 'annual';
 
@@ -69,10 +75,30 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/hospitals/:hospitalId/analytics',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.analyticsQuery,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
-      const branchId = req.query.branchId ? String(req.query.branchId).trim() : null;
+      const requestedBranchId = req.query.branchId ? String(req.query.branchId).trim() : null;
+
+      const decision = can(user, 'hospital:view_analytics', {
+        hospitalId,
+        branchId: requestedBranchId,
+        ipAddress: req.ip,
+      });
+      if (!decision.allowed) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
+        return;
+      }
+
+      const branchScope =
+        user.platformRole === 'platform_super_admin'
+          ? { allBranches: true, branchIds: [] as string[] }
+          : getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+
       const periodRaw = String(req.query.period || 'monthly').toLowerCase();
       const period: AnalyticsPeriod =
         periodRaw === 'daily' || periodRaw === 'annual' ? periodRaw : 'monthly';
@@ -92,8 +118,32 @@ export function createAnalyticsAndControlCenterRouter(
         return;
       }
 
-      const branchFilter = (query: any, col = 'branch_id') =>
-        branchId ? query.eq(col, branchId) : query;
+      if (requestedBranchId) {
+        const { data: branchRow } = await sb
+          .from('hospital_branches')
+          .select('id')
+          .eq('id', requestedBranchId)
+          .eq('hospital_id', hospitalId)
+          .maybeSingle();
+        if (!branchRow) {
+          res.status(404).json({ error: 'Hospital branch not found.' });
+          return;
+        }
+      }
+
+      const branchId = requestedBranchId;
+      const scopedBranchIds =
+        branchId
+          ? [branchId]
+          : !branchScope.allBranches && branchScope.branchIds.length > 0
+            ? branchScope.branchIds
+            : null;
+
+      const branchFilter = (query: any, col = 'branch_id') => {
+        if (branchId) return query.eq(col, branchId);
+        if (scopedBranchIds) return query.in(col, scopedBranchIds);
+        return query;
+      };
 
       const [
         regCurr,
@@ -109,18 +159,24 @@ export function createAnalyticsAndControlCenterRouter(
         paymentsPrev,
         invLogsCurr,
       ] = await Promise.all([
-        sb
-          .from('patient_hospital_registrations')
-          .select('id, registered_at', { count: 'exact' })
-          .eq('hospital_id', hospitalId)
-          .gte('registered_at', startIso)
-          .lte('registered_at', endIso),
-        sb
-          .from('patient_hospital_registrations')
-          .select('id', { count: 'exact', head: true })
-          .eq('hospital_id', hospitalId)
-          .gte('registered_at', prevStartIso)
-          .lt('registered_at', prevEndIso),
+        branchFilter(
+          sb
+            .from('patient_hospital_registrations')
+            .select('id, registered_at', { count: 'exact' })
+            .eq('hospital_id', hospitalId)
+            .gte('registered_at', startIso)
+            .lte('registered_at', endIso),
+          'primary_branch_id'
+        ),
+        branchFilter(
+          sb
+            .from('patient_hospital_registrations')
+            .select('id', { count: 'exact', head: true })
+            .eq('hospital_id', hospitalId)
+            .gte('registered_at', prevStartIso)
+            .lt('registered_at', prevEndIso),
+          'primary_branch_id'
+        ),
         branchFilter(
           sb
             .from('appointments')
@@ -421,19 +477,51 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/hospitals/:hospitalId/analytics/export',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.analyticsExportQuery,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = req.query.branchId ? String(req.query.branchId).trim() : null;
+      const decision = can(user, 'hospital:export_analytics', {
+        hospitalId,
+        branchId,
+        ipAddress: req.ip,
+      });
+      if (!decision.allowed) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
+        return;
+      }
+
+      const branchScope =
+        user.platformRole === 'platform_super_admin'
+          ? { allBranches: true, branchIds: [] as string[] }
+          : getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
 
+      if (branchId) {
+        const { data: branchRow } = await sb
+          .from('hospital_branches')
+          .select('id')
+          .eq('id', branchId)
+          .eq('hospital_id', hospitalId)
+          .maybeSingle();
+        if (!branchRow) {
+          res.status(404).json({ error: 'Hospital branch not found.' });
+          return;
+        }
+      }
+
       const safeCsvCell = (val: unknown): string => {
         const str = String(val ?? '');
-        const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+        const neutralized = /^(?:[=+\-@\t\r]|[\s\u0000-\u001f]+[=+\-@])/.test(str) ? `'${str}` : str;
         return `"${neutralized.replace(/"/g, '""')}"`;
       };
 
@@ -443,7 +531,11 @@ export function createAnalyticsAndControlCenterRouter(
         .eq('hospital_id', hospitalId)
         .order('created_at', { ascending: false })
         .limit(500);
-      if (branchId) apptQuery = apptQuery.eq('branch_id', branchId);
+      if (branchId) {
+        apptQuery = apptQuery.eq('branch_id', branchId);
+      } else if (!branchScope.allBranches && branchScope.branchIds.length > 0) {
+        apptQuery = apptQuery.in('branch_id', branchScope.branchIds);
+      }
 
       const { data: rows, error } = await apptQuery;
       if (error) {
@@ -494,6 +586,7 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/control-center/overview',
     auth.authenticateFirebaseUser,
     auth.requireControlCenterOwner,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const sb = getSupabaseServerClient();
@@ -625,6 +718,7 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/control-center/audit-logs',
     auth.authenticateFirebaseUser,
     auth.requireControlCenterOwner,
+    validateRequest({ query: RouteSchemas.controlCenterAuditQuery }),
     async (req: Request, res: Response) => {
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -642,7 +736,7 @@ export function createAnalyticsAndControlCenterRouter(
         .limit(limit);
 
       if (actionFilter) {
-        query = query.ilike('action', `%${actionFilter}%`);
+        query = query.ilike('action', `%${escapeSqlLikePattern(actionFilter)}%`);
       }
 
       const { data, error } = await query;
@@ -662,6 +756,7 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/control-center/health',
     auth.authenticateFirebaseUser,
     auth.requireControlCenterOwner,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
     async (_req: Request, res: Response) => {
       const startedAt = Date.now();
       const sb = getSupabaseServerClient();
@@ -726,7 +821,12 @@ export function createAnalyticsAndControlCenterRouter(
     '/api/control-center/subscriptions/:hospitalId',
     auth.authenticateFirebaseUser,
     auth.requireControlCenterOwner,
-    validateBody(subscriptionBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.controlCenterSubscriptionBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const planTier = String(req.body?.planTier || 'STANDARD').toUpperCase();
@@ -738,6 +838,17 @@ export function createAnalyticsAndControlCenterRouter(
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const { data: hospitalRow } = await sb
+        .from('hospitals')
+        .select('id')
+        .eq('id', hospitalId)
+        .maybeSingle();
+
+      if (!hospitalRow) {
+        res.status(404).json({ error: 'Hospital not found.' });
         return;
       }
 

@@ -3,6 +3,7 @@ import { ArrowRight, Calendar, Megaphone, Sparkles } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { getAuthorizedPatientPromotions } from '../../services/onboardingEngine';
 import { PatientTab, PromotionCategory } from '../../types/mediflow';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 
 interface PatientPromotionsSectionProps {
   hospitalId: string;
@@ -20,8 +21,9 @@ const CATEGORY_META: Record<PromotionCategory, { label: string; accent: string }
 
 const PromotionBannerImage: React.FC<{ src?: string; title: string }> = ({ src, title }) => {
   const [failed, setFailed] = useState(false);
+  const safeSrc = sanitizeDisplayUrl(src);
 
-  if (!src || failed) {
+  if (!safeSrc || failed) {
     return (
       <div className="w-full h-36 bg-gradient-to-br from-[#EFF6FF] via-[#DBEAFE] to-[#BFDBFE] flex items-center justify-center px-4 text-center">
         <div className="flex flex-col items-center gap-1.5 text-[#1D4ED8]">
@@ -34,7 +36,7 @@ const PromotionBannerImage: React.FC<{ src?: string; title: string }> = ({ src, 
 
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={title}
       onError={() => setFailed(true)}
       className="w-full h-36 object-cover"

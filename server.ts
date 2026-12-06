@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type Express } from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createOwnerEntryGate, withOwnerFlags } from './server/middleware/ownerEntry';
@@ -27,6 +28,7 @@ import { logStructured, requestIdMiddleware } from './server/utils/logger';
 import {
   corsMiddleware,
   createRateLimiter,
+  jsonComplexityMiddleware,
   safeErrorHandler,
   securityHeadersMiddleware,
 } from './server/utils/security';
@@ -45,13 +47,29 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   app.use(requestIdMiddleware);
   app.use(securityHeadersMiddleware);
   app.use(corsMiddleware);
-  // Small default body limit; only the base64 document-upload route gets a larger cap.
+  // Small default body limit; only explicit document/asset upload routes get larger caps.
   const smallJson = express.json({ limit: '100kb' });
+  const imageUploadJson = express.json({ limit: '8mb' });
   const uploadJson = express.json({ limit: '15mb' });
   const UPLOAD_PATH = new RegExp(
     '^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$'
   );
-  app.use((req, res, next) => (UPLOAD_PATH.test(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next)));
+  const IMAGE_ASSET_UPLOAD_PATH = new RegExp(
+    '^/api/(hospitals/[^/]+/logo|patients/[^/]+/avatar)/?$'
+  );
+  app.use((req, res, next) => {
+    if (UPLOAD_PATH.test(req.path)) return uploadJson(req, res, next);
+    if (IMAGE_ASSET_UPLOAD_PATH.test(req.path)) return imageUploadJson(req, res, next);
+    return smallJson(req, res, next);
+  });
+  app.use(jsonComplexityMiddleware({ maxDepth: 16, maxKeys: 2500, maxArrayLength: 500 }));
+
+  // Never allow shared/browser proxies to cache API payloads (PHI / auth / operational data)
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   // Global sliding-window rate limit for API endpoints
   const globalApiLimiter = createRateLimiter({
@@ -90,12 +108,18 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
 async function startServer(): Promise<void> {
   assertProductionSecurityConfig();
   const app = createApp();
+  const httpServer = http.createServer(app);
   const port = ENV.PORT;
 
   if (!ENV.IS_PRODUCTION) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+        watch: hmrDisabled ? null : {},
+      },
       appType: 'custom',
     });
 
@@ -114,7 +138,7 @@ async function startServer(): Promise<void> {
         const htmlPath = path.resolve(__dirname, 'control-center.html');
         const raw = fs.readFileSync(htmlPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, raw);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
       } catch (err) {
         next(err);
       }
@@ -126,7 +150,7 @@ async function startServer(): Promise<void> {
         const htmlPath = path.resolve(__dirname, 'index.html');
         const raw = fs.readFileSync(htmlPath, 'utf-8');
         const transformed = withOwnerFlags(await vite.transformIndexHtml(req.originalUrl, raw), false);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
       } catch (err) {
         next(err);
       }
@@ -136,15 +160,19 @@ async function startServer(): Promise<void> {
     const readIndex = async () => fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
     // Secret owner entrance must run before static files / SPA fallback (no-op unless SUPER_ADMIN_LOGIN_PATH is set)
     app.use(createOwnerEntryGate(readIndex));
-    app.use(express.static(distPath, { index: false }));
+    app.use(express.static(distPath, { index: false, maxAge: '1h' }));
 
     app.get(['/control-center', '/control-center/*'], (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
       res.sendFile(path.join(distPath, 'control-center.html'));
     });
 
     app.get('*', async (_req, res, next) => {
       try {
-        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(withOwnerFlags(await readIndex(), false));
+        res
+          .status(200)
+          .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+          .end(withOwnerFlags(await readIndex(), false));
       } catch (err) {
         next(err);
       }
@@ -153,7 +181,7 @@ async function startServer(): Promise<void> {
 
   startAuditChainWatchdog();
 
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     logStructured('info', 'mediflow_server_listening', {
       port,
       environment: ENV.IS_PRODUCTION ? 'production' : 'development',

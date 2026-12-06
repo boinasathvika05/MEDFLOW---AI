@@ -27,12 +27,28 @@ begin
   end if;
 
   -- 2. Functions: PUBLIC used to be the source of EXECUTE for signed-in users. Restore it
-  --    explicitly for `authenticated` and `service_role` so existing RPC calls keep working.
+  --    explicitly for `authenticated` and `service_role` so existing RPC calls keep working,
+  --    while keeping privileged service_role-only RPCs revoked from `authenticated`.
   if has_auth then
     grant usage on schema public to authenticated;
     grant execute on all functions in schema public to authenticated;
+    if to_regprocedure('public.generate_mediflow_hospital_id()') is not null then
+      revoke execute on function public.generate_mediflow_hospital_id() from authenticated;
+    end if;
+    if to_regprocedure('public.rpc_queue_enqueue(uuid,uuid,text,text,uuid,uuid,text,text,public.platform_role)') is not null then
+      revoke execute on function public.rpc_queue_enqueue(uuid,uuid,text,text,uuid,uuid,text,text,public.platform_role) from authenticated;
+    end if;
+    if to_regprocedure('public.rpc_queue_call_next(uuid,uuid,text,public.platform_role)') is not null then
+      revoke execute on function public.rpc_queue_call_next(uuid,uuid,text,public.platform_role) from authenticated;
+    end if;
+    if to_regprocedure('public.rpc_pharmacy_adjust_inventory(uuid,integer,text,text,uuid,text)') is not null then
+      revoke execute on function public.rpc_pharmacy_adjust_inventory(uuid,integer,text,text,uuid,text) from authenticated;
+    end if;
   end if;
   if has_service then
+    grant usage on schema public to service_role;
+    grant select, insert on table public.audit_logs to service_role;
+    revoke update, delete, truncate on table public.audit_logs from service_role;
     grant execute on all functions in schema public to service_role;
   end if;
 

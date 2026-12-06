@@ -17,6 +17,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { PharmacyBillRecord, SmartPharmacyOrder } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 import { Paginated } from '../ui/Pagination';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 
 export type PharmacySectionId =
   | 'new-requests'
@@ -653,23 +654,34 @@ export const PharmacyDashboardPortal: React.FC<PharmacyDashboardPortalProps> = (
                     {reviewOrder.prescription.mimeType}
                   </span>
                 </div>
-                {reviewOrder.prescription.previewDataUrl?.startsWith('data:image/') ? (
-                  <img
-                    src={reviewOrder.prescription.previewDataUrl}
-                    alt="Uploaded prescription"
-                    className="max-h-64 mx-auto p-3"
-                  />
-                ) : reviewOrder.prescription.previewDataUrl?.startsWith(
-                    'data:application/pdf;base64,'
-                  ) ? (
-                  <iframe
-                    src={reviewOrder.prescription.previewDataUrl}
-                    title="Prescription PDF Preview"
-                    className="w-full h-56 bg-white"
-                  />
-                ) : (
-                  <div className="p-4 text-[#546860]">Prescription attached in private storage.</div>
-                )}
+                {(() => {
+                  const safeRxUrl = sanitizeDisplayUrl(reviewOrder.prescription.previewDataUrl, {
+                    allowDataImage: true,
+                    allowDataPdf: true,
+                  });
+                  if (safeRxUrl && reviewOrder.prescription.previewDataUrl?.startsWith('data:image/')) {
+                    return (
+                      <img
+                        src={safeRxUrl}
+                        alt="Uploaded prescription"
+                        className="max-h-64 mx-auto p-3"
+                      />
+                    );
+                  }
+                  if (
+                    safeRxUrl &&
+                    reviewOrder.prescription.previewDataUrl?.startsWith('data:application/pdf;base64,')
+                  ) {
+                    return (
+                      <iframe
+                        src={safeRxUrl}
+                        title="Prescription PDF Preview"
+                        className="w-full h-56 bg-white"
+                      />
+                    );
+                  }
+                  return <div className="p-4 text-[#546860]">Prescription attached in private storage.</div>;
+                })()}
               </div>
             )}
 

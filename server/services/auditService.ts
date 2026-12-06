@@ -1,7 +1,17 @@
-import crypto from 'crypto';
-import { getSupabaseServerClient } from '../config/env';
-import { logStructured } from '../utils/logger';
 import { notifySecurityEvent } from './securityAlertService';
+import crypto from 'crypto';
+import { getSupabaseServerClient, getSupabaseServiceClientRole } from '../config/env';
+import { logStructured } from '../utils/logger';
+
+let loggedMisconfiguredRoleWarning = false;
+let loggedPendingDatabaseGrantsNotice = false;
+let auditLogsExtendedColumnsUnsupported = false;
+
+export function resetAuditServiceFlagsForTest(): void {
+  loggedMisconfiguredRoleWarning = false;
+  loggedPendingDatabaseGrantsNotice = false;
+  auditLogsExtendedColumnsUnsupported = false;
+}
 
 export interface AuditRecordInput {
   actorUid?: string | null;
@@ -61,6 +71,9 @@ export function hashIpAddress(ip?: string | null): string | null {
   return crypto.createHash('sha256').update(ip.trim()).digest('hex').slice(0, 24);
 }
 
+const AUDIT_GRANTS_REMEDIATION_SQL =
+  'Run supabase/migrations/010_mediflow_deployed_db_grants_and_audit_fix.sql in Supabase SQL Editor (GRANT USAGE ON SCHEMA public TO service_role; GRANT SELECT, INSERT ON TABLE public.audit_logs TO service_role; REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated, service_role; GRANT USAGE, SELECT ON SEQUENCE public.audit_logs_chain_seq TO service_role;).';
+
 /**
  * Records an immutable, redacted security/operational audit entry directly in PostgreSQL
  * `audit_logs` and emits a structured server log.
@@ -92,8 +105,21 @@ export async function recordAuditLog(input: AuditRecordInput): Promise<void> {
   // Owner alerting is fire-and-forget and can never fail or delay the audit write.
   void notifySecurityEvent(input);
 
+  const detectedRole = getSupabaseServiceClientRole();
   const sb = getSupabaseServerClient();
-  if (!sb) return;
+  if (!sb) {
+    if (
+      !loggedMisconfiguredRoleWarning &&
+      (detectedRole === 'anon' || detectedRole === 'authenticated')
+    ) {
+      loggedMisconfiguredRoleWarning = true;
+      logStructured('warn', 'audit:service_role_key_misconfigured', {
+        detectedRole,
+        note: 'SUPABASE_SERVICE_ROLE_KEY resolves to a non-service_role token. Provide the Supabase service_role (or sb_secret_) key so backend audit_logs inserts run as service_role.',
+      });
+    }
+    return;
+  }
 
   try {
     const baseInsert: Record<string, unknown> = {
@@ -107,8 +133,6 @@ export async function recordAuditLog(input: AuditRecordInput): Promise<void> {
       details: payloadDetails,
     };
 
-    // Attempt insert with Migration 005 extended columns; gracefully fall back to 001 columns
-    // if Migration 005 has not been executed on the database yet.
     const extendedInsert = {
       ...baseInsert,
       branch_id: input.branchId ?? null,
@@ -118,26 +142,51 @@ export async function recordAuditLog(input: AuditRecordInput): Promise<void> {
       user_agent: safeUserAgent,
     };
 
-    const { error } = await sb.from('audit_logs').insert(extendedInsert);
-    if (error && (error.code === '42703' || /column/i.test(error.message))) {
-      const { error: fallbackErr } = await sb.from('audit_logs').insert(baseInsert);
-      if (fallbackErr) {
-        logStructured('error', 'audit:persist_failed', {
-          action: input.action,
-          code: fallbackErr.code,
-          error: fallbackErr.message,
-        });
+    let activeErr: { code?: string; message: string } | null = null;
+
+    if (!auditLogsExtendedColumnsUnsupported) {
+      const { error } = await sb.from('audit_logs').insert(extendedInsert);
+      if (
+        error &&
+        (error.code === '42703' || error.code === 'PGRST204' || /column/i.test(error.message))
+      ) {
+        auditLogsExtendedColumnsUnsupported = true;
+        const { error: fallbackErr } = await sb.from('audit_logs').insert(baseInsert);
+        activeErr = fallbackErr;
+      } else {
+        activeErr = error;
       }
-    } else if (error) {
+    } else {
+      const { error: fallbackErr } = await sb.from('audit_logs').insert(baseInsert);
+      activeErr = fallbackErr;
+    }
+
+    if (activeErr) {
+      const isPermissionDenied =
+        activeErr.code === '42501' || /permission denied/i.test(activeErr.message);
+      if (isPermissionDenied) {
+        if (!loggedPendingDatabaseGrantsNotice) {
+          loggedPendingDatabaseGrantsNotice = true;
+          logStructured('info', 'audit:supabase_grants_pending', {
+            action: input.action,
+            pgCode: activeErr.code || '42501',
+            databaseRole: detectedRole,
+            remediationSql: AUDIT_GRANTS_REMEDIATION_SQL,
+          });
+        }
+        return;
+      }
       logStructured('error', 'audit:persist_failed', {
         action: input.action,
-        code: error.code,
-        error: error.message,
+        pgCode: activeErr.code,
+        databaseRole: detectedRole,
+        error: activeErr.message,
       });
     }
   } catch (err) {
     logStructured('error', 'audit:persist_failed', {
       action: input.action,
+      databaseRole: detectedRole,
       error: err instanceof Error ? err.message : 'unknown',
     });
   }

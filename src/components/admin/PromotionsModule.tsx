@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Megaphone, Plus, Trash2 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 import { PatientTab, PromotionCategory } from '../../types/mediflow';
 import { getOffsetDateISO, getTodayISO } from '../../data/seedData';
 import { Button, Card, EmptyState, Modal, StatusLabel } from '../shared/UIPrimitives';
@@ -108,9 +109,9 @@ export const PromotionsModule: React.FC = () => {
               : 'All Hospital Branches';
             return (
               <Card key={promo.id} padded={false} className="overflow-hidden flex flex-col">
-                {promo.imageUrl && (
+                {sanitizeDisplayUrl(promo.imageUrl) && (
                   <img
-                    src={promo.imageUrl}
+                    src={sanitizeDisplayUrl(promo.imageUrl)}
                     alt={promo.title}
                     className="w-full h-36 object-cover border-b border-[#E2E8F0]"
                   />

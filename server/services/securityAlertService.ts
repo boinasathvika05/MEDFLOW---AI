@@ -47,6 +47,7 @@ export function resetAlertState(): void {
 const IMMEDIATE: Record<string, { severity: AlertSeverity; title: string }> = {
   SUPER_ADMIN_IP_DENIED: { severity: 'CRITICAL', title: 'Super admin access from a non-allow-listed IP was blocked' },
   SUPER_ADMIN_MFA_REQUIRED: { severity: 'HIGH', title: 'Super admin access attempted without MFA' },
+  CONTROL_CENTER_MFA_REQUIRED: { severity: 'HIGH', title: 'Control center access attempted without MFA' },
   SUPER_ADMIN_HARDWARE_KEY_REQUIRED: { severity: 'HIGH', title: 'Super admin access attempted without a hardware key' },
   SUPER_ADMIN_PROMOTION_BLOCKED: { severity: 'CRITICAL', title: 'Attempt to promote an account to super admin was blocked' },
   UNAUTHORIZED_SUPER_ADMIN_ACCESS: { severity: 'CRITICAL', title: 'Non-owner tried to use super admin endpoints' },

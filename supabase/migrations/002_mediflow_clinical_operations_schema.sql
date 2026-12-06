@@ -44,7 +44,7 @@ $$;
 do $$ begin
   alter table public.hospital_branches
     add constraint uq_hospital_branches_hospital_id_id unique (hospital_id, id);
-exception when duplicate_object then null;
+exception when duplicate_object or duplicate_table then null;
 end $$;
 
 -- ----------------------------------------------------------------------------

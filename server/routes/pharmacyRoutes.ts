@@ -1,28 +1,48 @@
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import {
-  getAllUserMemberships,
-  hasApprovedPatientHospitalAccess,
-  isMembershipOperational,
-  type createAuthMiddleware,
-} from '../middleware/auth';
+import { type createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
+import {
+  can,
+  resolveEffectiveHospitalRole,
+  RouteSchemas,
+  validateRequest,
+} from '../services/authorizationPolicy';
 import {
   createPrivateSignedUrl,
   revokePrivateDocument,
   uploadPrivateDocument,
 } from '../services/storageService';
-import { isValidUuid } from '../utils/security';
-import { validateBody, inventoryAdjustBody, pharmacyPaymentBody, prescriptionUploadBody } from '../utils/validate';
+import { createRateLimiter } from '../utils/security';
 
 export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
+
+  const prescriptionUploadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'pharmacy-rx-upload',
+  });
+  const prescriptionUrlLimiter = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    maxRequests: 60,
+    keyPrefix: 'pharmacy-rx-url',
+  });
+  const pharmacyPaymentLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'pharmacy-payment',
+  });
 
   // Branch-isolated pharmacy inventory listing
   router.get(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/inventory',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.paginationQuery,
+    }),
     async (req: Request, res: Response) => {
       const { hospitalId, branchId } = req.params;
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
@@ -55,54 +75,27 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/inventory/:itemId/adjust',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    validateBody(inventoryAdjustBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchItemParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.adjustInventoryBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, itemId } = req.params;
       const { quantityDelta, changeType, notes, referenceOrderId } = req.body as {
-        quantityDelta?: number;
-        changeType?: 'RESTOCK' | 'DISPENSED' | 'RETURNED' | 'EXPIRED_WRITEOFF' | 'MANUAL_ADJUSTMENT';
+        quantityDelta: number;
+        changeType: 'RESTOCK' | 'DISPENSED' | 'RETURNED' | 'EXPIRED_WRITEOFF' | 'MANUAL_ADJUSTMENT';
         notes?: string;
         referenceOrderId?: string;
       };
 
-      const allowedChangeTypes = new Set([
-        'RESTOCK',
-        'DISPENSED',
-        'RETURNED',
-        'EXPIRED_WRITEOFF',
-        'MANUAL_ADJUSTMENT',
-      ]);
-      if (
-        !isValidUuid(itemId) ||
-        typeof quantityDelta !== 'number' ||
-        !Number.isInteger(quantityDelta) ||
-        !changeType ||
-        !allowedChangeTypes.has(changeType)
-      ) {
-        res.status(400).json({ error: 'Valid itemId UUID, integer quantityDelta, and changeType are required.' });
-        return;
-      }
-
-      const effectiveRole =
-        user.platformRole === 'platform_super_admin'
-          ? 'platform_super_admin'
-          : getAllUserMemberships(user).some(
-              (m) =>
-                isMembershipOperational(m) &&
-                m.hospitalId === hospitalId &&
-                m.role === 'hospital_admin' &&
-                (Boolean(m.allBranchesAccess) || m.branchId === null || m.branchId === branchId)
-            )
-            ? 'hospital_admin'
-            : getAllUserMemberships(user).some(
-                  (m) =>
-                    isMembershipOperational(m) &&
-                    m.hospitalId === hospitalId &&
-                    m.role === 'pharmacist' &&
-                    (Boolean(m.allBranchesAccess) || m.branchId === branchId)
-                )
-              ? 'pharmacist'
-              : null;
+      const effectiveRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'pharmacist'],
+        branchId
+      );
 
       if (!effectiveRole) {
         res.status(403).json({ error: 'Forbidden: insufficient pharmacy authorization for this branch.' });
@@ -115,7 +108,7 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      // Verify item belongs strictly to this hospital + branch before adjusting
+      // Verify item belongs strictly to this hospital + branch before adjusting (404 for cross-tenant ID)
       const { data: itemRow } = await sb
         .from('pharmacy_inventory_items')
         .select('id, hospital_id, branch_id')
@@ -127,13 +120,26 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      // Actor identity is ALWAYS derived from the verified Firebase token (never request body)
+      if (referenceOrderId) {
+        const { data: orderRow } = await sb
+          .from('pharmacy_orders')
+          .select('id')
+          .eq('id', referenceOrderId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle();
+        if (!orderRow) {
+          res.status(404).json({ error: 'Referenced pharmacy order not found in this branch.' });
+          return;
+        }
+      }
+
       const { data, error } = await sb.rpc('rpc_pharmacy_adjust_inventory', {
         p_inventory_item_id: itemId,
         p_quantity_delta: quantityDelta,
         p_change_type: changeType,
         p_actor_uid: user.uid,
-        p_reference_order_id: referenceOrderId && isValidUuid(referenceOrderId) ? referenceOrderId : null,
+        p_reference_order_id: referenceOrderId ?? null,
         p_notes: notes || null,
       });
 
@@ -167,6 +173,10 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.paginationQuery,
+    }),
     async (req: Request, res: Response) => {
       const { hospitalId, branchId } = req.params;
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
@@ -198,52 +208,31 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/prescriptions/upload',
     auth.authenticateFirebaseUser,
-    validateBody(prescriptionUploadBody), async (req: Request, res: Response) => {
+    prescriptionUploadLimiter,
+    auth.authorize('pharmacy:upload_prescription', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: req.params.branchId,
+      patientId: typeof req.body?.patientId === 'string' ? req.body.patientId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.uploadPrescriptionBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { patientId, orderId, fileName, mimeType, base64Data } = req.body as {
         patientId?: string;
         orderId?: string;
-        fileName?: string;
-        mimeType?: string;
-        base64Data?: string;
+        fileName: string;
+        mimeType: string;
+        base64Data: string;
       };
 
       const targetPatientId = user.platformRole === 'patient' ? user.patientId : patientId;
-      const isOwnPatient =
-        user.platformRole === 'patient' &&
-        Boolean(user.patientId) &&
-        (!patientId || patientId === user.patientId) &&
-        hasApprovedPatientHospitalAccess(user, hospitalId);
-      const isBranchPharmacyStaff =
-        user.platformRole === 'platform_super_admin' ||
-        getAllUserMemberships(user).some(
-          (m) =>
-            isMembershipOperational(m) &&
-            m.hospitalId === hospitalId &&
-            ['hospital_admin', 'pharmacist'].includes(m.role) &&
-            (Boolean(m.allBranchesAccess) ||
-              (m.role === 'hospital_admin' && m.branchId === null) ||
-              m.branchId === branchId)
-        );
-
-      if (!isOwnPatient && !isBranchPharmacyStaff) {
-        res.status(403).json({
-          error:
-            user.platformRole === 'patient'
-              ? 'Forbidden: approved patient hospital registration is required to upload prescriptions for this hospital.'
-              : 'Forbidden: only the approved owning patient or authorized branch pharmacy staff may upload prescriptions.',
-          code: user.platformRole === 'patient' ? 'FORBIDDEN_PATIENT_NOT_APPROVED' : 'FORBIDDEN_BRANCH_SCOPE',
-        });
-        return;
-      }
-
-      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(targetPatientId)) {
-        res.status(400).json({ error: 'Valid hospitalId, branchId, and patientId UUIDs are required.' });
-        return;
-      }
-      if (!fileName || !mimeType || !base64Data) {
-        res.status(400).json({ error: 'fileName, mimeType, and base64Data are required.' });
+      if (!targetPatientId) {
+        res.status(400).json({ error: 'patientId is required when uploading as pharmacy staff.' });
         return;
       }
 
@@ -253,11 +242,34 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      if (orderId) {
-        if (!isValidUuid(orderId)) {
-          res.status(400).json({ error: 'Valid orderId UUID is required when linking a prescription.' });
+      // Verify target branch belongs to target hospital and patient is registered at this hospital
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
+      if (user.platformRole !== 'patient') {
+        const { data: regRow } = await sb
+          .from('patient_hospital_registrations')
+          .select('id, registration_status, active')
+          .eq('hospital_id', hospitalId)
+          .eq('patient_id', targetPatientId)
+          .maybeSingle();
+
+        if (!regRow || regRow.registration_status !== 'APPROVED' || regRow.active === false) {
+          res.status(404).json({ error: 'Target patient is not registered and approved at this hospital.' });
           return;
         }
+      }
+
+      if (orderId) {
         const { data: orderRow } = await sb
           .from('pharmacy_orders')
           .select('id, hospital_id, branch_id, patient_id')
@@ -268,7 +280,8 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
           !orderRow ||
           orderRow.hospital_id !== hospitalId ||
           orderRow.branch_id !== branchId ||
-          (isOwnPatient && orderRow.patient_id !== user.patientId)
+          (user.platformRole === 'patient' && orderRow.patient_id !== user.patientId) ||
+          orderRow.patient_id !== targetPatientId
         ) {
           res.status(404).json({ error: 'Target pharmacy order not found in your authorized scope.' });
           return;
@@ -343,14 +356,16 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/prescription-url',
     auth.authenticateFirebaseUser,
+    prescriptionUrlLimiter,
+    auth.authorize('pharmacy:view_prescription_url'),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchOrderParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.emptyBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, orderId } = req.params;
-
-      if (!isValidUuid(hospitalId) || !isValidUuid(branchId) || !isValidUuid(orderId)) {
-        res.status(400).json({ error: 'Valid hospitalId, branchId, and orderId UUIDs are required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -371,30 +386,25 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      const isOwnPatient =
-        user.platformRole === 'patient' &&
-        user.patientId === orderRow.patient_id &&
-        hasApprovedPatientHospitalAccess(user, hospitalId);
-      const isBranchPharmacyStaff =
-        user.platformRole === 'platform_super_admin' ||
-        getAllUserMemberships(user).some(
-          (m) =>
-            isMembershipOperational(m) &&
-            m.hospitalId === hospitalId &&
-            ['hospital_admin', 'pharmacist'].includes(m.role) &&
-            (Boolean(m.allBranchesAccess) ||
-              (m.role === 'hospital_admin' && m.branchId === null) ||
-              m.branchId === branchId)
-        );
+      const recordDecision = can(user, 'pharmacy:view_prescription_url', {
+        hospitalId,
+        branchId,
+        resourceHospitalId: orderRow.hospital_id,
+        resourceBranchId: orderRow.branch_id,
+        resourcePatientId: orderRow.patient_id,
+        recordScoped: true,
+        ipAddress: req.ip,
+      });
 
-      if (!isOwnPatient && !isBranchPharmacyStaff) {
-        res.status(403).json({ error: 'Forbidden: unauthorized to retrieve this prescription.' });
+      if (!recordDecision.allowed) {
+        res.status(recordDecision.status).json({ error: recordDecision.reason, code: recordDecision.code });
         return;
       }
 
       const signed = await createPrivateSignedUrl({
         bucket: 'private-prescriptions',
         storagePath: orderRow.prescription_storage_path,
+        expectedPrefix: `${orderRow.hospital_id}/${orderRow.branch_id}/${orderRow.patient_id}/`,
         docId: orderId,
         audienceUid: user.uid,
         ttlSeconds: 120,
@@ -413,25 +423,30 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/payment',
     auth.authenticateFirebaseUser,
+    pharmacyPaymentLimiter,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    validateBody(pharmacyPaymentBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchOrderParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.pharmacyPaymentBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, orderId } = req.params;
       const idempotencyKey = String(req.headers['idempotency-key'] || req.body?.idempotencyKey || '').trim();
-      const { paymentMethod, gatewayTransactionRef, amountCents } = req.body as {
-        paymentMethod?: 'CARD' | 'UPI' | 'INSURANCE' | 'CASH' | 'NETBANKING';
+      const { billId, patientId, paymentMethod, gatewayTransactionRef, amountCents } = req.body as {
+        billId?: string;
+        patientId?: string;
+        paymentMethod: 'CARD' | 'UPI' | 'INSURANCE' | 'CASH' | 'NETBANKING';
         gatewayTransactionRef?: string;
-        amountCents?: number;
+        amountCents: number;
       };
 
-      if (!isValidUuid(orderId) || !idempotencyKey || !paymentMethod || !amountCents || amountCents <= 0) {
-        res.status(400).json({
-          error: 'Valid orderId UUID, Idempotency-Key, paymentMethod, and positive amountCents are required.',
-        });
+      if (!idempotencyKey) {
+        res.status(400).json({ error: 'Idempotency-Key header or idempotencyKey is required.' });
         return;
       }
 
-      // Never claim live electronic payment succeeded without an external gateway provider confirmation
       if (paymentMethod !== 'CASH' && !gatewayTransactionRef?.trim()) {
         res.status(422).json({
           error:
@@ -447,11 +462,11 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      // Check idempotency key to prevent duplicate payment processing
       const { data: existingPayment } = await sb
         .from('pharmacy_payments')
         .select('*')
         .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
         .eq('idempotency_key', idempotencyKey)
         .maybeSingle();
 
@@ -468,8 +483,51 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         .eq('branch_id', branchId)
         .maybeSingle();
 
-      if (!bill) {
+      if (!bill || (billId && bill.id !== billId) || (patientId && bill.patient_id !== patientId)) {
         res.status(404).json({ error: 'Pharmacy bill not found in this branch.' });
+        return;
+      }
+
+      if (bill.billing_status === 'PAID' || bill.status === 'PAID') {
+        res.status(409).json({
+          error: 'This pharmacy bill has already been paid.',
+          code: 'BILL_ALREADY_PAID',
+        });
+        return;
+      }
+
+      const { data: orderRow } = await sb
+        .from('pharmacy_orders')
+        .select('id, status')
+        .eq('id', orderId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+
+      if (
+        orderRow &&
+        ['PAID', 'DISPENSED', 'COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(orderRow.status || ''))
+      ) {
+        res.status(409).json({
+          error: `Pharmacy order in status '${orderRow.status}' cannot accept a new payment.`,
+          code: 'ORDER_NOT_PAYABLE',
+        });
+        return;
+      }
+
+      if (typeof bill.total_cents !== 'number' || bill.total_cents <= 0) {
+        res.status(409).json({
+          error: 'Pharmacy bill total must be finalized before payment can be recorded.',
+          code: 'INVALID_BILL_TOTAL',
+        });
+        return;
+      }
+
+      if (amountCents !== bill.total_cents) {
+        res.status(400).json({
+          error: 'Payment amount must exactly match the pharmacy bill total.',
+          code: 'PAYMENT_AMOUNT_MISMATCH',
+        });
         return;
       }
 
@@ -495,8 +553,18 @@ export function createPharmacyRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
-      await sb.from('pharmacy_bills').update({ billing_status: 'PAID' }).eq('id', bill.id);
-      await sb.from('pharmacy_orders').update({ status: 'PAID' }).eq('id', orderId);
+      await sb
+        .from('pharmacy_bills')
+        .update({ billing_status: 'PAID' })
+        .eq('id', bill.id)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId);
+      await sb
+        .from('pharmacy_orders')
+        .update({ status: 'PAID' })
+        .eq('id', orderId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId);
 
       await recordAuditLog({
         actorUid: user.uid,

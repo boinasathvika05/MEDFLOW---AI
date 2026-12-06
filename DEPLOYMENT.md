@@ -29,11 +29,15 @@ Run the SQL migrations in exact order inside **Supabase SQL Editor**:
 4. `supabase/migrations/004_mediflow_rls_and_transactional_ops.sql`
 5. `supabase/migrations/005_mediflow_enterprise_expansion.sql`
 6. `supabase/migrations/006_mediflow_patient_registration_approval.sql`
+7. `supabase/migrations/007_mediflow_rls_fk_and_schema_hardening.sql`
+8. `supabase/migrations/008_mediflow_anon_lockdown.sql`
+9. `supabase/migrations/009_mediflow_audit_hash_chain_encryption_and_retention.sql`
 
-Then run the read-only verification script:
+Then run the read-only verification and audit scripts:
 - `supabase/scripts/verify_migrations.sql`
+- `supabase/scripts/security_audit.sql` (queries 1–3 and 5–7 must return zero rows)
 Confirm:
-- All public tables exist with `rowsecurity = true` and policies applied.
+- All 42 public tables exist with `rowsecurity = true` and policies applied; `anon` and `PUBLIC` have zero privileges.
 - Composite tenant foreign keys exist across branches, departments, doctors, appointments, visits, queue sessions/entries/events, pharmacy, medical records, and indoor navigation.
 - All 5 private storage buckets (`hospital-verification-docs`, `private-medical-records`, `private-prescriptions`, `hospital-assets`, `patient-avatars`) exist with `public = false`.
 - `supabase_realtime` publication includes `appointments`, `queue_sessions`, `queue_entries`, `notifications`, `pharmacy_orders`, `document_access_requests`, `document_access_sessions`, and `patient_hospital_registrations`.
@@ -62,6 +66,7 @@ Configure these in your hosting environment (never commit secrets to git):
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Client-safe | Browser Realtime client key (never service role!) |
 | `PLATFORM_SUPER_ADMIN_EMAIL` | Server-only | Single owner email allowed Platform Super Admin access |
 | `DOCUMENT_SIGNING_SECRET` | Server-only | 32+ byte random hex string for HMAC stream tokens |
+| `FIELD_ENCRYPTION_KEY` | Server-only | Optional 64-char hex (or 32-byte base64) AES-256-GCM key for sensitive field envelope encryption |
 | `GEMINI_API_KEY` | Server-only | Enables live Gemini operational AI assistant (`/api/ai/chat`) |
 | `APP_URL` / `ALLOWED_ORIGINS` | Server-only | Trusted origins for CORS allowlist |
 | `TEST_DATABASE_URL` | Test/CI only | Disposable PostgreSQL test database URL for running `tests/postgres-rls-integration.test.ts` (never production) |

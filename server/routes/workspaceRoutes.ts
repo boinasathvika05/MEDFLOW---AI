@@ -2,15 +2,34 @@ import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
 import {
-  getAllUserMemberships,
-  isMembershipOperational,
   isPatientRegistrationOperational,
   type AuthenticatedUser,
   type createAuthMiddleware,
 } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
-import { isValidUuid } from '../utils/security';
-import { validateBody, appointmentCreateBody, appointmentUpdateBody, branchCreateBody, departmentCreateBody, doctorCreateBody, inventoryCreateBody, pharmacyOrderCreateBody, pharmacyOrderStatusBody, promotionCreateBody, queueEntryActionBody, queuePauseBody, recordRequestBody, staffCreateBody } from '../utils/validate';
+import {
+  can,
+  getAllAuthorizedBranchIds,
+  getAuthorizedBranchScopeForHospital,
+  getAuthorizedHospitalIds,
+  isSuperAdminOwnerValid,
+  resolveEffectiveHospitalRole,
+  RouteSchemas,
+  validateRequest,
+} from '../services/authorizationPolicy';
+import { createRateLimiter } from '../utils/security';
+
+const PHARMACY_TERMINAL_STATUSES = new Set(['DISPENSED', 'COMPLETED', 'CANCELLED', 'REJECTED']);
+const PHARMACY_ORDER_TRANSITIONS: Record<string, string[]> = {
+  REQUESTED: ['IN_REVIEW', 'CLARIFICATION_REQUIRED', 'READY_FOR_PAYMENT', 'CANCELLED', 'REJECTED'],
+  IN_REVIEW: ['CLARIFICATION_REQUIRED', 'READY_FOR_PAYMENT', 'PREPARING', 'CANCELLED', 'REJECTED'],
+  CLARIFICATION_REQUIRED: ['IN_REVIEW', 'READY_FOR_PAYMENT', 'CANCELLED', 'REJECTED'],
+  READY_FOR_PAYMENT: ['PAID', 'CANCELLED', 'REJECTED'],
+  PAID: ['PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DISPENSED', 'COMPLETED'],
+  PREPARING: ['READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DISPENSED', 'COMPLETED', 'CANCELLED'],
+  READY_FOR_PICKUP: ['DISPENSED', 'COMPLETED', 'CANCELLED'],
+  OUT_FOR_DELIVERY: ['DISPENSED', 'COMPLETED'],
+};
 
 const RECONCILABLE_TABLES = new Set([
   'hospitals',
@@ -39,26 +58,6 @@ const RECONCILABLE_TABLES = new Set([
   'hospital_promotions',
 ]);
 
-function getAuthorizedHospitalIds(user: AuthenticatedUser): string[] {
-  return Array.from(
-    new Set(
-      getAllUserMemberships(user)
-        .filter((m) => isMembershipOperational(m))
-        .map((m) => m.hospitalId)
-    )
-  );
-}
-
-function getAuthorizedBranchIds(user: AuthenticatedUser): string[] {
-  return Array.from(
-    new Set(
-      getAllUserMemberships(user)
-        .filter((m) => isMembershipOperational(m) && m.branchId)
-        .map((m) => m.branchId as string)
-    )
-  );
-}
-
 function getApprovedPatientHospitalIds(user: AuthenticatedUser): string[] {
   return Array.from(
     new Set(
@@ -82,9 +81,13 @@ async function fetchScopedWorkspaceTables(
 
   const want = (table: string) => !requestedTables || requestedTables.has(table);
   const hospitalIds = getAuthorizedHospitalIds(user);
-  const branchIds = getAuthorizedBranchIds(user);
+  const branchIds = getAllAuthorizedBranchIds(user);
+  const hasAllBranchScope = hospitalIds.some(
+    (hId) => getAuthorizedBranchScopeForHospital(user, hId).allBranches
+  );
+  const restrictByBranch = !hasAllBranchScope;
   const approvedPatientHospitalIds = getApprovedPatientHospitalIds(user);
-  const isSuperAdmin = user.platformRole === 'platform_super_admin';
+  const isSuperAdmin = isSuperAdminOwnerValid(user);
   const isPatient = user.platformRole === 'patient';
   const isDoctor = user.platformRole === 'doctor';
   const isReceptionist = user.platformRole === 'receptionist';
@@ -119,6 +122,7 @@ async function fetchScopedWorkspaceTables(
         result.departments = [];
       } else {
         q = q.in('hospital_id', hospitalIds);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       }
     }
     if (!result.departments) {
@@ -136,6 +140,7 @@ async function fetchScopedWorkspaceTables(
         result.doctors = [];
       } else {
         q = q.in('hospital_id', hospitalIds);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       }
     }
     if (!result.doctors) {
@@ -150,12 +155,16 @@ async function fetchScopedWorkspaceTables(
       const { data } = await sb.from('staff').select('*').limit(200);
       result.staff = data ?? [];
     } else if (hospitalIds.length > 0) {
-      let q = sb.from('staff').select('*').in('hospital_id', hospitalIds).limit(200);
-      if ((isReceptionist || isPharmacist) && branchIds.length > 0) {
-        q = q.in('branch_id', branchIds);
+      if (restrictByBranch && branchIds.length === 0) {
+        result.staff = [];
+      } else {
+        let q = sb.from('staff').select('*').in('hospital_id', hospitalIds).limit(200);
+        if (restrictByBranch && branchIds.length > 0) {
+          q = q.in('branch_id', branchIds);
+        }
+        const { data } = await q;
+        result.staff = data ?? [];
       }
-      const { data } = await q;
-      result.staff = data ?? [];
     } else {
       result.staff = [];
     }
@@ -174,11 +183,15 @@ async function fetchScopedWorkspaceTables(
       const { data } = await sb.from('patients').select('*').limit(200);
       result.patients = data ?? [];
     } else if (hospitalIds.length > 0) {
-      const { data: regs } = await sb
+      let regQ = sb
         .from('patient_hospital_registrations')
         .select('patient_id, hospital_mrn, patients(*)')
         .in('hospital_id', hospitalIds)
         .limit(250);
+      if (restrictByBranch && branchIds.length > 0) {
+        regQ = regQ.in('primary_branch_id', branchIds);
+      }
+      const { data: regs } = await regQ;
       result.patients = (regs ?? [])
         .map((r: any) => (r.patients ? { ...r.patients, hospital_mrn: r.hospital_mrn } : null))
         .filter(Boolean);
@@ -202,24 +215,31 @@ async function fetchScopedWorkspaceTables(
           .limit(100);
         result.appointments = data ?? [];
       }
-    } else if (isDoctor && user.doctorId) {
-      const { data } = await sb
-        .from('appointments')
-        .select('*')
-        .eq('doctor_id', user.doctorId)
-        .order('appointment_date', { ascending: false })
-        .limit(150);
-      result.appointments = data ?? [];
-    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
+    } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
       let q = sb
         .from('appointments')
         .select('*')
+        .eq('doctor_id', user.doctorId)
         .in('hospital_id', hospitalIds)
         .order('appointment_date', { ascending: false })
-        .limit(200);
-      if (isReceptionist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        .limit(150);
+      if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       const { data } = await q;
       result.appointments = data ?? [];
+    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
+      if (restrictByBranch && branchIds.length === 0) {
+        result.appointments = [];
+      } else {
+        let q = sb
+          .from('appointments')
+          .select('*')
+          .in('hospital_id', hospitalIds)
+          .order('appointment_date', { ascending: false })
+          .limit(200);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.appointments = data ?? [];
+      }
     } else if (isSuperAdmin) {
       const { data } = await sb.from('appointments').select('*').limit(100);
       result.appointments = data ?? [];
@@ -241,14 +261,20 @@ async function fetchScopedWorkspaceTables(
           .limit(100);
         result.visits = data ?? [];
       }
-    } else if (isDoctor && user.doctorId) {
-      const { data } = await sb.from('visits').select('*').eq('doctor_id', user.doctorId).limit(150);
-      result.visits = data ?? [];
-    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
-      let q = sb.from('visits').select('*').in('hospital_id', hospitalIds).limit(200);
-      if (isReceptionist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+    } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
+      let q = sb.from('visits').select('*').eq('doctor_id', user.doctorId).in('hospital_id', hospitalIds).limit(150);
+      if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       const { data } = await q;
       result.visits = data ?? [];
+    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
+      if (restrictByBranch && branchIds.length === 0) {
+        result.visits = [];
+      } else {
+        let q = sb.from('visits').select('*').in('hospital_id', hospitalIds).limit(200);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.visits = data ?? [];
+      }
     } else {
       result.visits = [];
     }
@@ -267,14 +293,20 @@ async function fetchScopedWorkspaceTables(
           .limit(100);
         result.queue_sessions = data ?? [];
       }
-    } else if (isDoctor && user.doctorId) {
-      const { data } = await sb.from('queue_sessions').select('*').eq('doctor_id', user.doctorId).limit(50);
-      result.queue_sessions = data ?? [];
-    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
-      let q = sb.from('queue_sessions').select('*').in('hospital_id', hospitalIds).limit(150);
-      if (isReceptionist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+    } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
+      let q = sb.from('queue_sessions').select('*').eq('doctor_id', user.doctorId).in('hospital_id', hospitalIds).limit(50);
+      if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       const { data } = await q;
       result.queue_sessions = data ?? [];
+    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
+      if (restrictByBranch && branchIds.length === 0) {
+        result.queue_sessions = [];
+      } else {
+        let q = sb.from('queue_sessions').select('*').in('hospital_id', hospitalIds).limit(150);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.queue_sessions = data ?? [];
+      }
     } else {
       result.queue_sessions = [];
     }
@@ -294,19 +326,26 @@ async function fetchScopedWorkspaceTables(
           .limit(50);
         result.queue_entries = data ?? [];
       }
-    } else if (isDoctor && user.doctorId) {
-      const { data } = await sb
+    } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
+      let q = sb
         .from('queue_entries')
         .select('*')
         .eq('doctor_id', user.doctorId)
+        .in('hospital_id', hospitalIds)
         .order('token_sequence', { ascending: true })
         .limit(150);
-      result.queue_entries = data ?? [];
-    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
-      let q = sb.from('queue_entries').select('*').in('hospital_id', hospitalIds).limit(250);
-      if (isReceptionist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+      if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       const { data } = await q;
       result.queue_entries = data ?? [];
+    } else if ((isHospitalAdmin || isReceptionist) && hospitalIds.length > 0) {
+      if (restrictByBranch && branchIds.length === 0) {
+        result.queue_entries = [];
+      } else {
+        let q = sb.from('queue_entries').select('*').in('hospital_id', hospitalIds).limit(250);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.queue_entries = data ?? [];
+      }
     } else {
       result.queue_entries = [];
     }
@@ -322,24 +361,31 @@ async function fetchScopedWorkspaceTables(
         .order('created_at', { ascending: false })
         .limit(100);
       result.notifications = data ?? [];
-    } else if (isDoctor && user.doctorId) {
-      const { data } = await sb
-        .from('notifications')
-        .select('*')
-        .eq('doctor_id', user.doctorId)
-        .order('created_at', { ascending: false })
-        .limit(100);
-      result.notifications = data ?? [];
-    } else if (hospitalIds.length > 0) {
+    } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
       let q = sb
         .from('notifications')
         .select('*')
+        .eq('doctor_id', user.doctorId)
         .in('hospital_id', hospitalIds)
         .order('created_at', { ascending: false })
         .limit(100);
-      if ((isReceptionist || isPharmacist) && branchIds.length > 0) q = q.in('branch_id', branchIds);
+      if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       const { data } = await q;
       result.notifications = data ?? [];
+    } else if (hospitalIds.length > 0 && !isPatient && !isDoctor) {
+      if (restrictByBranch && branchIds.length === 0) {
+        result.notifications = [];
+      } else {
+        let q = sb
+          .from('notifications')
+          .select('*')
+          .in('hospital_id', hospitalIds)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.notifications = data ?? [];
+      }
     } else {
       result.notifications = [];
     }
@@ -362,7 +408,7 @@ async function fetchScopedWorkspaceTables(
       let q = sb.from('pharmacy_stores').select('*').limit(100);
       if (!isSuperAdmin && hospitalIds.length > 0) {
         q = q.in('hospital_id', hospitalIds);
-        if (isPharmacist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       } else if (!isSuperAdmin) {
         result.pharmacy_stores = [];
       }
@@ -390,7 +436,7 @@ async function fetchScopedWorkspaceTables(
       let q = sb.from('pharmacy_inventory_items').select('*').limit(300);
       if (!isSuperAdmin && hospitalIds.length > 0) {
         q = q.in('hospital_id', hospitalIds);
-        if (isPharmacist && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
       } else if (!isSuperAdmin) {
         result.pharmacy_inventory_items = [];
       }
@@ -416,15 +462,19 @@ async function fetchScopedWorkspaceTables(
         result.pharmacy_orders = data ?? [];
       }
     } else if ((isHospitalAdmin || isPharmacist) && hospitalIds.length > 0) {
-      let q = sb
-        .from('pharmacy_orders')
-        .select('*, pharmacy_order_items(*)')
-        .in('hospital_id', hospitalIds)
-        .order('created_at', { ascending: false })
-        .limit(150);
-      if (isPharmacist && branchIds.length > 0) q = q.in('branch_id', branchIds);
-      const { data } = await q;
-      result.pharmacy_orders = data ?? [];
+      if (restrictByBranch && branchIds.length === 0) {
+        result.pharmacy_orders = [];
+      } else {
+        let q = sb
+          .from('pharmacy_orders')
+          .select('*, pharmacy_order_items(*)')
+          .in('hospital_id', hospitalIds)
+          .order('created_at', { ascending: false })
+          .limit(150);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.pharmacy_orders = data ?? [];
+      }
     } else if (isSuperAdmin) {
       const { data } = await sb.from('pharmacy_orders').select('*').limit(100);
       result.pharmacy_orders = data ?? [];
@@ -445,10 +495,14 @@ async function fetchScopedWorkspaceTables(
         result.pharmacy_bills = data ?? [];
       }
     } else if ((isHospitalAdmin || isPharmacist) && hospitalIds.length > 0) {
-      let q = sb.from('pharmacy_bills').select('*').in('hospital_id', hospitalIds).limit(150);
-      if (isPharmacist && branchIds.length > 0) q = q.in('branch_id', branchIds);
-      const { data } = await q;
-      result.pharmacy_bills = data ?? [];
+      if (restrictByBranch && branchIds.length === 0) {
+        result.pharmacy_bills = [];
+      } else {
+        let q = sb.from('pharmacy_bills').select('*').in('hospital_id', hospitalIds).limit(150);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.pharmacy_bills = data ?? [];
+      }
     } else if (isSuperAdmin) {
       const { data } = await sb.from('pharmacy_bills').select('*').limit(100);
       result.pharmacy_bills = data ?? [];
@@ -469,10 +523,14 @@ async function fetchScopedWorkspaceTables(
         result.pharmacy_payments = data ?? [];
       }
     } else if ((isHospitalAdmin || isPharmacist) && hospitalIds.length > 0) {
-      let q = sb.from('pharmacy_payments').select('*').in('hospital_id', hospitalIds).limit(150);
-      if (isPharmacist && branchIds.length > 0) q = q.in('branch_id', branchIds);
-      const { data } = await q;
-      result.pharmacy_payments = data ?? [];
+      if (restrictByBranch && branchIds.length === 0) {
+        result.pharmacy_payments = [];
+      } else {
+        let q = sb.from('pharmacy_payments').select('*').in('hospital_id', hospitalIds).limit(150);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
+        result.pharmacy_payments = data ?? [];
+      }
     } else if (isSuperAdmin) {
       const { data } = await sb.from('pharmacy_payments').select('*').limit(100);
       result.pharmacy_payments = data ?? [];
@@ -490,22 +548,41 @@ async function fetchScopedWorkspaceTables(
           .order('created_at', { ascending: false })
           .limit(100);
         result.patient_medical_documents = data ?? [];
-      } else if (isDoctor && user.doctorId) {
+      } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
         // Doctors ONLY see documents covered by an active, unrevoked, unexpired consent session
+        // scoped strictly to matching hospital, branch, patient, AND approved category.
         const { data: activeSessions } = await sb
           .from('document_access_sessions')
-          .select('patient_id, approved_categories')
+          .select('hospital_id, branch_id, patient_id, approved_categories')
           .eq('doctor_id', user.doctorId)
+          .in('hospital_id', hospitalIds)
           .eq('status', 'ACTIVE')
+          .is('revoked_at', null)
           .gt('expires_at', new Date().toISOString());
-        const patientIds = Array.from(new Set((activeSessions ?? []).map((s: any) => s.patient_id)));
+        const sessions = (activeSessions ?? []) as Array<{
+          hospital_id: string;
+          branch_id: string;
+          patient_id: string;
+          approved_categories: string[] | null;
+        }>;
+        const patientIds = Array.from(new Set(sessions.map((s) => s.patient_id)));
         if (patientIds.length > 0) {
           const { data } = await sb
             .from('patient_medical_documents')
             .select('*')
             .in('patient_id', patientIds)
+            .in('hospital_id', hospitalIds)
+            .is('revoked_at', null)
             .limit(100);
-          result.patient_medical_documents = data ?? [];
+          result.patient_medical_documents = (data ?? []).filter((doc: any) =>
+            sessions.some(
+              (s) =>
+                s.hospital_id === doc.hospital_id &&
+                (!s.branch_id || s.branch_id === doc.branch_id) &&
+                s.patient_id === doc.patient_id &&
+                (s.approved_categories || []).includes(doc.category)
+            )
+          );
         } else {
           result.patient_medical_documents = [];
         }
@@ -521,13 +598,16 @@ async function fetchScopedWorkspaceTables(
           .order('created_at', { ascending: false })
           .limit(100);
         result.document_access_requests = data ?? [];
-      } else if (isDoctor && user.doctorId) {
-        const { data } = await sb
+      } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
+        let q = sb
           .from('document_access_requests')
           .select('*')
           .eq('doctor_id', user.doctorId)
+          .in('hospital_id', hospitalIds)
           .order('created_at', { ascending: false })
           .limit(100);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
         result.document_access_requests = data ?? [];
       }
     }
@@ -541,13 +621,16 @@ async function fetchScopedWorkspaceTables(
           .order('created_at', { ascending: false })
           .limit(100);
         result.document_access_sessions = data ?? [];
-      } else if (isDoctor && user.doctorId) {
-        const { data } = await sb
+      } else if (isDoctor && user.doctorId && hospitalIds.length > 0) {
+        let q = sb
           .from('document_access_sessions')
           .select('*')
           .eq('doctor_id', user.doctorId)
+          .in('hospital_id', hospitalIds)
           .order('created_at', { ascending: false })
           .limit(100);
+        if (restrictByBranch && branchIds.length > 0) q = q.in('branch_id', branchIds);
+        const { data } = await q;
         result.document_access_sessions = data ?? [];
       }
     }
@@ -570,14 +653,32 @@ async function fetchScopedWorkspaceTables(
   }
 
   if (want('hospital_promotions')) {
-    let q = sb.from('hospital_promotions').select('*').order('created_at', { ascending: false }).limit(100);
     if (isPatient) {
-      q = q.eq('active', true);
-    } else if (!isSuperAdmin && hospitalIds.length > 0) {
-      q = q.in('hospital_id', hospitalIds);
+      const { data } = await sb
+        .from('hospital_promotions')
+        .select('*')
+        .eq('active', true)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      result.hospital_promotions = data ?? [];
+    } else if (isSuperAdmin) {
+      const { data } = await sb
+        .from('hospital_promotions')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      result.hospital_promotions = data ?? [];
+    } else if (hospitalIds.length > 0) {
+      const { data } = await sb
+        .from('hospital_promotions')
+        .select('*')
+        .in('hospital_id', hospitalIds)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      result.hospital_promotions = data ?? [];
+    } else {
+      result.hospital_promotions = [];
     }
-    const { data } = await q;
-    result.hospital_promotions = data ?? [];
   }
 
   return result;
@@ -586,57 +687,80 @@ async function fetchScopedWorkspaceTables(
 export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
+  const appointmentCreateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'workspace-appt-create',
+  });
+  const pharmacyOrderCreateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'workspace-rx-order-create',
+  });
+
   // =========================================================================
   // AUTHORITATIVE POSTGRESQL BOOTSTRAP & REALTIME RECONCILIATION
   // =========================================================================
-  router.get('/api/workspace/bootstrap', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
-    const user = req.authUser!;
-    const sb = getSupabaseServerClient();
-    if (!sb) {
-      res.status(503).json({
-        configured: false,
-        error: 'PostgreSQL database is not configured. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
-      });
-      return;
-    }
+  router.get(
+    '/api/workspace/bootstrap',
+    auth.authenticateFirebaseUser,
+    auth.authorize('workspace:read'),
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({
+          configured: false,
+          error: 'PostgreSQL database is not configured. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
+        });
+        return;
+      }
 
-    try {
-      const tables = await fetchScopedWorkspaceTables(user);
-      res.json({
-        configured: true,
-        syncedAt: new Date().toISOString(),
-        tables,
-      });
-    } catch {
-      res.status(502).json({ configured: true, error: 'Failed to hydrate workspace from PostgreSQL.' });
+      try {
+        const tables = await fetchScopedWorkspaceTables(user);
+        res.json({
+          configured: true,
+          syncedAt: new Date().toISOString(),
+          tables,
+        });
+      } catch {
+        res.status(502).json({ configured: true, error: 'Failed to hydrate workspace from PostgreSQL.' });
+      }
     }
-  });
+  );
 
-  router.get('/api/workspace/reconcile', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
-    const user = req.authUser!;
-    const sb = getSupabaseServerClient();
-    if (!sb) {
-      res.status(503).json({ configured: false, error: 'PostgreSQL database is not configured.' });
-      return;
+  router.get(
+    '/api/workspace/reconcile',
+    auth.authenticateFirebaseUser,
+    auth.authorize('workspace:read'),
+    validateRequest({ query: RouteSchemas.reconcileQuery }),
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ configured: false, error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const rawTables = String(req.query.tables || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter((t) => RECONCILABLE_TABLES.has(t));
+
+      const requested = rawTables.length > 0 ? new Set(rawTables) : undefined;
+      try {
+        const tables = await fetchScopedWorkspaceTables(user, requested);
+        res.json({
+          configured: true,
+          reconciledAt: new Date().toISOString(),
+          tables,
+        });
+      } catch {
+        res.status(502).json({ configured: true, error: 'Failed to reconcile records from PostgreSQL.' });
+      }
     }
-
-    const rawTables = String(req.query.tables || '')
-      .split(',')
-      .map((t) => t.trim())
-      .filter((t) => RECONCILABLE_TABLES.has(t));
-
-    const requested = rawTables.length > 0 ? new Set(rawTables) : undefined;
-    try {
-      const tables = await fetchScopedWorkspaceTables(user, requested);
-      res.json({
-        configured: true,
-        reconciledAt: new Date().toISOString(),
-        tables,
-      });
-    } catch {
-      res.status(502).json({ configured: true, error: 'Failed to reconcile records from PostgreSQL.' });
-    }
-  });
+  );
 
   // =========================================================================
   // WORKFLOW 2 & 3: BRANCHES, DEPARTMENTS, STAFF & DOCTOR INVITATIONS
@@ -645,19 +769,43 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    validateBody(branchCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('hospital:create_branch'),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createBranchBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { name, code, address, city, phone, opdHours, emergencyHours } = req.body as Record<string, string>;
-      if (!name?.trim() || !code?.trim()) {
-        res.status(400).json({ error: 'Branch name and code are required.' });
-        return;
+
+      if (user.platformRole !== 'platform_super_admin') {
+        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        if (!scope.allBranches) {
+          res.status(403).json({
+            error: 'Forbidden: branch-restricted hospital admins cannot create new branches.',
+            code: 'FORBIDDEN_BRANCH_SCOPE',
+          });
+          return;
+        }
       }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+      const { data: hospRow } = await sb
+        .from('hospitals')
+        .select('id')
+        .eq('id', hospitalId)
+        .maybeSingle();
+      if (!hospRow) {
+        res.status(404).json({ error: 'Hospital not found.' });
+        return;
+      }
+
       const { data, error } = await sb
         .from('hospital_branches')
         .insert({
@@ -697,19 +845,36 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/departments',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    validateBody(departmentCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('hospital:create_department', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: typeof req.body?.branchId === 'string' ? req.body.branchId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createDepartmentBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, code, name, floor, wing, description } = req.body as Record<string, string>;
-      if (!isValidUuid(branchId) || !name?.trim()) {
-        res.status(400).json({ error: 'Valid branchId UUID and department name are required.' });
-        return;
-      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
       const deptCode = (code?.trim() || name.trim().replace(/[^a-zA-Z0-9]/g, '').slice(0, 6) || 'DEPT').toUpperCase();
       const { data, error } = await sb
         .from('departments')
@@ -749,19 +914,36 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/staff',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin']),
-    validateBody(staffCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('hospital:create_staff', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: typeof req.body?.branchId === 'string' ? req.body.branchId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createStaffBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, fullName, email, phone, staffRole, userUid } = req.body as Record<string, string>;
-      if (!isValidUuid(branchId) || !fullName?.trim() || !email?.trim() || !staffRole?.trim()) {
-        res.status(400).json({ error: 'branchId, fullName, email, and staffRole are required.' });
-        return;
-      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
       const { data, error } = await sb
         .from('staff')
         .insert({
@@ -800,37 +982,58 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/doctors',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin']),
-    validateBody(doctorCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('hospital:create_doctor', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: typeof req.body?.branchId === 'string' ? req.body.branchId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createDoctorBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, departmentId, fullName, email, phone, specialization, licenseNumber, consultationFee, roomNumber } =
         req.body as Record<string, unknown>;
-      if (
-        !isValidUuid(String(branchId || '')) ||
-        !isValidUuid(String(departmentId || '')) ||
-        typeof fullName !== 'string' ||
-        !fullName.trim() ||
-        typeof email !== 'string' ||
-        !email.trim()
-      ) {
-        res.status(400).json({ error: 'Valid branchId, departmentId, fullName, and email are required.' });
-        return;
-      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      const [{ data: branchRow }, { data: deptRow }] = await Promise.all([
+        sb
+          .from('hospital_branches')
+          .select('id')
+          .eq('id', String(branchId))
+          .eq('hospital_id', hospitalId)
+          .maybeSingle(),
+        sb
+          .from('departments')
+          .select('id')
+          .eq('id', String(departmentId))
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', String(branchId))
+          .maybeSingle(),
+      ]);
+
+      if (!branchRow || !deptRow) {
+        res.status(404).json({ error: 'Target hospital branch or department not found.' });
+        return;
+      }
+
       const feeNumber = Number(consultationFee);
       const feeCents = Number.isFinite(feeNumber) && feeNumber >= 0 ? Math.round(feeNumber * 100) : 10000;
       const { data, error } = await sb
         .from('doctors')
         .insert({
           hospital_id: hospitalId,
-          branch_id: branchId,
-          department_id: departmentId,
-          full_name: fullName.trim(),
-          email: email.trim().toLowerCase(),
+          branch_id: String(branchId),
+          department_id: String(departmentId),
+          full_name: String(fullName).trim(),
+          email: String(email).trim().toLowerCase(),
           phone: typeof phone === 'string' ? phone.trim() : null,
           specialization: typeof specialization === 'string' ? specialization.trim() : 'General Medicine',
           license_number:
@@ -870,30 +1073,43 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/appointments',
     auth.authenticateFirebaseUser,
+    appointmentCreateLimiter,
     auth.requireApprovedPatientHospitalAccess({
       allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
       allowSuperAdmin: true,
     }),
-    validateBody(appointmentCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('appointment:create', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: req.params.branchId,
+      patientId: typeof req.body?.patientId === 'string' ? req.body.patientId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createAppointmentBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
-      const { departmentId, doctorId, patientId, appointmentDate, timeSlot, reason } = req.body as Record<
+      const { departmentId, doctorId, patientId, appointmentDate, date, timeSlot, reason } = req.body as Record<
         string,
         string
       >;
 
       const effectivePatientId =
         user.platformRole === 'patient' ? user.patientId || '' : patientId || '';
+      const effectiveApptDate = (appointmentDate || date || '').trim();
 
-      if (
-        !isValidUuid(departmentId) ||
-        !isValidUuid(doctorId) ||
-        !isValidUuid(effectivePatientId) ||
-        !appointmentDate?.trim() ||
-        !timeSlot?.trim()
-      ) {
+      if (!effectivePatientId) {
+        res.status(400).json({ error: 'patientId is required when booking as staff.' });
+        return;
+      }
+
+      const minAllowedDate = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      if (effectiveApptDate < minAllowedDate) {
         res.status(400).json({
-          error: 'Valid departmentId, doctorId, patientId, appointmentDate, and timeSlot are required.',
+          error: 'Appointments cannot be booked in the past.',
+          code: 'PAST_APPOINTMENT_DATE',
         });
         return;
       }
@@ -901,6 +1117,30 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+
+      const [{ data: branchRow }, { data: deptRow }, { data: docRow }] = await Promise.all([
+        sb.from('hospital_branches').select('id').eq('id', branchId).eq('hospital_id', hospitalId).maybeSingle(),
+        sb
+          .from('departments')
+          .select('id')
+          .eq('id', departmentId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle(),
+        sb
+          .from('doctors')
+          .select('id')
+          .eq('id', doctorId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('active', true)
+          .maybeSingle(),
+      ]);
+
+      if (!branchRow || !deptRow || !docRow) {
+        res.status(404).json({ error: 'Target branch, department, or doctor not found in this hospital.' });
         return;
       }
 
@@ -925,19 +1165,39 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
           return;
         }
       } else if (!regRow) {
-        res.status(403).json({
-          error: 'Patient does not have an approved registration at this hospital.',
-          code: 'FORBIDDEN_PATIENT_NOT_REGISTERED',
+        res.status(404).json({
+          error: 'Patient registration not found at this hospital.',
+          code: 'RESOURCE_NOT_FOUND',
         });
         return;
       } else if (
-        regRow.registration_status === 'REJECTED' ||
-        regRow.registration_status === 'SUSPENDED' ||
-        regRow.registration_status === 'REVOKED'
+        regRow.registration_status !== 'APPROVED' ||
+        regRow.active === false
       ) {
         res.status(403).json({
           error: `Cannot book appointment: patient registration status is ${regRow.registration_status}.`,
           code: 'FORBIDDEN_PATIENT_NOT_APPROVED',
+        });
+        return;
+      }
+
+      // Enforce atomic slot collision prevention per doctor/date/timeSlot
+      const { data: sameSlotAppts } = await sb
+        .from('appointments')
+        .select('id, status')
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .eq('doctor_id', doctorId)
+        .eq('appointment_date', effectiveApptDate)
+        .eq('time_slot', timeSlot.trim());
+
+      const slotTaken = (sameSlotAppts ?? []).some(
+        (a: { status?: string }) => !['cancelled', 'no-show'].includes(String(a.status || '').toLowerCase())
+      );
+      if (slotTaken) {
+        res.status(409).json({
+          error: 'This doctor time slot is already booked.',
+          code: 'SLOT_ALREADY_BOOKED',
         });
         return;
       }
@@ -953,7 +1213,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
           patient_id: effectivePatientId,
           patient_registration_id: regRow.id,
           booking_code: bookingCode,
-          appointment_date: appointmentDate.trim(),
+          appointment_date: effectiveApptDate,
           time_slot: timeSlot.trim(),
           reason: reason?.trim() || null,
           status: 'confirmed',
@@ -990,15 +1250,15 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
       allowSuperAdmin: true,
     }),
-    validateBody(appointmentUpdateBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchAppointmentParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.updateAppointmentBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, appointmentId } = req.params;
       const { status, appointmentDate, timeSlot, cancellationReason } = req.body as Record<string, string>;
-
-      if (!isValidUuid(appointmentId)) {
-        res.status(400).json({ error: 'Valid appointmentId UUID is required.' });
-        return;
-      }
 
       const sb = getSupabaseServerClient();
       if (!sb) {
@@ -1010,8 +1270,6 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         .from('appointments')
         .select('*')
         .eq('id', appointmentId)
-        .eq('hospital_id', hospitalId)
-        .eq('branch_id', branchId)
         .maybeSingle();
 
       if (!existing) {
@@ -1019,9 +1277,54 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         return;
       }
 
-      if (user.platformRole === 'patient' && existing.patient_id !== user.patientId) {
-        res.status(403).json({ error: 'Forbidden: patients may only modify their own appointments.' });
+      const decision = can(user, 'appointment:update', {
+        hospitalId,
+        branchId,
+        recordScoped: true,
+        resourceHospitalId: existing.hospital_id,
+        resourceBranchId: existing.branch_id,
+        resourcePatientId: existing.patient_id,
+        resourceDoctorId: existing.doctor_id,
+        requestedStatus: status || null,
+        ipAddress: req.ip,
+      });
+
+      if (!decision.allowed) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
+      }
+
+      const existingStatus = String(existing.status || '').toLowerCase();
+      if (existingStatus === 'completed' || existingStatus === 'cancelled') {
+        res.status(409).json({
+          error: `Appointment is in terminal state '${existing.status}' and cannot be modified.`,
+          code: 'APPOINTMENT_TERMINAL_STATE',
+        });
+        return;
+      }
+
+      if (appointmentDate || timeSlot) {
+        const nextDate = (appointmentDate || existing.appointment_date || '').trim();
+        const nextSlot = (timeSlot || existing.time_slot || '').trim();
+        const { data: slotConflicts } = await sb
+          .from('appointments')
+          .select('id, status')
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('doctor_id', existing.doctor_id)
+          .eq('appointment_date', nextDate)
+          .eq('time_slot', nextSlot);
+        const hasConflict = (slotConflicts ?? []).some(
+          (a: { id?: string; status?: string }) =>
+            a.id !== appointmentId && !['cancelled', 'no-show'].includes(String(a.status || '').toLowerCase())
+        );
+        if (hasConflict) {
+          res.status(409).json({
+            error: 'Requested reschedule slot is already booked.',
+            code: 'SLOT_ALREADY_BOOKED',
+          });
+          return;
+        }
       }
 
       const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -1037,10 +1340,12 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         .from('appointments')
         .update(updates)
         .eq('id', appointmentId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
         .select()
         .single();
 
-      if (error) {
+      if (error || !data) {
         res.status(502).json({ error: 'Failed to update appointment.' });
         return;
       }
@@ -1059,8 +1364,16 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     const { hospitalId, branchId, sessionId } = req.params;
     const { entryId } = req.body as { entryId?: string };
 
-    if (!isValidUuid(sessionId)) {
-      res.status(400).json({ error: 'Valid sessionId UUID is required.' });
+    const effectiveRole = resolveEffectiveHospitalRole(
+      user,
+      hospitalId,
+      actionName === 'start' || actionName === 'complete'
+        ? ['hospital_admin', 'doctor']
+        : ['hospital_admin', 'doctor', 'receptionist'],
+      branchId
+    );
+    if (!effectiveRole) {
+      res.status(403).json({ error: 'Forbidden: insufficient branch authorization.' });
       return;
     }
 
@@ -1081,9 +1394,35 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       return;
     }
 
-    if (user.platformRole === 'doctor' && user.doctorId !== sessionRow.doctor_id) {
-      res.status(403).json({ error: 'Forbidden: doctors can only manage their own queue.' });
-      return;
+    if (effectiveRole === 'doctor') {
+      const { data: doctorRow } = await sb
+        .from('doctors')
+        .select('id')
+        .eq('id', sessionRow.doctor_id)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .eq('user_uid', user.uid)
+        .eq('active', true)
+        .maybeSingle();
+      if (!doctorRow) {
+        res.status(403).json({ error: 'Forbidden: doctors can only manage their own queue.' });
+        return;
+      }
+    }
+
+    if (entryId) {
+      const { data: entryMatch } = await sb
+        .from('queue_entries')
+        .select('id, status')
+        .eq('id', entryId)
+        .eq('session_id', sessionId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+      if (!entryMatch) {
+        res.status(404).json({ error: 'Queue entry not found in this branch session.' });
+        return;
+      }
     }
 
     const statusFilter =
@@ -1097,8 +1436,10 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       .from('queue_entries')
       .select('*')
       .eq('session_id', sessionId)
+      .eq('hospital_id', hospitalId)
+      .eq('branch_id', branchId)
       .in('status', statusFilter);
-    if (entryId && isValidUuid(entryId)) {
+    if (entryId) {
       entryQuery = entryQuery.eq('id', entryId);
     }
 
@@ -1131,6 +1472,8 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       .from('queue_entries')
       .update(targetUpdate)
       .eq('id', targetEntry.id)
+      .eq('hospital_id', hospitalId)
+      .eq('branch_id', branchId)
       .select()
       .single();
 
@@ -1142,7 +1485,9 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     await sb
       .from('queue_sessions')
       .update({ revision: (sessionRow.revision || 0) + 1, updated_at: nowIso })
-      .eq('id', sessionId);
+      .eq('id', sessionId)
+      .eq('hospital_id', hospitalId)
+      .eq('branch_id', branchId);
 
     const eventTypeMap: Record<'start' | 'complete' | 'skip' | 'no-show', string> = {
       start: 'CONSULTATION_STARTED',
@@ -1160,7 +1505,7 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       from_status: targetEntry.status,
       to_status: String(targetUpdate.status),
       actor_uid: user.uid,
-      actor_role: user.platformRole,
+      actor_role: effectiveRole,
       payload: { token_number: targetEntry.token_number },
     });
 
@@ -1171,28 +1516,44 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/start',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    validateBody(queueEntryActionBody),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueActionBody,
+    }),
     handleQueueEntryTransition('start')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/complete',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    validateBody(queueEntryActionBody),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueActionBody,
+    }),
     handleQueueEntryTransition('complete')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/skip',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor', 'receptionist']),
-    validateBody(queueEntryActionBody),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueActionBody,
+    }),
     handleQueueEntryTransition('skip')
   );
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/no-show',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor', 'receptionist']),
-    validateBody(queueEntryActionBody),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueActionBody,
+    }),
     handleQueueEntryTransition('no-show')
   );
 
@@ -1200,14 +1561,26 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/pause-state',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    validateBody(queuePauseBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queuePauseBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { isPaused, delayMinutes } = req.body as { isPaused?: boolean; delayMinutes?: number };
-      if (!isValidUuid(sessionId)) {
-        res.status(400).json({ error: 'Valid sessionId UUID is required.' });
+      const effectiveRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'doctor'],
+        branchId
+      );
+      if (!effectiveRole) {
+        res.status(403).json({ error: 'Forbidden: insufficient branch authorization.' });
         return;
       }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
@@ -1222,9 +1595,20 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         res.status(404).json({ error: 'Queue session not found.' });
         return;
       }
-      if (user.platformRole === 'doctor' && user.doctorId !== sessionRow.doctor_id) {
-        res.status(403).json({ error: 'Forbidden: doctors can only modify their own queue.' });
-        return;
+      if (effectiveRole === 'doctor') {
+        const { data: doctorRow } = await sb
+          .from('doctors')
+          .select('id')
+          .eq('id', sessionRow.doctor_id)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('user_uid', user.uid)
+          .eq('active', true)
+          .maybeSingle();
+        if (!doctorRow) {
+          res.status(403).json({ error: 'Forbidden: doctors can only modify their own queue.' });
+          return;
+        }
       }
       const { data, error } = await sb
         .from('queue_sessions')
@@ -1235,6 +1619,8 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
           updated_at: new Date().toISOString(),
         })
         .eq('id', sessionId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
         .select()
         .single();
       if (error) {
@@ -1251,39 +1637,52 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
   router.patch(
     '/api/notifications/:notificationId/read',
     auth.authenticateFirebaseUser,
+    auth.authorize('notification:mark_read'),
+    validateRequest({
+      params: RouteSchemas.notificationParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.emptyBody,
+    }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { notificationId } = req.params;
-      if (!isValidUuid(notificationId)) {
-        res.status(400).json({ error: 'Valid notificationId UUID is required.' });
-        return;
-      }
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
-      let q = sb
+
+      const { data: existing } = await sb
+        .from('notifications')
+        .select('*')
+        .eq('id', notificationId)
+        .maybeSingle();
+
+      if (!existing) {
+        res.status(404).json({ error: 'Notification not found.' });
+        return;
+      }
+
+      const decision = can(user, 'notification:mark_read', {
+        recordScoped: true,
+        resourceHospitalId: existing.hospital_id,
+        resourceBranchId: existing.branch_id,
+        resourcePatientId: existing.patient_id,
+        resourceDoctorId: existing.doctor_id,
+        ipAddress: req.ip,
+      });
+
+      if (!decision.allowed) {
+        res.status(decision.status).json({ error: decision.reason, code: decision.code });
+        return;
+      }
+
+      const { data, error } = await sb
         .from('notifications')
         .update({ is_read: true, read_at: new Date().toISOString() })
-        .eq('id', notificationId);
-      if (user.platformRole === 'patient' && user.patientId) {
-        q = q.eq('patient_id', user.patientId);
-      } else if (user.platformRole === 'doctor' && user.doctorId) {
-        q = q.eq('doctor_id', user.doctorId);
-      } else if (user.platformRole !== 'platform_super_admin') {
-        const allowedHospitals = getAuthorizedHospitalIds(user);
-        if (allowedHospitals.length === 0) {
-          res.status(403).json({ error: 'Forbidden: unauthorized notification scope.' });
-          return;
-        }
-        q = q.in('hospital_id', allowedHospitals);
-        const allowedBranches = getAuthorizedBranchIds(user);
-        if ((user.platformRole === 'receptionist' || user.platformRole === 'pharmacist') && allowedBranches.length > 0) {
-          q = q.in('branch_id', allowedBranches);
-        }
-      }
-      const { data, error } = await q.select().maybeSingle();
+        .eq('id', notificationId)
+        .select()
+        .maybeSingle();
       if (error || !data) {
         res.status(404).json({ error: 'Notification not found or unauthorized.' });
         return;
@@ -1298,57 +1697,61 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
   router.post(
     '/api/medical-records/requests',
     auth.authenticateFirebaseUser,
-    validateBody(recordRequestBody), async (req: Request, res: Response) => {
+    auth.authorize('medical_record:request_access', (req) => ({
+      hospitalId: typeof req.body?.hospitalId === 'string' ? req.body.hospitalId : undefined,
+      branchId: typeof req.body?.branchId === 'string' ? req.body.branchId : undefined,
+      patientId: typeof req.body?.patientId === 'string' ? req.body.patientId : undefined,
+    })),
+    validateRequest({
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.requestMedicalDocAccessBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
-      if (user.platformRole !== 'doctor' || !user.doctorId) {
-        res.status(403).json({ error: 'Forbidden: only verified doctors may request patient medical records.' });
-        return;
-      }
       const { hospitalId, branchId, departmentId, patientId, requestedCategories, reason } = req.body as {
-        hospitalId?: string;
-        branchId?: string;
-        departmentId?: string;
-        patientId?: string;
-        requestedCategories?: string[];
+        hospitalId: string;
+        branchId: string;
+        departmentId: string;
+        patientId: string;
+        requestedCategories: string[];
         reason?: string;
       };
-      if (
-        !isValidUuid(hospitalId) ||
-        !isValidUuid(branchId) ||
-        !isValidUuid(departmentId) ||
-        !isValidUuid(patientId) ||
-        !Array.isArray(requestedCategories) ||
-        requestedCategories.length === 0
-      ) {
-        res.status(400).json({
-          error: 'Valid hospitalId, branchId, departmentId, patientId, and requestedCategories are required.',
-        });
-        return;
-      }
-      // Verify doctor holds active operational membership in the target hospital + branch
-      const hasDoctorBranch = getAllUserMemberships(user).some(
-        (m) =>
-          isMembershipOperational(m) &&
-          m.hospitalId === hospitalId &&
-          m.role === 'doctor' &&
-          (Boolean(m.allBranchesAccess) || m.branchId === branchId)
-      );
-      if (!hasDoctorBranch) {
-        res.status(403).json({ error: 'Forbidden: doctor is not authorized for the target hospital or branch.' });
-        return;
-      }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      const [{ data: branchRow }, { data: deptRow }, { data: regRow }] = await Promise.all([
+        sb.from('hospital_branches').select('id').eq('id', branchId).eq('hospital_id', hospitalId).maybeSingle(),
+        sb
+          .from('departments')
+          .select('id')
+          .eq('id', departmentId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle(),
+        sb
+          .from('patient_hospital_registrations')
+          .select('id, registration_status, active')
+          .eq('hospital_id', hospitalId)
+          .eq('patient_id', patientId)
+          .maybeSingle(),
+      ]);
+
+      if (!branchRow || !deptRow || !regRow || regRow.registration_status !== 'APPROVED' || regRow.active === false) {
+        res.status(404).json({ error: 'Target branch, department, or registered patient not found.' });
+        return;
+      }
+
       const { data, error } = await sb
         .from('document_access_requests')
         .insert({
           hospital_id: hospitalId,
           branch_id: branchId,
           department_id: departmentId,
-          doctor_id: user.doctorId,
+          doctor_id: user.doctorId!,
           patient_id: patientId,
           requested_categories: requestedCategories,
           reason: reason?.trim() || 'Clinical consultation review',
@@ -1370,18 +1773,29 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders',
     auth.authenticateFirebaseUser,
+    pharmacyOrderCreateLimiter,
     auth.requireApprovedPatientHospitalAccess({
       allowStaffRoles: ['hospital_admin', 'pharmacist'],
       allowSuperAdmin: true,
     }),
-    validateBody(pharmacyOrderCreateBody), async (req: Request, res: Response) => {
+    auth.authorize('pharmacy:create_order', (req) => ({
+      hospitalId: req.params.hospitalId,
+      branchId: req.params.branchId,
+      patientId: typeof req.body?.patientId === 'string' ? req.body.patientId : undefined,
+    })),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createPharmacyOrderBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { pharmacyStoreId, patientId, fulfilmentMode, deliveryAddress, notes } = req.body as Record<string, string>;
 
       const effectivePatientId = user.platformRole === 'patient' ? user.patientId || '' : patientId || '';
-      if (!isValidUuid(pharmacyStoreId) || !isValidUuid(effectivePatientId)) {
-        res.status(400).json({ error: 'Valid pharmacyStoreId and patientId UUIDs are required.' });
+      if (!effectivePatientId) {
+        res.status(400).json({ error: 'patientId is required when creating a pharmacy order as staff.' });
         return;
       }
       const sb = getSupabaseServerClient();
@@ -1389,6 +1803,44 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      const [{ data: storeRow }, { data: regRow }] = await Promise.all([
+        sb
+          .from('pharmacy_stores')
+          .select('id')
+          .eq('id', pharmacyStoreId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle(),
+        sb
+          .from('patient_hospital_registrations')
+          .select('id, registration_status, active')
+          .eq('patient_id', effectivePatientId)
+          .eq('hospital_id', hospitalId)
+          .maybeSingle(),
+      ]);
+
+      if (!storeRow) {
+        res.status(404).json({ error: 'Pharmacy store not found in this branch.' });
+        return;
+      }
+      if (!regRow) {
+        res.status(user.platformRole === 'patient' ? 403 : 404).json({
+          error:
+            user.platformRole === 'patient'
+              ? 'Forbidden: Hospital Admin approval is required before placing pharmacy orders.'
+              : 'Patient registration not found in this hospital.',
+        });
+        return;
+      }
+      if (regRow.registration_status !== 'APPROVED' || regRow.active === false) {
+        res.status(403).json({
+          error: 'Patient registration is not approved for pharmacy orders.',
+          code: 'FORBIDDEN_PATIENT_NOT_APPROVED',
+        });
+        return;
+      }
+
       const normalizedMode =
         fulfilmentMode === 'HOME_DELIVERY' || fulfilmentMode === 'DELIVERY'
           ? 'HOME_DELIVERY'
@@ -1420,23 +1872,55 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/orders/:orderId/status',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    validateBody(pharmacyOrderStatusBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchOrderParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.updatePharmacyOrderStatusBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, orderId } = req.params;
-      const { status, pharmacistNotes } = req.body as { status?: string; pharmacistNotes?: string };
-      if (!isValidUuid(orderId) || !status?.trim()) {
-        res.status(400).json({ error: 'Valid orderId UUID and target status are required.' });
-        return;
-      }
+      const { status, pharmacistNotes } = req.body as { status: string; pharmacistNotes?: string };
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+      const { data: existing } = await sb
+        .from('pharmacy_orders')
+        .select('id, status')
+        .eq('id', orderId)
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+
+      if (!existing) {
+        res.status(404).json({ error: 'Pharmacy order not found in your branch.' });
+        return;
+      }
+
+      const currentStatus = String(existing.status || '').trim().toUpperCase();
+      const targetStatus = status.trim().toUpperCase();
+      if (PHARMACY_TERMINAL_STATUSES.has(currentStatus)) {
+        res.status(409).json({
+          error: `Pharmacy order is already in terminal state '${currentStatus}'.`,
+          code: 'PHARMACY_ORDER_TERMINAL_STATE',
+        });
+        return;
+      }
+      const allowedNext = PHARMACY_ORDER_TRANSITIONS[currentStatus] || [];
+      if (currentStatus !== targetStatus && !allowedNext.includes(targetStatus)) {
+        res.status(409).json({
+          error: `Invalid pharmacy order transition from '${currentStatus}' to '${targetStatus}'.`,
+          code: 'INVALID_PHARMACY_ORDER_TRANSITION',
+        });
+        return;
+      }
+
       const { data, error } = await sb
         .from('pharmacy_orders')
         .update({
-          status: status.trim(),
+          status: targetStatus,
           reviewed_by_uid: user.uid,
           ...(pharmacistNotes ? { clarification_note: pharmacistNotes.trim() } : {}),
           updated_at: new Date().toISOString(),
@@ -1458,7 +1942,12 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/branches/:branchId/pharmacy/inventory',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'pharmacist']),
-    validateBody(inventoryCreateBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createPharmacyInventoryBody,
+    }),
+    async (req: Request, res: Response) => {
       const { hospitalId, branchId } = req.params;
       const {
         pharmacyStoreId,
@@ -1476,32 +1965,36 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         prescriptionRequired,
       } = req.body as Record<string, unknown>;
 
-      if (
-        !isValidUuid(String(pharmacyStoreId || '')) ||
-        typeof medicineName !== 'string' ||
-        !medicineName.trim() ||
-        Number(quantityOnHand) < 0
-      ) {
-        res.status(400).json({ error: 'Valid pharmacyStoreId, medicineName, and non-negative quantityOnHand are required.' });
-        return;
-      }
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      const { data: storeRow } = await sb
+        .from('pharmacy_stores')
+        .select('id')
+        .eq('id', String(pharmacyStoreId))
+        .eq('hospital_id', hospitalId)
+        .eq('branch_id', branchId)
+        .maybeSingle();
+      if (!storeRow) {
+        res.status(404).json({ error: 'Pharmacy store not found in this branch.' });
+        return;
+      }
+
       const defaultExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const { data, error } = await sb
         .from('pharmacy_inventory_items')
         .insert({
           hospital_id: hospitalId,
           branch_id: branchId,
-          pharmacy_store_id: pharmacyStoreId,
+          pharmacy_store_id: String(pharmacyStoreId),
           sku:
             typeof sku === 'string' && sku.trim()
               ? sku.trim().toUpperCase()
               : `SKU-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-          medicine_name: medicineName.trim(),
+          medicine_name: String(medicineName).trim(),
           generic_name: typeof genericName === 'string' ? genericName.trim() : null,
           dosage_form: typeof dosageForm === 'string' && dosageForm.trim() ? dosageForm.trim() : 'Tablet',
           strength: typeof strength === 'string' ? strength.trim() : null,
@@ -1532,6 +2025,10 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
       allowStaffRoles: ['hospital_admin', 'doctor', 'receptionist', 'pharmacist'],
       allowSuperAdmin: true,
     }),
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+    }),
     async (req: Request, res: Response) => {
       const { hospitalId } = req.params;
       const sb = getSupabaseServerClient();
@@ -1556,29 +2053,58 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/promotions',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
-    validateBody(promotionCreateBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalParam,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.createPromotionBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId } = req.params;
       const { branchId, title, description, category, ctaLabel, validFrom, validUntil } = req.body as Record<
         string,
         string
       >;
-      if (!title?.trim() || !description?.trim()) {
-        res.status(400).json({ error: 'Promotion title and description are required.' });
-        return;
+
+      if (user.platformRole !== 'platform_super_admin') {
+        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        if (!scope.allBranches) {
+          if (!branchId || !scope.branchIds.includes(branchId)) {
+            res.status(403).json({
+              error: 'Forbidden: branch-restricted hospital admins may only create promotions for their authorized branch.',
+              code: 'FORBIDDEN_BRANCH_SCOPE',
+            });
+            return;
+          }
+        }
       }
+
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      if (branchId) {
+        const { data: branchRow } = await sb
+          .from('hospital_branches')
+          .select('id')
+          .eq('id', branchId)
+          .eq('hospital_id', hospitalId)
+          .maybeSingle();
+        if (!branchRow) {
+          res.status(404).json({ error: 'Hospital branch not found.' });
+          return;
+        }
+      }
+
       const todayIso = new Date().toISOString().slice(0, 10);
       const defaultUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const { data, error } = await sb
         .from('hospital_promotions')
         .insert({
           hospital_id: hospitalId,
-          branch_id: branchId && isValidUuid(branchId) ? branchId : null,
+          branch_id: branchId || null,
           title: title.trim(),
           description: description.trim(),
           category: category || 'health-package',
@@ -1602,17 +2128,39 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
     '/api/hospitals/:hospitalId/promotions/:promotionId',
     auth.authenticateFirebaseUser,
     auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    validateRequest({
+      params: RouteSchemas.hospitalPromotionParams,
+      query: RouteSchemas.emptyQuery,
+    }),
     async (req: Request, res: Response) => {
+      const user = req.authUser!;
       const { hospitalId, promotionId } = req.params;
-      if (!isValidUuid(promotionId)) {
-        res.status(400).json({ error: 'Valid promotionId UUID is required.' });
-        return;
-      }
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'PostgreSQL database is not configured.' });
         return;
       }
+
+      const { data: existing } = await sb
+        .from('hospital_promotions')
+        .select('id, hospital_id, branch_id')
+        .eq('id', promotionId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!existing) {
+        res.status(404).json({ error: 'Promotion not found.' });
+        return;
+      }
+
+      if (user.platformRole !== 'platform_super_admin') {
+        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        if (!scope.allBranches && (!existing.branch_id || !scope.branchIds.includes(existing.branch_id))) {
+          res.status(404).json({ error: 'Promotion not found.' });
+          return;
+        }
+      }
+
       const { error } = await sb
         .from('hospital_promotions')
         .delete()

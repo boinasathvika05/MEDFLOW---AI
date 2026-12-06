@@ -1,44 +1,31 @@
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
-import {
-  getAllUserMemberships,
-  isMembershipOperational,
-  type AuthenticatedUser,
-  type createAuthMiddleware,
-} from '../middleware/auth';
+import { type createAuthMiddleware } from '../middleware/auth';
 import { recordAuditLog } from '../services/auditService';
-import { isValidUuid } from '../utils/security';
-import { validateBody, enqueueBody, patientRegisterBody, queueEntryActionBody } from '../utils/validate';
-
-function resolveEffectiveBranchRole(
-  user: AuthenticatedUser,
-  hospitalId: string,
-  branchId: string,
-  allowedRoles: Array<'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist'>
-): 'platform_super_admin' | 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist' | null {
-  if (user.platformRole === 'platform_super_admin') {
-    return 'platform_super_admin';
-  }
-  const matches = getAllUserMemberships(user).filter(
-    (m) =>
-      isMembershipOperational(m) &&
-      m.hospitalId === hospitalId &&
-      allowedRoles.includes(m.role as 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist') &&
-      (Boolean(m.allBranchesAccess) ||
-        (m.role === 'hospital_admin' && m.branchId === null) ||
-        m.branchId === branchId)
-  );
-  // Prefer highest operational authority in the allowed list
-  for (const preferred of ['hospital_admin', 'doctor', 'receptionist', 'pharmacist'] as const) {
-    if (allowedRoles.includes(preferred) && matches.some((m) => m.role === preferred)) {
-      return preferred;
-    }
-  }
-  return null;
-}
+import {
+  getAllAuthorizedBranchIds,
+  getAuthorizedBranchScopeForHospital,
+  getAuthorizedHospitalIds,
+  resolveEffectiveHospitalRole,
+  RouteSchemas,
+  validateRequest,
+} from '../services/authorizationPolicy';
+import { createRateLimiter } from '../utils/security';
+import { encryptSensitiveField, isFieldEncryptionConfigured } from '../utils/fieldEncryption';
 
 export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
+
+  const patientRegisterLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'clinical-patient-register',
+  });
+  const queueEnqueueLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 40,
+    keyPrefix: 'clinical-queue-enqueue',
+  });
 
   // Paginated appointments scoped strictly by authenticated role + hospital/branch/doctor/patient
   router.get(
@@ -47,6 +34,10 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     auth.requireApprovedPatientHospitalAccess({
       allowStaffRoles: ['hospital_admin', 'receptionist', 'doctor'],
       allowSuperAdmin: true,
+    }),
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.paginationQuery,
     }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -60,6 +51,18 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         return;
       }
 
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
+        return;
+      }
+
       let query = sb
         .from('appointments')
         .select('*', { count: 'exact' })
@@ -68,11 +71,12 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         .order('appointment_date', { ascending: false })
         .range(offset, offset + limit - 1);
 
-      const staffRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
-        'hospital_admin',
-        'receptionist',
-        'doctor',
-      ]);
+      const staffRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'receptionist', 'doctor'],
+        branchId
+      );
 
       if (!staffRole && user.platformRole === 'patient') {
         if (!user.patientId) {
@@ -109,27 +113,30 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/patients/register',
     auth.authenticateFirebaseUser,
+    patientRegisterLimiter,
     auth.requireBranchAccess(['hospital_admin', 'receptionist']),
-    validateBody(patientRegisterBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.registerPatientBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId } = req.params;
       const { fullName, phone, email, dateOfBirth, gender } = req.body as {
-        fullName?: string;
-        phone?: string;
+        fullName: string;
+        phone: string;
         email?: string;
         dateOfBirth?: string;
         gender?: string;
       };
 
-      if (!fullName?.trim() || !phone?.trim()) {
-        res.status(400).json({ error: 'fullName and phone are required.' });
-        return;
-      }
-
-      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
-        'hospital_admin',
-        'receptionist',
-      ]);
+      const effectiveRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'receptionist'],
+        branchId
+      );
       if (!effectiveRole) {
         res.status(403).json({ error: 'Forbidden: insufficient branch authorization.' });
         return;
@@ -138,6 +145,18 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: 'Supabase database not configured.' });
+        return;
+      }
+
+      const { data: branchRow } = await sb
+        .from('hospital_branches')
+        .select('id')
+        .eq('id', branchId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!branchRow) {
+        res.status(404).json({ error: 'Hospital branch not found.' });
         return;
       }
 
@@ -165,6 +184,17 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
           return;
         }
         patient = created;
+        if (isFieldEncryptionConfigured() && patient?.id) {
+          try {
+            const encryptedPhone = encryptSensitiveField(phone.trim(), `patients:${patient.id}:phone`);
+            await sb
+              .from('patients')
+              .update({ phone_encrypted: encryptedPhone, encryption_key_version: 'v1' })
+              .eq('id', patient.id);
+          } catch {
+            // Non-fatal if Migration 009 columns have not been applied yet
+          }
+        }
       }
 
       // Preserve any existing registration record cleanly; receptionists may never approve or mutate status
@@ -229,29 +259,31 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/enqueue',
     auth.authenticateFirebaseUser,
+    queueEnqueueLimiter,
     auth.requireBranchAccess(['hospital_admin', 'receptionist', 'doctor']),
-    validateBody(enqueueBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueEnqueueBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { patientId, entryType, priority, appointmentId, visitId, reason } = req.body as {
-        patientId?: string;
-        entryType?: 'appointment' | 'walk-in';
+        patientId: string;
+        entryType: 'appointment' | 'walk-in';
         priority?: 'normal' | 'emergency';
         appointmentId?: string;
         visitId?: string;
         reason?: string;
       };
 
-      if (!isValidUuid(sessionId) || !isValidUuid(patientId) || !entryType) {
-        res.status(400).json({ error: 'Valid sessionId, patientId, and entryType are required.' });
-        return;
-      }
-
-      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
-        'hospital_admin',
-        'receptionist',
-        'doctor',
-      ]);
+      const effectiveRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'receptionist', 'doctor'],
+        branchId
+      );
       if (!effectiveRole) {
         res.status(403).json({ error: 'Forbidden: insufficient branch authorization to enqueue.' });
         return;
@@ -271,6 +303,64 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
 
       if (!sessionRow || sessionRow.hospital_id !== hospitalId || sessionRow.branch_id !== branchId) {
         res.status(404).json({ error: 'Queue session not found in your authorized branch.' });
+        return;
+      }
+
+      const { data: regRow } = await sb
+        .from('patient_hospital_registrations')
+        .select('id, registration_status, active')
+        .eq('patient_id', patientId)
+        .eq('hospital_id', hospitalId)
+        .maybeSingle();
+
+      if (!regRow) {
+        res.status(404).json({ error: 'Patient registration not found in this hospital.' });
+        return;
+      }
+      if (regRow.registration_status !== 'APPROVED' || regRow.active === false) {
+        res.status(403).json({
+          error: 'Patient must hold an approved hospital registration before queue check-in.',
+          code: 'FORBIDDEN_PATIENT_NOT_APPROVED',
+        });
+        return;
+      }
+
+      if (appointmentId) {
+        const { data: apptRow } = await sb
+          .from('appointments')
+          .select('id, status')
+          .eq('id', appointmentId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .eq('patient_id', patientId)
+          .maybeSingle();
+        if (!apptRow) {
+          res.status(404).json({ error: 'Appointment not found for this patient in this branch.' });
+          return;
+        }
+        const apptStatus = String(apptRow.status || '').toLowerCase();
+        if (apptStatus === 'cancelled' || apptStatus === 'completed' || apptStatus === 'no-show') {
+          res.status(409).json({
+            error: `Cannot check in an appointment with status '${apptRow.status}'.`,
+            code: 'APPOINTMENT_NOT_ELIGIBLE_FOR_CHECKIN',
+          });
+          return;
+        }
+      }
+
+      const { data: existingQueueEntries } = await sb
+        .from('queue_entries')
+        .select('id, status')
+        .eq('session_id', sessionId)
+        .eq('patient_id', patientId);
+      const alreadyActive = (existingQueueEntries ?? []).some((e: { status?: string }) =>
+        ['waiting', 'called', 'in-consultation'].includes(String(e.status || '').toLowerCase())
+      );
+      if (alreadyActive) {
+        res.status(409).json({
+          error: 'Patient is already active in this doctor queue session.',
+          code: 'PATIENT_ALREADY_IN_QUEUE',
+        });
         return;
       }
 
@@ -332,20 +422,22 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
     '/api/hospitals/:hospitalId/branches/:branchId/queues/:sessionId/call-next',
     auth.authenticateFirebaseUser,
     auth.requireBranchAccess(['hospital_admin', 'doctor']),
-    validateBody(queueEntryActionBody), async (req: Request, res: Response) => {
+    validateRequest({
+      params: RouteSchemas.hospitalBranchSessionParams,
+      query: RouteSchemas.emptyQuery,
+      body: RouteSchemas.queueActionBody,
+    }),
+    async (req: Request, res: Response) => {
       const user = req.authUser!;
       const { hospitalId, branchId, sessionId } = req.params;
       const { entryId } = req.body as { entryId?: string };
 
-      if (!isValidUuid(sessionId)) {
-        res.status(400).json({ error: 'Valid sessionId UUID is required.' });
-        return;
-      }
-
-      const effectiveRole = resolveEffectiveBranchRole(user, hospitalId, branchId, [
-        'hospital_admin',
-        'doctor',
-      ]);
+      const effectiveRole = resolveEffectiveHospitalRole(
+        user,
+        hospitalId,
+        ['hospital_admin', 'doctor'],
+        branchId
+      );
       if (!effectiveRole) {
         res.status(403).json({ error: 'Forbidden: only the assigned doctor or hospital admin may call patients.' });
         return;
@@ -384,10 +476,25 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
         }
       }
 
+      if (entryId) {
+        const { data: entryRow } = await sb
+          .from('queue_entries')
+          .select('id')
+          .eq('id', entryId)
+          .eq('session_id', sessionId)
+          .eq('hospital_id', hospitalId)
+          .eq('branch_id', branchId)
+          .maybeSingle();
+        if (!entryRow) {
+          res.status(404).json({ error: 'Queue entry not found in this branch session.' });
+          return;
+        }
+      }
+
       // Actor identity is ALWAYS derived from the verified Firebase token (never request body)
       const { data, error } = await sb.rpc('rpc_queue_call_next', {
         p_session_id: sessionId,
-        p_entry_id: entryId && isValidUuid(entryId) ? entryId : null,
+        p_entry_id: entryId || null,
         p_actor_uid: user.uid,
         p_actor_role: effectiveRole,
       });
@@ -420,7 +527,11 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
   router.get(
     '/api/patients/:patientId/queue-status',
     auth.authenticateFirebaseUser,
-    auth.requirePatientOwnership('patientId'),
+    auth.authorize('patient:view_queue_status', (req) => ({ patientId: req.params.patientId })),
+    validateRequest({
+      params: RouteSchemas.patientParam,
+      query: RouteSchemas.emptyQuery,
+    }),
     async (req: Request, res: Response) => {
       const { patientId } = req.params;
       const sb = getSupabaseServerClient();
@@ -445,41 +556,80 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
   );
 
   // Authenticated notifications (strictly scoped to caller)
-  router.get('/api/notifications', auth.authenticateFirebaseUser, async (req: Request, res: Response) => {
-    const user = req.authUser!;
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
-    const sb = getSupabaseServerClient();
-    if (!sb) {
-      res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
-      return;
-    }
-
-    let query = sb.from('notifications').select('*', { count: 'exact' }).order('created_at', { ascending: false }).limit(limit);
-    if (user.platformRole === 'patient' && user.patientId) {
-      query = query.eq('patient_id', user.patientId);
-    } else if (user.platformRole === 'doctor' && user.doctorId) {
-      query = query.eq('doctor_id', user.doctorId);
-    } else if (user.platformRole !== 'platform_super_admin') {
-      const hospitalIds = user.memberships.filter((m) => m.active).map((m) => m.hospitalId);
-      if (hospitalIds.length === 0) {
-        res.json({ items: [], total: 0 });
+  router.get(
+    '/api/notifications',
+    auth.authenticateFirebaseUser,
+    auth.authorize('notification:list'),
+    validateRequest({ query: RouteSchemas.paginationQuery }),
+    async (req: Request, res: Response) => {
+      const user = req.authUser!;
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.', configured: false });
         return;
       }
-      query = query.in('hospital_id', hospitalIds);
-    }
 
-    const { data, count, error } = await query;
-    if (error) {
-      res.status(502).json({ error: 'Failed to load notifications.' });
-      return;
+      let query = sb
+        .from('notifications')
+        .select('*', { count: 'exact' })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (user.platformRole === 'patient') {
+        if (!user.patientId) {
+          res.json({ items: [], total: 0 });
+          return;
+        }
+        query = query.eq('patient_id', user.patientId);
+      } else if (user.platformRole === 'doctor') {
+        const hospitalIds = getAuthorizedHospitalIds(user);
+        if (!user.doctorId || hospitalIds.length === 0) {
+          res.json({ items: [], total: 0 });
+          return;
+        }
+        query = query.eq('doctor_id', user.doctorId).in('hospital_id', hospitalIds);
+        const allBranchScopedHospitals = hospitalIds.some(
+          (hId) => getAuthorizedBranchScopeForHospital(user, hId, ['doctor']).allBranches
+        );
+        const branchIds = getAllAuthorizedBranchIds(user);
+        if (!allBranchScopedHospitals && branchIds.length > 0) {
+          query = query.in('branch_id', branchIds);
+        }
+      } else if (user.platformRole !== 'platform_super_admin') {
+        const hospitalIds = getAuthorizedHospitalIds(user);
+        if (hospitalIds.length === 0) {
+          res.json({ items: [], total: 0 });
+          return;
+        }
+        query = query.in('hospital_id', hospitalIds);
+        const hasAllBranches = hospitalIds.some(
+          (hId) => getAuthorizedBranchScopeForHospital(user, hId).allBranches
+        );
+        if (!hasAllBranches) {
+          const branchIds = getAllAuthorizedBranchIds(user);
+          if (branchIds.length === 0) {
+            res.json({ items: [], total: 0 });
+            return;
+          }
+          query = query.in('branch_id', branchIds);
+        }
+      }
+
+      const { data, count, error } = await query;
+      if (error) {
+        res.status(502).json({ error: 'Failed to load notifications.' });
+        return;
+      }
+      res.json({
+        items: data ?? [],
+        total: count ?? 0,
+        deliveryChannel: 'IN_APP',
+        externalSmsEmailProviderConfigured: false,
+      });
     }
-    res.json({
-      items: data ?? [],
-      total: count ?? 0,
-      deliveryChannel: 'IN_APP',
-      externalSmsEmailProviderConfigured: false,
-    });
-  });
+  );
 
   return router;
 }

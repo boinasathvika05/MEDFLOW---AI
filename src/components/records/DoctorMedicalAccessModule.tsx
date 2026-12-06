@@ -23,6 +23,7 @@ import {
   normalizeMedicalCategory,
 } from '../../services/cryptoUtils';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 
 interface DoctorMedicalAccessModuleProps {
   doctor: Doctor;
@@ -740,27 +741,33 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
         subtitle="Patient-Authorized Read Session · Access event recorded in audit log"
         maxWidth="xl"
       >
-        {previewDoc && (
-          <div className="space-y-4">
-            {previewDoc.previewDataUrl?.startsWith('data:image/') ? (
-              <img
-                src={previewDoc.previewDataUrl}
-                alt={previewDoc.title}
-                className="max-h-[60vh] mx-auto rounded-lg border border-[#DCE5E0]"
-              />
-            ) : previewDoc.previewDataUrl?.startsWith('data:application/pdf;base64,') ? (
-              <iframe
-                src={previewDoc.previewDataUrl}
-                title={previewDoc.title}
-                className="w-full h-[55vh] rounded-lg border border-[#DCE5E0]"
-              />
-            ) : (
-              <div className="p-6 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-sm">
-                {previewDoc.summary}
-              </div>
-            )}
-          </div>
-        )}
+        {previewDoc && (() => {
+          const safePreviewUrl = sanitizeDisplayUrl(previewDoc.previewDataUrl, {
+            allowDataImage: true,
+            allowDataPdf: true,
+          });
+          return (
+            <div className="space-y-4">
+              {safePreviewUrl && previewDoc.previewDataUrl?.startsWith('data:image/') ? (
+                <img
+                  src={safePreviewUrl}
+                  alt={previewDoc.title}
+                  className="max-h-[60vh] mx-auto rounded-lg border border-[#DCE5E0]"
+                />
+              ) : safePreviewUrl && previewDoc.previewDataUrl?.startsWith('data:application/pdf;base64,') ? (
+                <iframe
+                  src={safePreviewUrl}
+                  title={previewDoc.title}
+                  className="w-full h-[55vh] rounded-lg border border-[#DCE5E0]"
+                />
+              ) : (
+                <div className="p-6 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-sm">
+                  {previewDoc.summary}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

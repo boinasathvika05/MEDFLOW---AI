@@ -18,8 +18,8 @@ All three platforms (Web, Android, and iOS) share **one Firebase project (`medfl
 | Platform | Source File Checked | Project ID | Sender / Project Number | App Identifier | Notable Findings |
 | --- | --- | --- | --- | --- | --- |
 | Web | Firebase Web SDK config | `medflow-ai-d2e10` | `74785167043` | `1:74785167043:web:d9b5645cb768414ebbf476` | Bind via `VITE_FIREBASE_*` env vars (no keys hardcoded in source). |
-| Android | `mobile-config/google-services.json` | `medflow-ai-d2e10` | `74785167043` | `package_name`: **`com.Mediflow`** | `oauth_client` is empty (`[]`) — add debug & release **SHA-1 / SHA-256** fingerprints in Firebase Console and re-download `google-services.json` before testing Google Sign-In or Phone OTP. Note uppercase `M` in `com.Mediflow`. |
-| iOS | `mobile-config/GoogleService-Info.plist` | `medflow-ai-d2e10` | `74785167043` | `BUNDLE_ID`: **`com.mediflow`** | Lowercase `m` (`com.mediflow`, differs in casing from Android's `com.Mediflow`). `IS_ANALYTICS_ENABLED` is `false`. |
+| Android | `mobile-config/google-services.json` | `medflow-ai-d2e10` | `74785167043` | `package_name`: **`com.Mediflow`** | `oauth_client` includes Web OAuth client (`client_type: 3`) and `other_platform_oauth_client` links the iOS OAuth client (`client_type: 2`). Add debug & release **SHA-1 / SHA-256** fingerprints in Firebase Console to emit `client_type: 1` Android entries before testing native Android Google Sign-In or Phone OTP. Note uppercase `M` in `com.Mediflow`. |
+| iOS | `mobile-config/GoogleService-Info.plist` | `medflow-ai-d2e10` | `74785167043` | `BUNDLE_ID`: **`com.mediflow`** | Populated with `CLIENT_ID` and `REVERSED_CLIENT_ID` for Google Sign-In URL scheme handling. Lowercase `m` (`com.mediflow`, differs in casing from Android's `com.Mediflow`). `IS_ANALYTICS_ENABLED` is `false`. |
 
 ---
 

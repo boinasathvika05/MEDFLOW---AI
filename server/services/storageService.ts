@@ -64,6 +64,49 @@ export interface UploadedPrivateObject {
   storageBackend: 'supabase-storage';
 }
 
+const DANGEROUS_EXTENSION_RE =
+  /\.(?:exe|bat|cmd|sh|bash|ps1|vbs|js|mjs|cjs|html|htm|xhtml|svg|php|phtml|jsp|asp|aspx|msi|dll|scr|jar|hta)(?:\.|$)/i;
+const PDF_ACTIVE_ACTION_RE =
+  /\/(?:JavaScript|JS|OpenAction|AA|Launch|EmbeddedFile|RichMedia|XFA|SubmitForm|ImportData|GoToE|GoToR)(?=[\s/<\[(\n\r]|$)/;
+const POLYGLOT_SCRIPT_RE = /<script\b|<!ENTITY|<svg\b|on(?:load|error)\s*=|javascript:/i;
+
+function normalizeMime(mime: string): string {
+  const lower = mime.trim().toLowerCase();
+  return lower === 'image/jpg' ? 'image/jpeg' : lower;
+}
+
+function extensionMatchesMime(fileName: string, mimeType: string): boolean {
+  const lower = fileName.trim().toLowerCase();
+  if (mimeType === 'application/pdf') return lower.endsWith('.pdf');
+  if (mimeType === 'image/png') return lower.endsWith('.png');
+  if (mimeType === 'image/jpeg') return lower.endsWith('.jpg') || lower.endsWith('.jpeg');
+  return false;
+}
+
+export function verifyStoragePathScope(
+  storagePath: string | null | undefined,
+  expectedPrefix?: string
+): { ok: true; cleanPath: string } | { ok: false; error: string } {
+  if (!storagePath || typeof storagePath !== 'string') {
+    return { ok: false, error: 'Storage path is missing.' };
+  }
+  const trimmed = storagePath.trim();
+  if (
+    !trimmed ||
+    trimmed.includes('\0') ||
+    trimmed.includes('..') ||
+    trimmed.includes('\\') ||
+    trimmed.startsWith('/') ||
+    !/^[a-zA-Z0-9._/-]+$/.test(trimmed)
+  ) {
+    return { ok: false, error: 'Invalid or unsafe storage object path.' };
+  }
+  if (expectedPrefix && !trimmed.startsWith(expectedPrefix)) {
+    return { ok: false, error: 'Storage object path falls outside authorized tenant scope.' };
+  }
+  return { ok: true, cleanPath: trimmed };
+}
+
 export function validateAndDecodeUpload(input: {
   bucket?: PrivateBucketName;
   fileName?: string;
@@ -77,18 +120,54 @@ export function validateAndDecodeUpload(input: {
     return { ok: false, error: 'fileName, mimeType, and base64Data are required.' };
   }
 
+  if (fileName.includes('\0') || fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
+    return { ok: false, error: 'Invalid fileName: path traversal or control characters are not allowed.' };
+  }
+  if (DANGEROUS_EXTENSION_RE.test(fileName)) {
+    return { ok: false, error: 'Disallowed file extension detected in fileName.' };
+  }
+
+  const normalizedMime = normalizeMime(mimeType);
   const spec = input.bucket ? BUCKET_SPEC_MAP.get(input.bucket) : undefined;
   const allowedMimes = spec?.allowedMimeTypes ?? ['application/pdf', 'image/jpeg', 'image/png'];
   const maxBytes = spec?.fileSizeLimit ?? 10 * 1024 * 1024;
 
-  if (!allowedMimes.includes(mimeType)) {
+  if (!allowedMimes.includes(normalizedMime)) {
     return {
       ok: false,
       error: `Disallowed MIME type. Allowed types for this bucket: ${allowedMimes.join(', ')}.`,
     };
   }
+  if (!extensionMatchesMime(fileName, normalizedMime)) {
+    return {
+      ok: false,
+      error: 'Filename extension does not match the declared MIME type.',
+    };
+  }
 
-  const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  const rawPayload = base64Data.trim();
+  let cleanBase64 = rawPayload;
+  if (rawPayload.startsWith('data:')) {
+    const commaIdx = rawPayload.indexOf(',');
+    if (commaIdx === -1) {
+      return { ok: false, error: 'Malformed base64 data URI.' };
+    }
+    const header = rawPayload.slice(5, commaIdx);
+    const match = /^([a-z0-9.+-]+\/[a-z0-9.+-]+);base64$/i.exec(header);
+    if (!match) {
+      return { ok: false, error: 'Invalid data URI header; base64 encoding is required.' };
+    }
+    if (normalizeMime(match[1]) !== normalizedMime) {
+      return { ok: false, error: 'Data URI MIME type does not match declared mimeType.' };
+    }
+    cleanBase64 = rawPayload.slice(commaIdx + 1);
+  }
+
+  cleanBase64 = cleanBase64.replace(/\s+/g, '');
+  if (!cleanBase64 || cleanBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64)) {
+    return { ok: false, error: 'Uploaded content is not valid base64 data.' };
+  }
+
   const buffer = Buffer.from(cleanBase64, 'base64');
   if (buffer.length === 0 || buffer.length > maxBytes) {
     return {
@@ -96,16 +175,30 @@ export function validateAndDecodeUpload(input: {
       error: `File size must be between 1 byte and ${Math.round(maxBytes / (1024 * 1024))} MB.`,
     };
   }
-  if (!verifyFileMagicBytes(buffer, mimeType)) {
+  if (!verifyFileMagicBytes(buffer, normalizedMime)) {
     return {
       ok: false,
       error: 'File signature mismatch: uploaded bytes do not match the declared PDF/JPG/PNG MIME type.',
     };
   }
 
-  const ext = mimeType === 'application/pdf' ? 'pdf' : mimeType === 'image/png' ? 'png' : 'jpg';
+  const latin1 = buffer.toString('latin1');
+  if (normalizedMime === 'application/pdf' && PDF_ACTIVE_ACTION_RE.test(latin1)) {
+    return {
+      ok: false,
+      error: 'PDF rejected: active scripts, automatic actions, launch directives, or embedded attachments are not permitted.',
+    };
+  }
+  if ((normalizedMime === 'image/png' || normalizedMime === 'image/jpeg') && POLYGLOT_SCRIPT_RE.test(latin1)) {
+    return {
+      ok: false,
+      error: 'Image rejected: embedded active markup or script signatures are not permitted.',
+    };
+  }
+
+  const ext = normalizedMime === 'application/pdf' ? 'pdf' : normalizedMime === 'image/png' ? 'png' : 'jpg';
   const safeFileName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 140);
-  return { ok: true, buffer, safeFileName, ext, mimeType };
+  return { ok: true, buffer, safeFileName, ext, mimeType: normalizedMime };
 }
 
 export function buildScopedStoragePath(params: {
@@ -257,6 +350,7 @@ export async function uploadPrivateDocument(params: {
 export async function createPrivateSignedUrl(params: {
   bucket: PrivateBucketName;
   storagePath?: string;
+  expectedPrefix?: string;
   docId: string;
   audienceUid: string;
   ttlSeconds?: number;
@@ -280,9 +374,18 @@ export async function createPrivateSignedUrl(params: {
     };
   }
 
+  const scopeCheck = verifyStoragePathScope(params.storagePath, params.expectedPrefix);
+  if (!scopeCheck.ok) {
+    return {
+      ok: false,
+      status: 403,
+      error: scopeCheck.error,
+    };
+  }
+
   const { data, error } = await sb.storage
     .from(params.bucket)
-    .createSignedUrl(params.storagePath, ttl);
+    .createSignedUrl(scopeCheck.cleanPath, ttl);
 
   if (error || !data?.signedUrl) {
     return {
@@ -303,7 +406,8 @@ export async function revokePrivateDocument(params: {
   storagePath?: string;
 }): Promise<boolean> {
   const sb = getSupabaseServerClient();
-  if (!sb || !params.storagePath) return false;
-  const { error } = await sb.storage.from(params.bucket).remove([params.storagePath]);
+  const scopeCheck = verifyStoragePathScope(params.storagePath);
+  if (!sb || !scopeCheck.ok) return false;
+  const { error } = await sb.storage.from(params.bucket).remove([scopeCheck.cleanPath]);
   return !error;
 }

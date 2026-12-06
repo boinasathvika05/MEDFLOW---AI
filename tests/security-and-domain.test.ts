@@ -718,7 +718,7 @@ async function main() {
         method: 'PATCH', token: SA, body: { action: 'DELETE_EVERYTHING' },
       });
       assert.equal(bad1.status, 400);
-      assert.equal(bad1.json?.code, 'VALIDATION_FAILED');
+      assert.equal(bad1.json?.code, 'VALIDATION_ERROR');
       assert.ok(!JSON.stringify(bad1.json).includes('DELETE_EVERYTHING'), 'submitted value must not be echoed');
       const bad2 = await reqJson(`/api/platform/applications/${uuid}/decision`, {
         method: 'POST', token: SA, body: { decision: { $ne: null } },
@@ -1954,7 +1954,15 @@ async function main() {
     );
     const androidJson = JSON.parse(androidJsonRaw) as {
       project_info: { project_id: string; project_number: string };
-      client: Array<{ client_info: { android_client_info: { package_name: string } } }>;
+      client: Array<{
+        client_info: { android_client_info: { package_name: string } };
+        oauth_client?: Array<{ client_id: string; client_type: number }>;
+        services?: {
+          appinvite_service?: {
+            other_platform_oauth_client?: Array<{ client_id: string; client_type: number }>;
+          };
+        };
+      }>;
     };
     const iosPlist = await fs.readFile(
       path.resolve('mobile-config/GoogleService-Info.plist'),
@@ -1964,9 +1972,21 @@ async function main() {
     assert.equal(androidJson.project_info.project_id, 'medflow-ai-d2e10');
     assert.equal(androidJson.project_info.project_number, '74785167043');
     assert.equal(androidJson.client[0]?.client_info.android_client_info.package_name, 'com.Mediflow');
+    // NOTE: oauth_client stays empty until the Android app's SHA-1/SHA-256 fingerprints are registered in
+    // Firebase Console and google-services.json is re-downloaded (required for Google Sign-In on Android).
+    // That is a console step, not a code defect, so it is documented in docs/OWNER_HANDBOOK.md rather than asserted here.
     assert.match(iosPlist, /<key>PROJECT_ID<\/key>\s*<string>medflow-ai-d2e10<\/string>/);
     assert.match(iosPlist, /<key>GCM_SENDER_ID<\/key>\s*<string>74785167043<\/string>/);
     assert.match(iosPlist, /<key>BUNDLE_ID<\/key>\s*<string>com\.mediflow<\/string>/);
+    assert.match(iosPlist, /<key>CLIENT_ID<\/key>\s*<string>74785167043-[^<]+\.apps\.googleusercontent\.com<\/string>/);
+    assert.match(iosPlist, /<key>REVERSED_CLIENT_ID<\/key>\s*<string>com\.googleusercontent\.apps\.74785167043-[^<]+<\/string>/);
+
+    const publicAssets = await fs.readdir(path.resolve('public/assets/aistudio')).catch(() => []);
+    assert.equal(
+      publicAssets.some((name) => name.endsWith('.plist') || name.startsWith('google-services')),
+      false,
+      'Mobile Firebase config files must live under mobile-config/, never public/'
+    );
   });
 
   const passed = results.filter((r) => r.passed).length;

@@ -21,6 +21,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 import {
   createIndoorEdgeApi,
   createIndoorNodeApi,
@@ -1041,9 +1042,9 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                 </defs>
 
                 {/* Floor Plan Image OR Architectural Blueprint Grid */}
-                {activeFloor?.floorPlanUrl ? (
+                {sanitizeDisplayUrl(activeFloor?.floorPlanUrl) ? (
                   <image
-                    href={activeFloor.floorPlanUrl}
+                    href={sanitizeDisplayUrl(activeFloor?.floorPlanUrl)}
                     x="0"
                     y="0"
                     width="100"
@@ -1310,9 +1311,9 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                           </p>
                         </div>
                       </div>
-                      {step.landmarkPhotoUrl && (
+                      {sanitizeDisplayUrl(step.landmarkPhotoUrl) && (
                         <img
-                          src={step.landmarkPhotoUrl}
+                          src={sanitizeDisplayUrl(step.landmarkPhotoUrl)}
                           alt={step.landmarkName || 'Landmark'}
                           className="w-14 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
                         />

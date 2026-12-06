@@ -41,6 +41,8 @@ let cachedAnalytics: Analytics | null = null;
 let persistenceConfigured = false;
 let activeRecaptchaVerifier: RecaptchaVerifier | null = null;
 
+let appCheckCircuitBroken = false;
+
 export type FirebaseConfigSource = 'env' | 'applet-config' | 'unconfigured';
 
 export interface ResolvedFirebaseWebConfig {
@@ -71,13 +73,18 @@ export interface FirebaseConfigAudit {
   analyticsConfigured: boolean;
   appCheckInitialized: boolean;
   recaptchaSiteKeyConfigured: boolean;
+  appCheckStatus?: 'active' | 'skipped-preview-host' | 'unconfigured' | 'circuit-broken' | 'disabled';
+  currentHostname?: string;
   warnings: string[];
 }
 
 function readEnv(key: string): string {
   if (typeof import.meta !== 'undefined' && import.meta.env) {
     const val = (import.meta.env as Record<string, unknown>)[key];
-    if (typeof val === 'string') return val.trim();
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  if (typeof process !== 'undefined' && process.env && typeof process.env[key] === 'string') {
+    return process.env[key]!.trim();
   }
   return '';
 }
@@ -158,30 +165,105 @@ export function getFirebaseWebConfigSummary(): {
   };
 }
 
+/**
+ * Validates that a reCAPTCHA v3 site key has a real Google reCAPTCHA key format
+ * (40 characters starting with `6L`) and is not a placeholder string.
+ */
+export function isValidRecaptchaSiteKey(siteKey: string): boolean {
+  const trimmed = siteKey.trim();
+  if (!trimmed || /YOUR_|PLACEHOLDER|EXAMPLE|CHANGEME/i.test(trimmed)) return false;
+  return /^6L[0-9A-Za-z_-]{38}$/.test(trimmed);
+}
+
 function getAppCheckSiteKey(): string {
-  const fromEnv = readEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY');
-  const fromConfig = (appletFirebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey;
-  return (fromEnv || fromConfig || '').trim();
+  const fromEnv = readEnv('VITE_FIREBASE_APP_CHECK_SITE_KEY').trim();
+  if (isValidRecaptchaSiteKey(fromEnv)) return fromEnv;
+  const fromConfig = String(
+    (appletFirebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey || ''
+  ).trim();
+  return isValidRecaptchaSiteKey(fromConfig) ? fromConfig : '';
+}
+
+/**
+ * Checks whether Firebase App Check with ReCaptchaV3Provider is permitted on the current
+ * browser hostname. Ephemeral Google AI Studio Cloud Run preview origins (`*.run.app`) and
+ * `localhost` are skipped by default unless explicitly opted in via
+ * `VITE_FIREBASE_ENABLE_APP_CHECK=true` or listed in `VITE_FIREBASE_APP_CHECK_ALLOWED_HOSTS`,
+ * preventing `appCheck/recaptcha-error` and dummy `X-Firebase-AppCheck` headers on Auth RPCs.
+ */
+export function evaluateAppCheckHostSupport(hostnameOverride?: string): {
+  allowed: boolean;
+  reason: 'active' | 'skipped-preview-host' | 'unconfigured' | 'disabled' | 'circuit-broken';
+  hostname: string;
+} {
+  const hostname =
+    hostnameOverride ??
+    (typeof window !== 'undefined' && window.location ? window.location.hostname : '');
+  const siteKey = getAppCheckSiteKey();
+  if (!siteKey) {
+    return { allowed: false, reason: 'unconfigured', hostname };
+  }
+  if (appCheckCircuitBroken) {
+    return { allowed: false, reason: 'circuit-broken', hostname };
+  }
+  const explicitToggle = readEnv('VITE_FIREBASE_ENABLE_APP_CHECK').toLowerCase();
+  if (explicitToggle === 'false') {
+    return { allowed: false, reason: 'disabled', hostname };
+  }
+  const allowedHosts = readEnv('VITE_FIREBASE_APP_CHECK_ALLOWED_HOSTS')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (allowedHosts.length > 0) {
+    const match = allowedHosts.includes(hostname.toLowerCase());
+    return {
+      allowed: match,
+      reason: match ? 'active' : 'skipped-preview-host',
+      hostname,
+    };
+  }
+
+  const isEphemeralPreviewOrLocal =
+    !hostname ||
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname.endsWith('.run.app') ||
+    hostname.endsWith('.googleusercontent.com');
+
+  if (isEphemeralPreviewOrLocal && explicitToggle !== 'true') {
+    return { allowed: false, reason: 'skipped-preview-host', hostname };
+  }
+
+  return { allowed: true, reason: 'active', hostname };
 }
 
 export function ensureFirebaseAppCheck(app: FirebaseApp): AppCheck | null {
+  if (appCheckCircuitBroken) return null;
   if (cachedAppCheck) return cachedAppCheck;
+  if (typeof window === 'undefined') return null;
+
   const siteKey = getAppCheckSiteKey();
-  if (!siteKey || typeof window === 'undefined') {
+  const hostSupport = evaluateAppCheckHostSupport();
+  if (!siteKey || !hostSupport.allowed) {
     return null;
   }
   try {
     cachedAppCheck = initializeAppCheck(app, {
       provider: new ReCaptchaV3Provider(siteKey),
-      isTokenAutoRefreshEnabled: true,
+      // Keep auto-refresh false so a domain mismatch never spawns background appCheck/recaptcha-error loops
+      isTokenAutoRefreshEnabled: false,
     });
     return cachedAppCheck;
   } catch {
+    appCheckCircuitBroken = true;
+    cachedAppCheck = null;
     return null;
   }
 }
 
 export async function getFirebaseAppCheckToken(): Promise<string | null> {
+  if (appCheckCircuitBroken) return null;
   if (!cachedAppCheck) {
     const app = getFirebaseApp();
     if (app) ensureFirebaseAppCheck(app);
@@ -189,8 +271,16 @@ export async function getFirebaseAppCheckToken(): Promise<string | null> {
   if (!cachedAppCheck) return null;
   try {
     const res = await getAppCheckToken(cachedAppCheck, false);
-    return res.token || null;
+    const token = (res?.token || '').trim();
+    // Firebase App Check returns a base64 dummy error payload (`{"error":"UNKNOWN_ERROR"}`) when reCAPTCHA fails
+    if (!token || token === 'eyJlcnJvciI6IlVOS05PV05fRVJST1IifQ==') {
+      appCheckCircuitBroken = true;
+      return null;
+    }
+    return token;
   } catch {
+    // Circuit-break on first appCheck/recaptcha-error so subsequent auth requests proceed cleanly
+    appCheckCircuitBroken = true;
     return null;
   }
 }
@@ -251,6 +341,7 @@ export function getFirebaseAuth(): Auth | null {
 export function getFirebaseAuthDiagnostics(): FirebaseConfigAudit {
   const resolved = resolveFirebaseWebConfig();
   const siteKey = getAppCheckSiteKey();
+  const hostSupport = evaluateAppCheckHostSupport();
   const warnings: string[] = [];
 
   if (resolved.source === 'applet-config') {
@@ -260,7 +351,15 @@ export function getFirebaseAuthDiagnostics(): FirebaseConfigAudit {
   }
   if (!siteKey) {
     warnings.push(
-      'App Check reCAPTCHA v3 site key is not set (VITE_FIREBASE_APP_CHECK_SITE_KEY). Configure a reCAPTCHA v3 site key in Firebase Console -> App Check to enable attestation.'
+      'App Check reCAPTCHA v3 site key is not set (VITE_FIREBASE_APP_CHECK_SITE_KEY). App Check is optional and skipped cleanly.'
+    );
+  } else if (hostSupport.reason === 'skipped-preview-host') {
+    warnings.push(
+      `App Check reCAPTCHA v3 is skipped on ephemeral preview host (${hostSupport.hostname}) to prevent appCheck/recaptcha-error. Add ${hostSupport.hostname} to reCAPTCHA v3 allowed domains and set VITE_FIREBASE_ENABLE_APP_CHECK=true to enforce on preview.`
+    );
+  } else if (hostSupport.reason === 'circuit-broken') {
+    warnings.push(
+      `App Check reCAPTCHA v3 failed token exchange on (${hostSupport.hostname}) and was circuit-broken so authentication continues uninterrupted.`
     );
   }
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('.run.app')) {
@@ -279,8 +378,10 @@ export function getFirebaseAuthDiagnostics(): FirebaseConfigAudit {
     authDomain: resolved.options.authDomain || '',
     appId: resolved.options.appId || '',
     analyticsConfigured: Boolean(resolved.options.measurementId),
-    appCheckInitialized: Boolean(cachedAppCheck),
+    appCheckInitialized: Boolean(cachedAppCheck) && !appCheckCircuitBroken,
     recaptchaSiteKeyConfigured: Boolean(siteKey),
+    appCheckStatus: hostSupport.reason,
+    currentHostname: hostSupport.hostname,
     warnings,
   };
 }
@@ -443,13 +544,20 @@ export async function signInWithEmail(email: string, password: string): Promise<
     });
     if (!preflight.ok) {
       const data = (await preflight.json().catch(() => ({}))) as { error?: string; code?: string };
-      return {
-        ok: false,
-        error:
-          data.error ||
-          'Too many authentication attempts or verification required. Please wait and try again.',
-        errorCode: data.code || 'auth/too-many-requests',
-      };
+      const isOptionalAppCheckChallenge =
+        preflight.status === 403 &&
+        data.code === 'AUTH_CAPTCHA_REQUIRED' &&
+        !appCheckToken &&
+        evaluateAppCheckHostSupport().reason !== 'active';
+      if (!isOptionalAppCheckChallenge) {
+        return {
+          ok: false,
+          error:
+            data.error ||
+            'Too many authentication attempts or verification required. Please wait and try again.',
+          errorCode: data.code || 'auth/too-many-requests',
+        };
+      }
     }
   } catch {
     // Allow Firebase client check when running in isolated unit tests
@@ -653,13 +761,20 @@ export async function sendRealPhoneOtp(
     });
     if (!preflight.ok) {
       const data = (await preflight.json().catch(() => ({}))) as { error?: string; code?: string };
-      return {
-        ok: false,
-        error:
-          data.error ||
-          'Too many OTP requests. Please wait before trying again.',
-        errorCode: data.code || 'auth/too-many-requests',
-      };
+      const isOptionalAppCheckChallenge =
+        preflight.status === 403 &&
+        data.code === 'AUTH_CAPTCHA_REQUIRED' &&
+        !appCheckToken &&
+        evaluateAppCheckHostSupport().reason !== 'active';
+      if (!isOptionalAppCheckChallenge) {
+        return {
+          ok: false,
+          error:
+            data.error ||
+            'Too many OTP requests. Please wait before trying again.',
+          errorCode: data.code || 'auth/too-many-requests',
+        };
+      }
     }
   } catch {
     // Allow Firebase reCAPTCHA to proceed if preflight endpoint is unreachable in offline test

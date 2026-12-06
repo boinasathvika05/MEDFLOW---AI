@@ -21,6 +21,7 @@ import {
   Patient,
   PatientDocument,
 } from '../../types/mediflow';
+import { sanitizeDisplayUrl } from '../../utils/sanitization';
 import {
   ALL_MEDICAL_DOCUMENT_CATEGORIES,
   buildSafeDemoPdfDataUrl,
@@ -1101,23 +1102,35 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
               </span>
               <span className="font-mono">Private Path: {previewDoc.storagePath ?? 'private-vault'}</span>
             </div>
-            {previewDoc.previewDataUrl?.startsWith('data:image/') ? (
-              <img
-                src={previewDoc.previewDataUrl}
-                alt={previewDoc.title}
-                className="max-h-[60vh] mx-auto rounded-lg border border-[#DCE5E0]"
-              />
-            ) : previewDoc.previewDataUrl?.startsWith('data:application/pdf;base64,') ? (
-              <iframe
-                src={previewDoc.previewDataUrl}
-                title={previewDoc.title}
-                className="w-full h-[55vh] rounded-lg border border-[#DCE5E0] bg-white"
-              />
-            ) : (
-              <div className="p-6 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-sm text-[#10211B]">
-                {previewDoc.summary}
-              </div>
-            )}
+            {(() => {
+              const safePreviewUrl = sanitizeDisplayUrl(previewDoc.previewDataUrl, {
+                allowDataImage: true,
+                allowDataPdf: true,
+              });
+              if (safePreviewUrl && previewDoc.previewDataUrl?.startsWith('data:image/')) {
+                return (
+                  <img
+                    src={safePreviewUrl}
+                    alt={previewDoc.title}
+                    className="max-h-[60vh] mx-auto rounded-lg border border-[#DCE5E0]"
+                  />
+                );
+              }
+              if (safePreviewUrl && previewDoc.previewDataUrl?.startsWith('data:application/pdf;base64,')) {
+                return (
+                  <iframe
+                    src={safePreviewUrl}
+                    title={previewDoc.title}
+                    className="w-full h-[55vh] rounded-lg border border-[#DCE5E0] bg-white"
+                  />
+                );
+              }
+              return (
+                <div className="p-6 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-sm text-[#10211B]">
+                  {previewDoc.summary}
+                </div>
+              );
+            })()}
             <div className="flex justify-end">
               <button
                 type="button"
