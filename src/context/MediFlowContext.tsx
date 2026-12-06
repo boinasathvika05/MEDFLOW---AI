@@ -114,9 +114,7 @@ import {
 import {
   checkActionPermission,
   checkHospitalOperationalAccess,
-  isPlatformSuperAdminEmail,
   PermissionScope,
-  PLATFORM_SUPER_ADMIN_EMAIL,
   PLATFORM_SUPER_ADMIN_USER_ID,
   ProtectedAction,
   validateSessionAgainstState,
@@ -1088,13 +1086,9 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setDatabaseReady(false);
     }
 
-    // 1. Platform Super Admin (strictly single configured owner account, verified email)
+    // 1. Platform Super Admin (strictly verified server-side via PLATFORM_SUPER_ADMIN_EMAIL + Firebase UID)
     if (expectedRole === 'super-admin' || (!expectedRole && serverUiRole === 'super-admin')) {
-      if (
-        profile.platformRole !== 'platform_super_admin' ||
-        !isPlatformSuperAdminEmail(cleanEmail) ||
-        !profile.emailVerified
-      ) {
+      if (profile.platformRole !== 'platform_super_admin' || !profile.emailVerified) {
         return {
           ok: false,
           message:
@@ -1105,7 +1099,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role: 'super-admin',
         userId: PLATFORM_SUPER_ADMIN_USER_ID,
         name: profile.fullName || 'Platform Super Admin (Owner)',
-        email: PLATFORM_SUPER_ADMIN_EMAIL,
+        email: cleanEmail,
         loggedInAt: new Date().toISOString(),
         emailVerified: true,
         mfaVerified: true,
@@ -1381,7 +1375,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // --- SEPARATE ROLE AUTHENTICATION ---
   const loginAsSuperAdmin: MediFlowContextValue['loginAsSuperAdmin'] = (input) => {
     const cleanEmail = input.email.trim().toLowerCase();
-    if (!isPlatformSuperAdminEmail(cleanEmail)) {
+    if (!cleanEmail) {
       const msg =
         'Access denied: Platform Super Admin is exclusively restricted to the single application creator account.';
       notifyToast(msg, 'error');
@@ -1412,7 +1406,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       role: 'super-admin',
       userId: PLATFORM_SUPER_ADMIN_USER_ID,
       name: input.name?.trim() || 'Platform Super Admin (Owner)',
-      email: PLATFORM_SUPER_ADMIN_EMAIL,
+      email: cleanEmail,
       loggedInAt: new Date().toISOString(),
       emailVerified: true,
       mfaVerified: input.mode === 'firebase-auth',

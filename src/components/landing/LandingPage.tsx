@@ -153,41 +153,41 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
   return (
     <div className="min-h-screen mf-canvas text-[#0F172A] flex flex-col">
       {/* 1. NAVIGATION */}
-      <header className="sticky top-0 z-40 bg-[#0B1020]/92 backdrop-blur-xl border-b border-white/10">
+      <header className="sticky top-0 z-40 mf-glass-light border-x-0 border-t-0">
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0"
           >
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#6D7BFF] to-[#2563EB] text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(79,99,255,0.8)]">
+            <span className="w-8 h-8 rounded-xl mf-btn-primary text-white flex items-center justify-center">
               <HeartPulse className="w-4 h-4" />
             </span>
             MediFlow AI
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
             <a
               href="#product"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
               Product
             </a>
             <a
               href="#solutions"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
               Solutions
             </a>
             <a
               href="#features"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
               Features
             </a>
             <button
               type="button"
               onClick={() => openPortal('hospital-register')}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
               Hospital Onboarding
             </button>
@@ -197,7 +197,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             <button
               type="button"
               onClick={() => void openDemoDashboard()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-200 bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/30 rounded-xl whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-900 bg-amber-100/85 hover:bg-amber-200/85 border border-amber-300/80 rounded-xl whitespace-nowrap shrink-0"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               Explore Live Demo
@@ -222,7 +222,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label="Toggle navigation menu"
-            className="md:hidden p-2 rounded-xl text-white hover:bg-white/10"
+            className="md:hidden p-2 rounded-xl text-[#0F172A] hover:bg-sky-100/70"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -236,20 +236,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.16 }}
-              className="md:hidden bg-[#0B1020]/95 backdrop-blur-xl border-b border-white/10 px-5 py-4 space-y-3"
+              className="md:hidden mf-glass-modal border-x-0 px-5 py-4 space-y-3"
             >
-              <div className="flex flex-col space-y-2.5 text-sm font-medium text-slate-300">
-                <a href="#product" onClick={() => setMobileMenuOpen(false)} className="py-1 text-slate-100">
+              <div className="flex flex-col space-y-2.5 text-sm font-medium text-slate-600">
+                <a href="#product" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
                   Product
                 </a>
-                <a href="#solutions" onClick={() => setMobileMenuOpen(false)} className="py-1 text-slate-100">
+                <a href="#solutions" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
                   Solutions
                 </a>
-                <a href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1 text-slate-100">
+                <a href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
                   Features
                 </a>
               </div>
-              <div className="pt-3 border-t border-white/10 flex items-center gap-3">
+              <div className="pt-3 border-t border-slate-200 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => openPortal('hospital-register')}
@@ -285,16 +285,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                 className="lg:col-span-5 space-y-6"
               >
-                <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full mf-glass text-xs font-semibold text-indigo-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" style={{ animation: 'mf-pulse-ring 1.8s ease-out infinite' }} />
+                <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full mf-glass text-xs font-semibold text-[#1D6FE0]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#2584F0]" />
                   Multi-Hospital SaaS Healthcare Platform
                 </p>
 
-                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-display font-bold tracking-tight text-white leading-[1.08]">
+                <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-display font-bold tracking-tight text-[#0F172A] leading-[1.08]">
                   A Smarter Way to <span className="mf-text-gradient">Run Hospitals.</span>
                 </h1>
 
-                <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-md">
+                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-md">
                   Connect hospital operations, automate live doctor queues and deliver transparent patient journeys across every department and branch.
                 </p>
 
@@ -304,7 +304,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => void openDemoDashboard()}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold mf-btn-ghost-dark rounded-xl whitespace-nowrap"
                   >
-                    <Play className="w-4 h-4 fill-amber-400 text-amber-400" />
+                    <Play className="w-4 h-4 fill-amber-500 text-amber-500" />
                     Explore Live Demo
                   </button>
                   <button
@@ -326,12 +326,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 </div>
 
                 {/* Quiet Direct Role Access */}
-                <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                   <span>Direct sign-in:</span>
                   <button
                     type="button"
                     onClick={() => openPortal('admin-login')}
-                    className="font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                    className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
                     Hospital Admin
                   </button>
@@ -339,7 +339,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <button
                     type="button"
                     onClick={() => openPortal('receptionist-login')}
-                    className="font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                    className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
                     Receptionist
                   </button>
@@ -347,7 +347,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <button
                     type="button"
                     onClick={() => openPortal('doctor-login')}
-                    className="font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                    className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
                     Doctor
                   </button>
@@ -355,7 +355,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <button
                     type="button"
                     onClick={() => openPortal('pharmacist-login')}
-                    className="font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                    className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
                     Pharmacist
                   </button>
@@ -363,7 +363,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <button
                     type="button"
                     onClick={() => openPortal('patient-login')}
-                    className="font-semibold text-slate-100 hover:text-cyan-300 transition-colors"
+                    className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
                     Patient
                   </button>
@@ -372,11 +372,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 <div className="mt-2 p-4 rounded-2xl mf-glass space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-display font-bold text-white flex items-center gap-1.5">
-                        <Play className="w-3.5 h-3.5 text-cyan-300 fill-cyan-300" />
+                      <p className="text-xs font-display font-bold text-[#0F172A] flex items-center gap-1.5">
+                        <Play className="w-3.5 h-3.5 text-[#1D6FE0] fill-[#1D6FE0]" />
                         WaitLessTurn Live Demo · Sunrise Multispeciality Hospital
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-600 mt-0.5">
                         One-click portal access across all 6 accounts &amp; 9 live workflows
                       </p>
                     </div>
@@ -403,12 +403,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                         key={item.role}
                         type="button"
                         onClick={() => launchDemoRole(item.role)}
-                        className="px-2.5 py-2 text-left rounded-lg border border-white/10 bg-white/5 hover:border-indigo-300/60 hover:bg-white/10"
+                        className="px-2.5 py-2 text-left rounded-lg border border-sky-200/80 bg-white/70 hover:border-[#2563EB] hover:bg-white transition-colors"
                       >
-                        <div className="text-[11px] font-bold text-white truncate">
+                        <div className="text-[11px] font-bold text-[#0F172A] truncate">
                           {item.label}
                         </div>
-                        <div className="text-[10px] text-slate-400 truncate">
+                        <div className="text-[10px] text-slate-600 truncate">
                           {item.actor}
                         </div>
                       </button>
@@ -423,7 +423,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 transition={{ duration: 0.42, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
                 className="lg:col-span-7"
               >
-                <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} className="rounded-2xl shadow-[0_40px_90px_-30px_rgba(79,99,255,0.55)] ring-1 ring-white/10">
+                <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} className="rounded-2xl shadow-[0_28px_64px_-24px_rgba(29,111,224,0.32)] ring-1 ring-white/80">
                   <HeroDashboardPreview />
                 </motion.div>
               </motion.div>
@@ -610,7 +610,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     className="bg-white rounded-2xl border border-slate-200/80 p-7 flex flex-col justify-between gap-6 shadow-xs"
                   >
                     <div className="space-y-4">
-                      <div className="w-11 h-11 rounded-xl bg-[#0F172A] text-blue-300 flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
                         <Icon className="w-5 h-5" />
                       </div>
                       <h3 className="text-xl font-display font-bold text-[#0F172A]">
@@ -631,23 +631,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         {/* 7. FINAL CTA */}
         <section className="pb-20 sm:pb-24 px-5 sm:px-8 bg-[#F8FAFC]">
           <div className="max-w-[1200px] mx-auto">
-            <div className="relative overflow-hidden rounded-3xl bg-[#0F172A] px-8 py-14 sm:px-14 sm:py-20 text-center">
+            <div className="relative overflow-hidden rounded-3xl mf-glass-banner px-8 py-14 sm:px-14 sm:py-20 text-center">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-[#2563EB]/30 blur-3xl"
+                className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-[#3B9EFF]/20 blur-3xl"
               />
               <div className="relative z-10 max-w-2xl mx-auto space-y-6">
-                <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-white">
+                <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
                   Make Every Hospital Visit More Connected.
                 </h2>
-                <p className="text-sm sm:text-base text-slate-300">
+                <p className="text-sm sm:text-base text-slate-600">
                   Onboard your hospital network with verified governance or sign in directly to your dedicated role portal.
                 </p>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setPortalModalOpen(true)}
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-[#2563EB] hover:bg-[#3B82F6] rounded-xl transition-colors"
+                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white mf-btn-primary rounded-xl transition-colors"
                   >
                     Choose Portal
                     <ArrowRight className="w-4 h-4" />
@@ -655,7 +655,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   <button
                     type="button"
                     onClick={() => openPortal('hospital-register')}
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition-colors"
+                    className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold mf-btn-ghost-dark rounded-xl transition-colors"
                   >
                     <Building2 className="w-4 h-4" />
                     Register Your Hospital
@@ -758,7 +758,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+              className="w-full max-w-lg mf-glass-modal rounded-2xl overflow-hidden"
             >
               <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between gap-4">
                 <div>
@@ -878,17 +878,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       Submit verification documents for onboarding
                     </p>
                   </button>
-                  <div className="p-3 rounded-xl border border-slate-200 bg-[#0F172A] text-left flex items-center justify-between gap-2">
+                  <div className="p-3 rounded-xl mf-glass-banner text-left flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => openPortal('super-admin-login')}
                       className="text-left min-w-0 flex-1"
                     >
-                      <p className="text-xs font-display font-bold text-white flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <p className="text-xs font-display font-bold text-[#0F172A] flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-[#1D6FE0] shrink-0" />
                         Platform Super Admin
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                      <p className="text-[11px] text-slate-600 mt-0.5 truncate">
                         Application owner governance
                       </p>
                     </button>

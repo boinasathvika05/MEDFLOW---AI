@@ -209,7 +209,14 @@ export function buildScopedStoragePath(params: {
   ext: string;
 }): string {
   const safeScope = params.scopeSegment.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const safeSub = params.subSegment ? params.subSegment.replace(/[^a-zA-Z0-9_-]/g, '_') : null;
+  const safeSub = params.subSegment
+    ? params.subSegment
+        .split('/')
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0 && part !== '.' && part !== '..')
+        .map((part) => part.replace(/[^a-zA-Z0-9_-]/g, '_'))
+        .join('/')
+    : null;
   return safeSub
     ? `${safeScope}/${safeSub}/${params.docId}.${params.ext}`
     : `${safeScope}/${params.docId}.${params.ext}`;

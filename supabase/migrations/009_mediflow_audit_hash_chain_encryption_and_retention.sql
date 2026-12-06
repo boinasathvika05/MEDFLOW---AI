@@ -38,11 +38,13 @@ create or replace function public.compute_audit_log_hash(
   p_created_at timestamptz
 )
 returns text
-language sql
+language plpgsql
 immutable
+security definer
 set search_path = public, extensions
 as $$
-  select encode(
+begin
+  return encode(
     digest(
       convert_to(
         concat_ws(
@@ -64,6 +66,7 @@ as $$
     ),
     'hex'
   );
+end;
 $$;
 
 create or replace function public.audit_logs_assign_hash_chain()

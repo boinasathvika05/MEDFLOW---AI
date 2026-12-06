@@ -1418,26 +1418,44 @@ alter table public.document_access_audit_events enable row level security;
 -- Builds on 001, 002, and 003 without altering 001.
 -- ============================================================================
 
+begin;
+
 -- ----------------------------------------------------------------------------
 -- 0. MINIMUM-PRIVILEGE SCHEMA, TABLE & SEQUENCE GRANTS (Fixes 42501 safely)
--- - service_role receives DML (SELECT, INSERT, UPDATE, DELETE) — NOT TRUNCATE/TRIGGER.
--- - authenticated receives ONLY the minimum DML required per table (append-only
---   audit/log/event/payment tables NEVER get UPDATE or DELETE; global tables
+-- - Every role is explicitly revoked first so prior broad grants (TRUNCATE,
+--   REFERENCES, TRIGGER, UPDATE/DELETE on append-only tables) cannot survive.
+-- - service_role receives DML on operational tables and SELECT, INSERT ONLY
+--   on append-only audit/log/event/payment tables — never TRUNCATE/TRIGGER and
+--   no wildcard ALTER DEFAULT PRIVILEGES.
+-- - authenticated receives ONLY the minimum DML required per table (audit_logs
+--   is SELECT-only; append-only tables NEVER get UPDATE or DELETE; global tables
 --   NEVER get DELETE). Every authenticated operation remains gated by RLS.
--- - anon is revoked from all public table & sequence access (defense-in-depth).
+-- - anon and PUBLIC are revoked from all public table & sequence access.
 -- ----------------------------------------------------------------------------
 do $$ begin
+  revoke all on all tables in schema public from public;
+  revoke all on all sequences in schema public from public;
+
   if exists (select 1 from pg_roles where rolname = 'anon') then
     revoke all on all tables in schema public from anon;
     revoke all on all sequences in schema public from anon;
   end if;
 
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    revoke all on all tables in schema public from service_role;
+    revoke all on all sequences in schema public from service_role;
     grant usage on schema public to service_role;
     grant select, insert, update, delete on all tables in schema public to service_role;
+    -- Enforce append-only restrictions for service_role immediately in 004
+    revoke update, delete, truncate on table
+      public.audit_logs,
+      public.hospital_approval_history,
+      public.queue_events,
+      public.pharmacy_inventory_logs,
+      public.pharmacy_payments,
+      public.document_access_audit_events
+    from service_role;
     grant usage, select on all sequences in schema public to service_role;
-    alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
-    alter default privileges in schema public grant usage, select on sequences to service_role;
   end if;
 
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
@@ -1456,9 +1474,9 @@ do $$ begin
     grant select, insert, update on public.hospital_admin_invitations to authenticated;
     grant select, insert, update, delete on public.hospital_promotions to authenticated;
 
-    -- Append-only governance & audit tables (SELECT + INSERT only; NEVER UPDATE/DELETE)
+    -- Append-only governance & audit tables (audit_logs is SELECT-only for authenticated)
     grant select, insert on public.hospital_approval_history to authenticated;
-    grant select, insert on public.audit_logs to authenticated;
+    grant select on public.audit_logs to authenticated;
     grant select, insert on public.queue_events to authenticated;
     grant select, insert on public.pharmacy_inventory_logs to authenticated;
     grant select, insert on public.pharmacy_payments to authenticated;
@@ -2188,13 +2206,9 @@ drop policy if exists hospital_approval_history_insert_super_only on public.hosp
 create policy hospital_approval_history_insert_super_only on public.hospital_approval_history
   for insert with check (public.is_platform_super_admin());
 
--- Audit logs: append-only (no update/delete by ordinary users)
+-- Audit logs: append-only, written exclusively by trusted backend service_role
+-- (authenticated retains SELECT-only access via audit_logs_super_admin_only)
 drop policy if exists audit_logs_insert_authenticated on public.audit_logs;
-create policy audit_logs_insert_authenticated on public.audit_logs
-  for insert with check (
-    public.is_platform_super_admin()
-    or (actor_uid = public.current_firebase_uid() and public.is_active_user())
-  );
 
 -- 3.2 Clinical Operations Tables (002)
 drop policy if exists departments_select_scoped on public.departments;
@@ -2655,7 +2669,14 @@ create policy patient_med_docs_update_owner on public.patient_medical_documents
     public.is_own_patient_record(patient_id)
     or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
   )
-  with check (is_private = true and storage_bucket = 'private-medical-records');
+  with check (
+    is_private = true
+    and storage_bucket = 'private-medical-records'
+    and (
+      public.is_own_patient_record(patient_id)
+      or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+    )
+  );
 
 drop policy if exists doc_access_req_select_scoped on public.document_access_requests;
 create policy doc_access_req_select_scoped on public.document_access_requests
@@ -3297,23 +3318,30 @@ do $$ begin
   end if;
 
   if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'objects') then
-    execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
-    execute 'create policy mediflow_private_buckets_deny_anon on storage.objects
-      as restrictive
-      for all
-      to anon
-      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
-      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+    begin
+      execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
+      execute 'create policy mediflow_private_buckets_deny_anon on storage.objects
+        as restrictive
+        for all
+        to anon
+        using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+        with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
 
-    execute 'drop policy if exists mediflow_private_buckets_deny_direct_client on storage.objects';
-    execute 'create policy mediflow_private_buckets_deny_direct_client on storage.objects
-      as restrictive
-      for all
-      to authenticated
-      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
-      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+      execute 'drop policy if exists mediflow_private_buckets_deny_direct_client on storage.objects';
+      execute 'create policy mediflow_private_buckets_deny_direct_client on storage.objects
+        as restrictive
+        for all
+        to authenticated
+        using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+        with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+    exception
+      when insufficient_privilege then
+        raise notice 'Skipping storage.objects RLS policy DDL (current role is not owner of storage.objects; private buckets remain non-public and backend uses signed URLs).';
+    end;
   end if;
 end $$;
+
+commit;
 
 -- ===== 005_mediflow_enterprise_expansion.sql =====
 -- =============================================================================
@@ -3385,21 +3413,33 @@ begin
   end if;
 end $$;
 
--- Backfill existing revoked/inactive rows deterministically without losing data
+-- Backfill existing revoked/inactive rows deterministically without losing data:
+--   * Any row with revoked_at IS NOT NULL is normalized to REVOKED + active = false
+--     (satisfies Migration 007 active/revoked invariant without deleting rows).
+--   * Inactive non-revoked rows with default APPROVED become SUSPENDED.
 update public.hospital_memberships
-set membership_status = case
-  when revoked_at is not null then 'REVOKED'
-  when active = false then 'SUSPENDED'
-  else 'APPROVED'
-end
-where membership_status = 'APPROVED'
-  and (revoked_at is not null or active = false);
+set
+  membership_status = case
+    when revoked_at is not null then 'REVOKED'
+    when active = false and membership_status = 'APPROVED' then 'SUSPENDED'
+    else membership_status
+  end,
+  active = case
+    when revoked_at is not null then false
+    else active
+  end
+where (revoked_at is not null and (membership_status <> 'REVOKED' or active = true))
+   or (active = false and membership_status = 'APPROVED');
 
--- Existing hospital_admin memberships without a specific branch retain hospital-wide access
+-- Existing active, approved hospital_admin memberships without a specific branch
+-- retain hospital-wide access (never promotes revoked/suspended/pending rows).
 update public.hospital_memberships
 set all_branches_access = true
 where role = 'hospital_admin'
   and branch_id is null
+  and active = true
+  and revoked_at is null
+  and membership_status = 'APPROVED'
   and all_branches_access = false;
 
 create index if not exists idx_hospital_memberships_uid_status
@@ -3522,6 +3562,7 @@ create index if not exists idx_audit_logs_action_created
 create or replace function public.prevent_audit_log_mutation()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   raise exception 'audit_logs is append-only; % operations are prohibited', tg_op
@@ -4462,11 +4503,10 @@ revoke all on table
   public.indoor_navigation_nodes,
   public.indoor_navigation_edges,
   public.indoor_positioning_beacons
-from anon, public, authenticated;
+from anon, public, authenticated, service_role;
 
 grant select, insert, update, delete on table
   public.user_branch_memberships,
-  public.user_login_history,
   public.user_session_revocations,
   public.hospital_subscriptions,
   public.indoor_floors,
@@ -4474,6 +4514,9 @@ grant select, insert, update, delete on table
   public.indoor_navigation_edges,
   public.indoor_positioning_beacons
 to service_role;
+
+-- user_login_history is append-only security telemetry (SELECT, INSERT only)
+grant select, insert on table public.user_login_history to service_role;
 
 grant select, insert, update on table public.user_branch_memberships to authenticated;
 grant select, insert on table public.user_login_history to authenticated;
@@ -4775,7 +4818,8 @@ end $$;
 --   * Snapshots original value into legacy_registration_status if not yet captured.
 --   * Legacy 'ACTIVE' -> 'APPROVED' (active = true, approved_at = coalesce(approved_at, registered_at)).
 --   * Legacy 'INACTIVE' / 'MERGED' -> 'REVOKED' (active = false, revoked_at = coalesce(revoked_at, now())).
---   * Rows already in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') retain their exact status.
+--   * Rows already in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') retain their exact
+--     status and valid active flag (e.g., APPROVED + active=false is preserved on reruns).
 update public.patient_hospital_registrations
 set
   legacy_registration_status = coalesce(legacy_registration_status, registration_status),
@@ -4785,7 +4829,8 @@ set
     else 'REVOKED'
   end,
   active = case
-    when registration_status in ('ACTIVE', 'APPROVED') and revoked_at is null then true
+    when registration_status = 'ACTIVE' and revoked_at is null then true
+    when registration_status = 'APPROVED' and revoked_at is null then active
     else false
   end,
   approved_at = case
@@ -6173,6 +6218,20 @@ create policy patient_med_docs_update_owner on public.patient_medical_documents
   with check (
     patient_medical_documents.is_private = true
     and patient_medical_documents.storage_bucket = 'private-medical-records'
+    and (
+      (
+        public.is_own_patient_record(patient_medical_documents.patient_id)
+        and public.is_approved_patient_for_hospital(
+          patient_medical_documents.hospital_id,
+          patient_medical_documents.patient_id
+        )
+      )
+      or public.has_branch_access(
+        patient_medical_documents.hospital_id,
+        patient_medical_documents.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
   );
 
 -- 3.9 patients (enforce APPROVED membership_status & branch-scoped hospital_admin)
@@ -6285,6 +6344,295 @@ create policy patients_update_scoped on public.patients
             )
           )
         )
+    )
+  );
+
+-- 3.10 Remaining branch-scoped & approved-patient RLS hardening
+-- Closes cross-branch hospital_admin leaks on staff, pharmacy_stores, notifications,
+-- user_branch_memberships, and patient_hospital_registrations, and enforces approved
+-- patient isolation on pharmacy_stores & pharmacy_order_items.
+
+-- 3.10a staff (branch-scoped hospital_admin)
+drop policy if exists staff_select_scoped on public.staff;
+create policy staff_select_scoped on public.staff
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or staff.user_uid = public.current_firebase_uid()
+    or public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+drop policy if exists staff_write_hospital_admin on public.staff;
+create policy staff_write_hospital_admin on public.staff
+  for all to authenticated
+  using (
+    public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+-- 3.10b pharmacy_stores (branch-scoped admin write + approved-patient read)
+drop policy if exists pharmacy_stores_select_scoped on public.pharmacy_stores;
+create policy pharmacy_stores_select_scoped on public.pharmacy_stores
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.can_manage_pharmacy_branch(pharmacy_stores.hospital_id, pharmacy_stores.branch_id)
+    or (
+      pharmacy_stores.active = true
+      and public.is_approved_hospital_patient(pharmacy_stores.hospital_id)
+    )
+  );
+
+drop policy if exists pharmacy_stores_write_scoped on public.pharmacy_stores;
+create policy pharmacy_stores_write_scoped on public.pharmacy_stores
+  for all to authenticated
+  using (
+    public.has_branch_access(
+      pharmacy_stores.hospital_id,
+      pharmacy_stores.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.has_branch_access(
+      pharmacy_stores.hospital_id,
+      pharmacy_stores.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+-- 3.10c pharmacy_order_items (enforce matching hospital/branch + approved patient)
+drop policy if exists pharmacy_order_items_select_scoped on public.pharmacy_order_items;
+create policy pharmacy_order_items_select_scoped on public.pharmacy_order_items
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+    or exists (
+      select 1
+      from public.pharmacy_orders po
+      where po.id = pharmacy_order_items.pharmacy_order_id
+        and po.hospital_id = pharmacy_order_items.hospital_id
+        and po.branch_id = pharmacy_order_items.branch_id
+        and public.is_own_patient_record(po.patient_id)
+        and public.is_approved_patient_for_hospital(pharmacy_order_items.hospital_id, po.patient_id)
+    )
+  );
+
+drop policy if exists pharmacy_order_items_write_scoped on public.pharmacy_order_items;
+create policy pharmacy_order_items_write_scoped on public.pharmacy_order_items
+  for all to authenticated
+  using (
+    public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+  )
+  with check (
+    public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+    or exists (
+      select 1
+      from public.pharmacy_orders po
+      where po.id = pharmacy_order_items.pharmacy_order_id
+        and po.hospital_id = pharmacy_order_items.hospital_id
+        and po.branch_id = pharmacy_order_items.branch_id
+        and public.is_own_patient_record(po.patient_id)
+        and public.is_approved_patient_for_hospital(pharmacy_order_items.hospital_id, po.patient_id)
+    )
+  );
+
+-- 3.10d notifications (split branch_id IS NULL vs branch-scoped admin access)
+drop policy if exists notifications_select_scoped on public.notifications;
+create policy notifications_select_scoped on public.notifications
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role, 'pharmacist'::public.platform_role]
+      )
+    )
+  );
+
+drop policy if exists notifications_update_read_own on public.notifications;
+create policy notifications_update_read_own on public.notifications
+  for update to authenticated
+  using (
+    notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+  )
+  with check (
+    notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+  );
+
+-- 3.10e user_branch_memberships (branch-scoped hospital_admin + anti-escalation)
+drop policy if exists user_branch_memberships_select_scoped on public.user_branch_memberships;
+create policy user_branch_memberships_select_scoped on public.user_branch_memberships
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or user_branch_memberships.user_uid = public.current_firebase_uid()
+    or public.has_branch_access(
+      user_branch_memberships.hospital_id,
+      user_branch_memberships.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+drop policy if exists user_branch_memberships_manage_admin on public.user_branch_memberships;
+create policy user_branch_memberships_manage_admin on public.user_branch_memberships
+  for all to authenticated
+  using (
+    public.is_platform_super_admin()
+    or (
+      public.has_branch_access(
+        user_branch_memberships.hospital_id,
+        user_branch_memberships.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+      and user_branch_memberships.role in ('doctor', 'receptionist', 'pharmacist')
+    )
+  )
+  with check (
+    user_branch_memberships.role in ('hospital_admin', 'doctor', 'receptionist', 'pharmacist')
+    and (
+      public.is_platform_super_admin()
+      or (
+        public.has_branch_access(
+          user_branch_memberships.hospital_id,
+          user_branch_memberships.branch_id,
+          array['hospital_admin'::public.platform_role]
+        )
+        and user_branch_memberships.role in ('doctor', 'receptionist', 'pharmacist')
+      )
+    )
+  );
+
+-- 3.10f patient_hospital_registrations (branch-scoped hospital_admin select/insert/update)
+drop policy if exists patient_registrations_select_scoped on public.patient_hospital_registrations;
+create policy patient_registrations_select_scoped on public.patient_hospital_registrations
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.is_own_patient_record(patient_hospital_registrations.patient_id)
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role]
+    )
+    or public.can_access_assigned_patient(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.patient_id
+    )
+  );
+
+drop policy if exists patient_registrations_insert_scoped on public.patient_hospital_registrations;
+create policy patient_registrations_insert_scoped on public.patient_hospital_registrations
+  for insert to authenticated
+  with check (
+    (
+      public.is_own_patient_record(patient_hospital_registrations.patient_id)
+      and public.is_operational_hospital(patient_hospital_registrations.hospital_id)
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+    )
+    or (
+      public.has_branch_access(
+        patient_hospital_registrations.hospital_id,
+        patient_hospital_registrations.primary_branch_id,
+        array['receptionist'::public.platform_role]
+      )
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+    )
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+    or public.is_platform_super_admin()
+  );
+
+drop policy if exists patient_registrations_update_admin on public.patient_hospital_registrations;
+create policy patient_registrations_update_admin on public.patient_hospital_registrations
+  for update to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.is_platform_super_admin()
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
     )
   );
 
@@ -6659,58 +7007,119 @@ commit;
 -- (`postgres`) has BYPASSRLS, so FORCE is a no-op there, and on other hosts it could break the
 -- SECURITY DEFINER functions defined in 004/005/006/007.
 
+begin;
+
 do $$
 declare
   has_anon boolean := exists (select 1 from pg_roles where rolname = 'anon');
   has_auth boolean := exists (select 1 from pg_roles where rolname = 'authenticated');
   has_service boolean := exists (select 1 from pg_roles where rolname = 'service_role');
+  rec record;
 begin
-  -- 1. Tables, views and sequences: nothing for anon / PUBLIC.
+  -- 1. Schema, tables, views, sequences, and functions: revoke ALL from PUBLIC and anon first.
+  --    Revoking USAGE on schema public from PUBLIC ensures `anon` cannot inherit schema USAGE.
   revoke all on all tables in schema public from public;
   revoke all on all sequences in schema public from public;
   revoke all on all functions in schema public from public;
+  revoke usage, create on schema public from public;
   if has_anon then
     revoke all on all tables in schema public from anon;
     revoke all on all sequences in schema public from anon;
     revoke all on all functions in schema public from anon;
-    revoke usage on schema public from anon;
+    revoke usage, create on schema public from anon;
   end if;
 
-  -- 2. Functions: PUBLIC used to be the source of EXECUTE for signed-in users. Restore it
-  --    explicitly for `authenticated` and `service_role` so existing RPC calls keep working,
-  --    while keeping privileged service_role-only RPCs revoked from `authenticated`.
+  -- 2. Functions: revoke ALL from authenticated and service_role BEFORE applying an
+  --    explicit allowlist (never use wildcard GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public).
   if has_auth then
+    revoke create on schema public from authenticated;
     grant usage on schema public to authenticated;
-    grant execute on all functions in schema public to authenticated;
-    if to_regprocedure('public.generate_mediflow_hospital_id()') is not null then
-      revoke execute on function public.generate_mediflow_hospital_id() from authenticated;
-    end if;
-    if to_regprocedure('public.rpc_queue_enqueue(uuid,uuid,text,text,uuid,uuid,text,text,public.platform_role)') is not null then
-      revoke execute on function public.rpc_queue_enqueue(uuid,uuid,text,text,uuid,uuid,text,text,public.platform_role) from authenticated;
-    end if;
-    if to_regprocedure('public.rpc_queue_call_next(uuid,uuid,text,public.platform_role)') is not null then
-      revoke execute on function public.rpc_queue_call_next(uuid,uuid,text,public.platform_role) from authenticated;
-    end if;
-    if to_regprocedure('public.rpc_pharmacy_adjust_inventory(uuid,integer,text,text,uuid,text)') is not null then
-      revoke execute on function public.rpc_pharmacy_adjust_inventory(uuid,integer,text,text,uuid,text) from authenticated;
-    end if;
+    revoke all on all functions in schema public from authenticated;
   end if;
   if has_service then
+    revoke create on schema public from service_role;
     grant usage on schema public to service_role;
+    revoke all on all functions in schema public from service_role;
     grant select, insert on table public.audit_logs to service_role;
     revoke update, delete, truncate on table public.audit_logs from service_role;
-    grant execute on all functions in schema public to service_role;
   end if;
 
-  -- 3. Future objects created by this role must not be reachable by anon either.
+  -- 2b. Grant EXECUTE ONLY on the approved MediFlow function allowlist
+  for rec in
+    select
+      p.oid::regprocedure as fn_sig,
+      p.proname as fn_name
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = any (array[
+        -- RLS helpers callable by authenticated + service_role
+        'current_firebase_uid',
+        'is_platform_super_admin',
+        'is_active_user',
+        'is_active_hospital_member',
+        'is_approved_hospital_member',
+        'is_operational_hospital',
+        'has_hospital_role',
+        'has_hospital_wide_role',
+        'has_branch_access',
+        'has_any_branch_access',
+        'is_own_patient_record',
+        'is_own_doctor_record',
+        'is_approved_hospital_patient',
+        'is_approved_patient_for_hospital',
+        'can_access_assigned_patient',
+        'has_active_document_session',
+        'can_manage_pharmacy_branch',
+        'can_patient_log_document_audit_event',
+        -- Server-only RPCs & trigger functions (service_role ONLY)
+        'set_updated_at',
+        'generate_mediflow_hospital_id',
+        'rpc_queue_enqueue',
+        'rpc_queue_call_next',
+        'rpc_pharmacy_adjust_inventory',
+        'prevent_audit_log_mutation'
+      ])
+  loop
+    if has_service then
+      execute format('grant execute on function %s to service_role', rec.fn_sig);
+    end if;
+    if has_auth and not (rec.fn_name = any (array[
+      'set_updated_at',
+      'generate_mediflow_hospital_id',
+      'rpc_queue_enqueue',
+      'rpc_queue_call_next',
+      'rpc_pharmacy_adjust_inventory',
+      'prevent_audit_log_mutation'
+    ])) then
+      execute format('grant execute on function %s to authenticated', rec.fn_sig);
+    end if;
+  end loop;
+
+  -- 3. Default privileges: future objects must NEVER auto-grant to anon, PUBLIC,
+  --    authenticated, or service_role without explicit migration grants.
   if has_anon then
     alter default privileges in schema public revoke all on tables from anon;
     alter default privileges in schema public revoke all on sequences from anon;
     alter default privileges in schema public revoke all on functions from anon;
   end if;
+  if has_auth then
+    alter default privileges in schema public revoke all on tables from authenticated;
+    alter default privileges in schema public revoke all on sequences from authenticated;
+    alter default privileges in schema public revoke all on functions from authenticated;
+  end if;
+  if has_service then
+    alter default privileges in schema public revoke all on tables from service_role;
+    alter default privileges in schema public revoke all on sequences from service_role;
+    alter default privileges in schema public revoke all on functions from service_role;
+  end if;
+  alter default privileges in schema public revoke all on tables from public;
+  alter default privileges in schema public revoke all on sequences from public;
   alter default privileges in schema public revoke all on functions from public;
 end
 $$;
+
+commit;
 
 -- ===== 009_mediflow_audit_hash_chain_encryption_and_retention.sql =====
 -- =============================================================================
@@ -6753,11 +7162,13 @@ create or replace function public.compute_audit_log_hash(
   p_created_at timestamptz
 )
 returns text
-language sql
+language plpgsql
 immutable
+security definer
 set search_path = public, extensions
 as $$
-  select encode(
+begin
+  return encode(
     digest(
       convert_to(
         concat_ws(
@@ -6779,6 +7190,7 @@ as $$
     ),
     'hex'
   );
+end;
 $$;
 
 create or replace function public.audit_logs_assign_hash_chain()
@@ -7361,26 +7773,32 @@ declare
   v_reg regclass;
 begin
   -- 3.1 Baseline lockdown: revoke PUBLIC & anon from schema/tables/sequences/functions
+  --     Revoking USAGE on schema public from PUBLIC prevents anon from inheriting schema USAGE.
   revoke all on all tables in schema public from public;
   revoke all on all sequences in schema public from public;
   revoke all on all functions in schema public from public;
+  revoke usage, create on schema public from public;
 
   if has_anon then
     revoke all on all tables in schema public from anon;
     revoke all on all sequences in schema public from anon;
     revoke all on all functions in schema public from anon;
-    revoke usage on schema public from anon;
+    revoke usage, create on schema public from anon;
   end if;
 
   if has_service then
     revoke all on all tables in schema public from service_role;
     revoke all on all sequences in schema public from service_role;
+    revoke all on all functions in schema public from service_role;
+    revoke create on schema public from service_role;
     grant usage on schema public to service_role;
   end if;
 
   if has_auth then
     revoke all on all tables in schema public from authenticated;
     revoke all on all sequences in schema public from authenticated;
+    revoke all on all functions in schema public from authenticated;
+    revoke create on schema public from authenticated;
     grant usage on schema public to authenticated;
   end if;
 
@@ -7554,11 +7972,21 @@ begin
     end if;
   end loop;
 
-  -- 3.6 Default privileges: ensure future objects never leak to anon or PUBLIC
+  -- 3.6 Default privileges: ensure future objects never inherit wildcard privileges
   if has_anon then
     alter default privileges in schema public revoke all on tables from anon;
     alter default privileges in schema public revoke all on sequences from anon;
     alter default privileges in schema public revoke all on functions from anon;
+  end if;
+  if has_auth then
+    alter default privileges in schema public revoke all on tables from authenticated;
+    alter default privileges in schema public revoke all on sequences from authenticated;
+    alter default privileges in schema public revoke all on functions from authenticated;
+  end if;
+  if has_service then
+    alter default privileges in schema public revoke all on tables from service_role;
+    alter default privileges in schema public revoke all on sequences from service_role;
+    alter default privileges in schema public revoke all on functions from service_role;
   end if;
   alter default privileges in schema public revoke all on tables from public;
   alter default privileges in schema public revoke all on sequences from public;

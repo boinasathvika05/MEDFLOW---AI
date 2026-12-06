@@ -1,0 +1,345 @@
+/* ==========================================================================
+   MediFlow AI: light-blue glassmorphism, applied app-wide.
+   Import AFTER './index.css' in src/main.tsx and src/controlCenterMain.tsx.
+
+   These rules are intentionally unlayered, so they beat Tailwind v4 utilities
+   (which live in @layer utilities). Every existing page picks up the new look
+   without editing component files.
+   ========================================================================== */
+
+:root {
+  --glass-sky-50: #f0f8ff;
+  --glass-sky-100: #e0f2fe;
+  --glass-sky-200: #bae6fd;
+  --glass-sky-300: #7dd3fc;
+  --glass-blue-500: #3b9eff;
+  --glass-blue-600: #1d6fe0;
+  --glass-ink: #0c2a47;
+  --glass-ink-soft: #36526f;
+
+  --glass-fill: rgba(255, 255, 255, 0.62);
+  --glass-fill-strong: rgba(255, 255, 255, 0.78);
+  --glass-fill-modal: rgba(255, 255, 255, 0.92);
+  --glass-stroke: rgba(255, 255, 255, 0.8);
+  --glass-edge: rgba(125, 190, 255, 0.42);
+  --glass-shadow: 0 8px 32px -10px rgba(37, 132, 240, 0.24);
+  --glass-shadow-modal: 0 24px 64px -18px rgba(12, 42, 71, 0.32);
+  --glass-blur: blur(18px) saturate(160%);
+}
+
+/* ---------- Page canvas -------------------------------------------------- */
+html,
+body,
+#root,
+#control-center-root {
+  min-height: 100%;
+}
+
+body {
+  color: var(--glass-ink);
+  background-color: var(--glass-sky-50);
+  background-image:
+    radial-gradient(900px 520px at 8% -8%, rgba(125, 211, 252, 0.65), transparent 62%),
+    radial-gradient(800px 480px at 100% 4%, rgba(147, 197, 253, 0.55), transparent 60%),
+    radial-gradient(900px 600px at 50% 112%, rgba(186, 230, 253, 0.7), transparent 65%),
+    linear-gradient(180deg, #eaf6ff 0%, #f4faff 100%);
+  background-attachment: fixed;
+}
+
+.mf-canvas,
+.min-h-screen.bg-\[\#F8FAFC\],
+.min-h-screen.bg-\[\#F6F8F7\] {
+  background: transparent !important;
+}
+
+/* The old dark aurora hero becomes a light sky surface */
+.mf-aurora {
+  background:
+    radial-gradient(1100px 560px at 10% -10%, rgba(125, 211, 252, 0.7), transparent 62%),
+    radial-gradient(900px 500px at 100% 0%, rgba(96, 165, 250, 0.45), transparent 60%),
+    linear-gradient(180deg, #e6f4ff, #f2f9ff);
+  color: var(--glass-ink);
+}
+.mf-aurora .mf-dot-grid {
+  background-image: radial-gradient(rgba(37, 132, 240, 0.18) 1px, transparent 1px);
+}
+.mf-aurora .mf-aurora-blob {
+  opacity: 0.28;
+}
+.mf-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.5));
+  border: 1px solid var(--glass-stroke);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  color: var(--glass-ink);
+}
+.mf-glass-light {
+  background: var(--glass-fill-strong);
+  border: 1px solid var(--glass-stroke);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: var(--glass-ink);
+}
+.mf-glass-sidebar {
+  background: linear-gradient(180deg, rgba(240, 249, 255, 0.84), rgba(255, 255, 255, 0.74)) !important;
+  border-color: var(--glass-edge) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  color: var(--glass-ink);
+}
+.mf-glass-banner {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.82) 0%, rgba(255, 255, 255, 0.72) 55%, rgba(186, 230, 253, 0.76) 100%) !important;
+  border: 1px solid var(--glass-stroke) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--glass-ink);
+}
+.mf-glass-modal,
+.mf-glass-dropdown {
+  background-color: var(--glass-fill-modal) !important;
+  border: 1px solid rgba(125, 190, 255, 0.55) !important;
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: var(--glass-shadow-modal), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  color: var(--glass-ink);
+}
+.mf-glass-toast {
+  background-color: rgba(255, 255, 255, 0.93) !important;
+  border: 1px solid rgba(125, 190, 255, 0.55) !important;
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  box-shadow: 0 18px 40px -14px rgba(12, 42, 71, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: var(--glass-ink);
+}
+.mf-text-gradient {
+  background: linear-gradient(90deg, #1d6fe0 0%, #2584f0 45%, #0284c7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Cards, panels, modals (anything white becomes frosted glass) -- */
+.bg-white:not(.rounded-full):not(input):not(select):not(textarea),
+[class*='bg-white/']:not(.rounded-full),
+.bg-slate-50:not(.rounded-full),
+.bg-gray-50:not(.rounded-full),
+.bg-\[\#F8FAFC\]:not(.min-h-screen):not(.rounded-full),
+.bg-\[\#F8FAFF\]:not(.rounded-full),
+.bg-\[\#F6F8F7\]:not(.min-h-screen):not(.rounded-full),
+.bg-\[\#F1F5F9\]:not(.rounded-full) {
+  background-color: var(--glass-fill) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* Cards and panels: border, depth, and the light top edge */
+.bg-white.rounded-xl,
+.bg-white.rounded-2xl,
+.bg-white.rounded-3xl,
+.bg-white.rounded-lg {
+  border: 1px solid var(--glass-stroke) !important;
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Sticky headers, sidebars, nav bars */
+header.bg-white,
+nav.bg-white,
+aside.bg-white,
+[class*='sticky'].bg-white {
+  background-color: var(--glass-fill-strong) !important;
+  border-color: var(--glass-edge) !important;
+}
+
+/* Modals, drawers, and dropdowns get a stronger fill so text stays WCAG AA readable */
+[role='dialog'].bg-white,
+[role='dialog'] > .bg-white,
+[role='dialog'] aside.bg-white,
+[role='menu'].bg-white,
+[role='listbox'].bg-white {
+  background-color: var(--glass-fill-modal) !important;
+  border-color: rgba(125, 190, 255, 0.55) !important;
+  box-shadow: var(--glass-shadow-modal), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+/* ---------- Borders and dividers ---------------------------------------- */
+.border-slate-100,
+.border-slate-200,
+.border-gray-100,
+.border-gray-200,
+.border-mf-border,
+.border-\[\#E2E8F0\],
+.border-\[\#CBD5E1\] {
+  border-color: var(--glass-edge) !important;
+}
+.divide-slate-100 > :not(:last-child),
+.divide-slate-200 > :not(:last-child),
+.divide-gray-200 > :not(:last-child) {
+  border-color: var(--glass-edge) !important;
+}
+
+/* ---------- Text colours (WCAG AA on frosted glass) --------------------- */
+.text-mf-navy,
+.text-slate-900,
+.text-slate-800,
+.text-gray-900,
+.text-\[\#0F172A\] {
+  color: var(--glass-ink) !important;
+}
+.text-slate-600,
+.text-slate-500,
+.text-mf-slate,
+.text-mf-muted,
+.text-gray-600,
+.text-gray-500,
+.text-\[\#475569\],
+.text-\[\#64748B\] {
+  color: var(--glass-ink-soft) !important;
+}
+
+/* ---------- Visible keyboard focus on glass surfaces -------------------- */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible {
+  outline: 2px solid #1d4ed8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(59, 158, 255, 0.28) !important;
+}
+
+/* ---------- Form controls ------------------------------------------------ */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+select,
+textarea {
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  border: 1px solid var(--glass-edge) !important;
+  color: var(--glass-ink) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+input::placeholder,
+textarea::placeholder {
+  color: rgba(54, 82, 111, 0.68);
+}
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--glass-blue-600) !important;
+  box-shadow: 0 0 0 4px rgba(59, 158, 255, 0.24) !important;
+  background-color: rgba(255, 255, 255, 0.95) !important;
+}
+
+/* ---------- Buttons ------------------------------------------------------ */
+.bg-mf-primary,
+.bg-blue-600,
+.bg-blue-500,
+.bg-\[\#2563EB\],
+.mf-btn-primary {
+  background-image: linear-gradient(135deg, #3b9eff 0%, #2584f0 52%, #1d6fe0 100%) !important;
+  background-color: var(--glass-blue-600) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: 0 8px 22px -8px rgba(29, 111, 224, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+}
+.hover\:bg-mf-primary-hover:hover,
+.hover\:bg-blue-700:hover {
+  filter: brightness(1.05);
+}
+.bg-mf-primary-soft,
+.bg-blue-50,
+.bg-sky-50,
+.bg-\[\#EFF6FF\] {
+  background-color: rgba(224, 242, 254, 0.68) !important;
+}
+.text-mf-primary,
+.text-blue-600,
+.text-blue-700,
+.text-\[\#2563EB\] {
+  color: var(--glass-blue-600) !important;
+}
+.mf-btn-ghost-dark {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid var(--glass-edge);
+  color: var(--glass-ink);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.mf-btn-ghost-dark:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: var(--glass-blue-500);
+}
+.mf-btn-chase {
+  background:
+    linear-gradient(#f4faff, #f4faff) padding-box,
+    conic-gradient(from var(--mf-angle), transparent 0 70%, #3b9eff 85%, #06b6d4 95%, transparent 100%) border-box !important;
+  color: var(--glass-ink);
+}
+
+/* ---------- Tables ------------------------------------------------------- */
+table thead,
+thead.bg-slate-50,
+thead.bg-\[\#F8FAFC\] {
+  background-color: rgba(224, 242, 254, 0.62) !important;
+}
+table tbody tr:hover {
+  background-color: rgba(186, 230, 253, 0.35);
+}
+
+/* ---------- Scrollbars and selection ------------------------------------ */
+* {
+  scrollbar-color: rgba(59, 158, 255, 0.45) transparent;
+}
+::selection {
+  background: rgba(59, 158, 255, 0.28);
+}
+
+/* ---------- Fallbacks ---------------------------------------------------- */
+/* Browsers without backdrop-filter get a solid, still-readable surface */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bg-white:not(.rounded-full),
+  .mf-glass,
+  .mf-glass-light,
+  .mf-glass-sidebar,
+  .mf-glass-banner,
+  .mf-glass-modal,
+  .mf-glass-dropdown,
+  .mf-glass-toast {
+    background-color: rgba(255, 255, 255, 0.95) !important;
+  }
+}
+
+/* Users who ask for less transparency get opaque surfaces */
+@media (prefers-reduced-transparency: reduce) {
+  .bg-white:not(.rounded-full),
+  [class*='bg-white/']:not(.rounded-full),
+  .bg-slate-50:not(.rounded-full),
+  .bg-gray-50:not(.rounded-full),
+  .bg-\[\#F8FAFC\]:not(.min-h-screen):not(.rounded-full),
+  .mf-glass,
+  .mf-glass-light,
+  .mf-glass-sidebar,
+  .mf-glass-banner,
+  .mf-glass-modal,
+  .mf-glass-dropdown,
+  .mf-glass-toast,
+  [role='dialog'] > .bg-white,
+  [role='dialog'] {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Preserve reduced-motion preference on all glass animations & transitions */
+@media (prefers-reduced-motion: reduce) {
+  .mf-aurora-blob,
+  .mf-btn-chase,
+  .mf-btn-primary::after,
+  .mf-ripple {
+    animation: none !important;
+    transition: none !important;
+  }
+}

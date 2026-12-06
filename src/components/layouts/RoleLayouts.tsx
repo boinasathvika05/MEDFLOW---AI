@@ -448,38 +448,22 @@ function PortalShell<T extends string>({
     <div
       className={`flex flex-col h-full border-r transition-colors ${
         isNavy
-          ? 'bg-gradient-to-b from-[#0B1020] via-[#0F1530] to-[#0B1020] border-white/5 text-slate-100'
+          ? 'mf-glass-sidebar text-[#0F172A]'
           : 'bg-white border-slate-200 text-[#0F172A]'
       }`}
     >
       {/* Brand Lockup — STRICTLY NO role switcher anywhere */}
-      <div
-        className={`px-4 py-4 border-b flex items-center justify-between gap-2 ${
-          isNavy ? 'border-slate-800' : 'border-slate-100'
-        }`}
-      >
+      <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 ${
-              'bg-gradient-to-br from-[#6D7BFF] to-[#2563EB] shadow-[0_6px_18px_-4px_rgba(79,99,255,0.7)]'
-            }`}
-          >
+          <div className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 mf-btn-primary">
             <HeartPulse className="w-4 h-4" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p
-                className={`text-sm font-display font-bold leading-tight truncate ${
-                  isNavy ? 'text-white' : 'text-[#0F172A]'
-                }`}
-              >
+              <p className="text-sm font-display font-bold leading-tight truncate text-[#0F172A]">
                 MediFlow AI
               </p>
-              <p
-                className={`text-[11px] font-semibold leading-tight truncate ${
-                  isNavy ? 'text-blue-400' : 'text-[#2563EB]'
-                }`}
-              >
+              <p className="text-[11px] font-semibold leading-tight truncate text-[#2563EB]">
                 {portalLabel}
               </p>
             </div>
@@ -490,9 +474,7 @@ function PortalShell<T extends string>({
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
-            className={`p-1.5 rounded-lg ${
-              isNavy ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-100'
-            }`}
+            className="p-1.5 rounded-lg text-slate-600 hover:bg-sky-100/70"
             aria-label="Close navigation"
           >
             <X className="w-4 h-4" />
@@ -503,11 +485,7 @@ function PortalShell<T extends string>({
             onClick={() => setDesktopCollapsed((c) => !c)}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`hidden lg:flex p-1.5 rounded-lg transition-colors shrink-0 ${
-              isNavy
-                ? 'text-slate-400 hover:text-white hover:bg-slate-800'
-                : 'text-slate-400 hover:text-[#0F172A] hover:bg-slate-100'
-            }`}
+            className="hidden lg:flex p-1.5 rounded-lg transition-colors shrink-0 text-slate-500 hover:text-[#0F172A] hover:bg-sky-100/70"
           >
             {collapsed ? (
               <PanelLeftOpen className="w-4 h-4" />
@@ -523,11 +501,7 @@ function PortalShell<T extends string>({
         {groups.map((group) => (
           <div key={group.label}>
             {!collapsed && (
-              <p
-                className={`px-3 text-[10px] font-bold uppercase tracking-wider mb-1.5 ${
-                  isNavy ? 'text-slate-400' : 'text-slate-400'
-                }`}
-              >
+              <p className="px-3 text-[10px] font-bold uppercase tracking-wider mb-1.5 text-slate-500">
                 {group.label}
               </p>
             )}
@@ -550,28 +524,26 @@ function PortalShell<T extends string>({
                     } py-2.5 rounded-xl text-xs font-medium text-left relative ${
                       active
                         ? 'text-white font-semibold'
-                        : isNavy
-                          ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                          : 'text-slate-600 hover:bg-[#EFF6FF] hover:text-[#0F172A]'
+                        : 'text-slate-600 hover:bg-[#EFF6FF] hover:text-[#0F172A]'
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId={`nav-pill-${isMobileDrawer ? 'm' : 'd'}`}
-                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#5B6CFF] to-[#2563EB] shadow-[0_8px_20px_-8px_rgba(79,99,255,0.8)]"
+                        className="absolute inset-0 rounded-xl mf-btn-primary"
                         transition={{ type: 'spring', stiffness: 440, damping: 34 }}
                       />
                     )}
                     <Icon
                       className={`relative w-4 h-4 shrink-0 ${
-                        active ? 'text-white' : isNavy ? 'text-slate-400' : 'text-slate-500'
+                        active ? 'text-white' : 'text-slate-500'
                       }`}
                     />
                     {!collapsed && <span className="relative truncate flex-1">{item.label}</span>}
                     {!collapsed && count > 0 && (
                       <span
                         className={`relative font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                          active ? 'text-blue-100' : isNavy ? 'text-blue-400' : 'text-[#2563EB]'
+                          active ? 'text-blue-100' : 'text-[#2563EB]'
                         }`}
                       >
                         {count}
@@ -592,25 +564,15 @@ function PortalShell<T extends string>({
       </nav>
 
       {/* Signed-in Session Footer + Logout ONLY */}
-      <div
-        className={`p-3 border-t space-y-2.5 ${
-          isNavy ? 'border-slate-800 bg-slate-900/60' : 'border-slate-100 bg-[#F8FAFC]'
-        }`}
-      >
+      <div className="p-3 border-t border-slate-100 bg-[#F8FAFC] space-y-2.5">
         {!collapsed && (
           <div className="flex items-start gap-2.5 px-0.5">
-            <ShieldCheck
-              className={`w-4 h-4 shrink-0 mt-0.5 ${isNavy ? 'text-blue-400' : 'text-[#2563EB]'}`}
-            />
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
             <div className="min-w-0">
-              <p
-                className={`text-xs font-semibold truncate ${
-                  isNavy ? 'text-white' : 'text-[#0F172A]'
-                }`}
-              >
+              <p className="text-xs font-semibold truncate text-[#0F172A]">
                 {userName}
               </p>
-              <p className={`text-[11px] truncate ${isNavy ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p className="text-[11px] truncate text-slate-500">
                 {userSubtitle}
               </p>
             </div>
@@ -620,11 +582,7 @@ function PortalShell<T extends string>({
           type="button"
           onClick={onLogout}
           title={collapsed ? 'Sign Out' : undefined}
-          className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-            isNavy
-              ? 'border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-red-950/60 hover:border-red-800 hover:text-red-200'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-red-50 hover:border-red-200 hover:text-[#DC2626]'
-          }`}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-red-50 hover:border-red-200 hover:text-[#DC2626] text-xs font-semibold transition-colors"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           {!collapsed && <span>Sign Out</span>}

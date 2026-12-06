@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 import { validateOutboundUrl } from '../utils/networkSafety';
 import { parseFieldEncryptionKey } from '../utils/fieldEncryption';
+import { logStructured } from '../utils/logger';
 
 export function normalizeSupabaseOriginUrl(rawUrl?: string | null): string | null {
   if (!rawUrl || !rawUrl.trim()) return null;
@@ -292,6 +293,17 @@ export function assertProductionSecurityConfig(): void {
   }
   if (problems.length > 0) {
     throw new Error(`Refusing to start in production. Fix configuration: ${problems.join(', ')}`);
+  }
+
+  const recommendations: string[] = [];
+  if (!rawEncKey) {
+    recommendations.push('FIELD_ENCRYPTION_KEY (recommended for AES-256-GCM PHI column encryption)');
+  }
+  if (!(process.env.UPSTASH_REDIS_REST_URL || '').trim() || !(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim()) {
+    recommendations.push('UPSTASH_REDIS_REST_URL/TOKEN (recommended for distributed rate limiting across instances)');
+  }
+  if (recommendations.length > 0) {
+    logStructured('warn', 'config:production_hardening_recommended', { recommendations });
   }
 }
 

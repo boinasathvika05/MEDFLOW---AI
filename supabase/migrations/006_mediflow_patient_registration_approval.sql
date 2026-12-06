@@ -77,7 +77,8 @@ end $$;
 --   * Snapshots original value into legacy_registration_status if not yet captured.
 --   * Legacy 'ACTIVE' -> 'APPROVED' (active = true, approved_at = coalesce(approved_at, registered_at)).
 --   * Legacy 'INACTIVE' / 'MERGED' -> 'REVOKED' (active = false, revoked_at = coalesce(revoked_at, now())).
---   * Rows already in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') retain their exact status.
+--   * Rows already in ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED') retain their exact
+--     status and valid active flag (e.g., APPROVED + active=false is preserved on reruns).
 update public.patient_hospital_registrations
 set
   legacy_registration_status = coalesce(legacy_registration_status, registration_status),
@@ -87,7 +88,8 @@ set
     else 'REVOKED'
   end,
   active = case
-    when registration_status in ('ACTIVE', 'APPROVED') and revoked_at is null then true
+    when registration_status = 'ACTIVE' and revoked_at is null then true
+    when registration_status = 'APPROVED' and revoked_at is null then active
     else false
   end,
   approved_at = case

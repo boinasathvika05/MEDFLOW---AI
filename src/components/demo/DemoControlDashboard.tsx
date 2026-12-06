@@ -152,7 +152,7 @@ export const DemoControlDashboard: React.FC = () => {
             <button
               type="button"
               onClick={() => setResetModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white mf-btn-primary rounded-lg transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Demo Environment
@@ -440,7 +440,7 @@ export const DemoControlDashboard: React.FC = () => {
           aria-labelledby="reset-demo-modal-title"
           className="fixed inset-0 z-50 bg-[#0F172A]/50 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+          <div className="w-full max-w-md mf-glass-modal rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-amber-800">
                 <AlertTriangle className="w-4 h-4" />

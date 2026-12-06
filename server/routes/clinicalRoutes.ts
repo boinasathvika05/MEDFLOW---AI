@@ -589,13 +589,37 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
           res.json({ items: [], total: 0 });
           return;
         }
-        query = query.eq('doctor_id', user.doctorId).in('hospital_id', hospitalIds);
-        const allBranchScopedHospitals = hospitalIds.some(
-          (hId) => getAuthorizedBranchScopeForHospital(user, hId, ['doctor']).allBranches
-        );
-        const branchIds = getAllAuthorizedBranchIds(user);
-        if (!allBranchScopedHospitals && branchIds.length > 0) {
-          query = query.in('branch_id', branchIds);
+        const allBranchHospitals: string[] = [];
+        const restrictedHospitals: string[] = [];
+        const restrictedBranches: string[] = [];
+        const restrictedPairs: Array<{ hospitalId: string; branchId: string }> = [];
+        for (const hId of hospitalIds) {
+          const scope = getAuthorizedBranchScopeForHospital(user, hId, ['doctor']);
+          if (scope.allBranches) {
+            allBranchHospitals.push(hId);
+          } else if (scope.branchIds.length > 0) {
+            restrictedHospitals.push(hId);
+            for (const bId of scope.branchIds) {
+              restrictedBranches.push(bId);
+              restrictedPairs.push({ hospitalId: hId, branchId: bId });
+            }
+          }
+        }
+        if (allBranchHospitals.length === 0 && restrictedPairs.length === 0) {
+          res.json({ items: [], total: 0 });
+          return;
+        }
+        query = query.eq('doctor_id', user.doctorId);
+        if (allBranchHospitals.length > 0 && restrictedPairs.length === 0) {
+          query = query.in('hospital_id', allBranchHospitals);
+        } else if (allBranchHospitals.length === 0) {
+          query = query.in('hospital_id', restrictedHospitals).in('branch_id', restrictedBranches);
+        } else {
+          const clauses = [
+            ...allBranchHospitals.map((hId) => `hospital_id.eq.${hId}`),
+            ...restrictedPairs.map((p) => `and(hospital_id.eq.${p.hospitalId},branch_id.eq.${p.branchId})`),
+          ];
+          query = query.or(clauses.join(','));
         }
       } else if (user.platformRole !== 'platform_super_admin') {
         const hospitalIds = getAuthorizedHospitalIds(user);
@@ -603,17 +627,36 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
           res.json({ items: [], total: 0 });
           return;
         }
-        query = query.in('hospital_id', hospitalIds);
-        const hasAllBranches = hospitalIds.some(
-          (hId) => getAuthorizedBranchScopeForHospital(user, hId).allBranches
-        );
-        if (!hasAllBranches) {
-          const branchIds = getAllAuthorizedBranchIds(user);
-          if (branchIds.length === 0) {
-            res.json({ items: [], total: 0 });
-            return;
+        const allBranchHospitals: string[] = [];
+        const restrictedHospitals: string[] = [];
+        const restrictedBranches: string[] = [];
+        const restrictedPairs: Array<{ hospitalId: string; branchId: string }> = [];
+        for (const hId of hospitalIds) {
+          const scope = getAuthorizedBranchScopeForHospital(user, hId);
+          if (scope.allBranches) {
+            allBranchHospitals.push(hId);
+          } else if (scope.branchIds.length > 0) {
+            restrictedHospitals.push(hId);
+            for (const bId of scope.branchIds) {
+              restrictedBranches.push(bId);
+              restrictedPairs.push({ hospitalId: hId, branchId: bId });
+            }
           }
-          query = query.in('branch_id', branchIds);
+        }
+        if (allBranchHospitals.length === 0 && restrictedPairs.length === 0) {
+          res.json({ items: [], total: 0 });
+          return;
+        }
+        if (allBranchHospitals.length > 0 && restrictedPairs.length === 0) {
+          query = query.in('hospital_id', allBranchHospitals);
+        } else if (allBranchHospitals.length === 0) {
+          query = query.in('hospital_id', restrictedHospitals).in('branch_id', restrictedBranches);
+        } else {
+          const clauses = [
+            ...allBranchHospitals.map((hId) => `hospital_id.eq.${hId}`),
+            ...restrictedPairs.map((p) => `and(hospital_id.eq.${p.hospitalId},branch_id.eq.${p.branchId})`),
+          ];
+          query = query.or(clauses.join(','));
         }
       }
 

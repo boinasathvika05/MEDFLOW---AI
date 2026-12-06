@@ -7,10 +7,10 @@ import { useMediFlow } from '../../context/MediFlowContext';
 const TOAST_MS = 4000;
 
 const TONES = {
-  success: { icon: CheckCircle2, ring: 'from-emerald-400 to-teal-400', chip: 'bg-emerald-500/15 text-emerald-300' },
-  info: { icon: Info, ring: 'from-[#6D7BFF] to-cyan-400', chip: 'bg-indigo-500/20 text-indigo-200' },
-  warning: { icon: AlertTriangle, ring: 'from-amber-400 to-orange-400', chip: 'bg-amber-500/15 text-amber-300' },
-  error: { icon: XCircle, ring: 'from-rose-500 to-pink-500', chip: 'bg-rose-500/15 text-rose-300' },
+  success: { icon: CheckCircle2, ring: 'from-emerald-500 to-teal-500', chip: 'bg-emerald-100 text-emerald-700' },
+  info: { icon: Info, ring: 'from-[#3B9EFF] to-[#1D6FE0]', chip: 'bg-sky-100 text-[#1D6FE0]' },
+  warning: { icon: AlertTriangle, ring: 'from-amber-500 to-orange-500', chip: 'bg-amber-100 text-amber-800' },
+  error: { icon: XCircle, ring: 'from-rose-500 to-red-600', chip: 'bg-rose-100 text-rose-700' },
 } as const;
 
 export const ToastStack: React.FC = () => {
@@ -34,18 +34,18 @@ export const ToastStack: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, x: 40, scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-              className="pointer-events-auto relative overflow-hidden rounded-2xl bg-[#11162B]/95 backdrop-blur-xl border border-white/10 shadow-[0_18px_40px_-14px_rgba(11,16,32,0.7)] text-white"
+              className="pointer-events-auto relative overflow-hidden rounded-2xl mf-glass-toast"
             >
               <div className="flex items-start gap-3 px-4 py-3.5">
                 <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${tone.chip}`}>
                   <Icon className="w-4 h-4" />
                 </span>
-                <p className="flex-1 text-[13px] font-medium leading-snug pt-1.5 text-slate-100">{t.title}</p>
+                <p className="flex-1 text-[13px] font-medium leading-snug pt-1.5 text-[#0F172A]">{t.title}</p>
                 <button
                   type="button"
                   onClick={() => dismissToast(t.id)}
                   aria-label="Dismiss notification"
-                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
+                  className="p-1 rounded-lg text-slate-500 hover:text-[#0F172A] hover:bg-sky-100/70 shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

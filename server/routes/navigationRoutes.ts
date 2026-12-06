@@ -12,9 +12,15 @@ import {
   revokePrivateDocument,
   uploadPrivateDocument,
 } from '../services/storageService';
+import { createRateLimiter } from '../utils/security';
 
 export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
+  const navigationUploadLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 25,
+    keyPrefix: 'nav-upload',
+  });
 
   // Fetch full indoor navigation graph for a hospital branch (Authorized staff or APPROVED hospital patients only)
   router.get(
@@ -192,6 +198,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/floors',
     auth.authenticateFirebaseUser,
+    navigationUploadLimiter,
     auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
     validateRequest({
       params: RouteSchemas.hospitalBranchParams,
@@ -304,6 +311,7 @@ export function createNavigationRouter(auth: ReturnType<typeof createAuthMiddlew
   router.post(
     '/api/hospitals/:hospitalId/branches/:branchId/navigation/nodes',
     auth.authenticateFirebaseUser,
+    navigationUploadLimiter,
     auth.requireBranchAccess(['hospital_admin'], { allowSuperAdmin: true }),
     validateRequest({
       params: RouteSchemas.hospitalBranchParams,

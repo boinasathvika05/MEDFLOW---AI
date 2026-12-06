@@ -1,6 +1,6 @@
 import { notifySecurityEvent } from './securityAlertService';
 import crypto from 'crypto';
-import { getSupabaseServerClient, getSupabaseServiceClientRole } from '../config/env';
+import { ENV, getSupabaseServerClient, getSupabaseServiceClientRole } from '../config/env';
 import { logStructured } from '../utils/logger';
 
 let loggedMisconfiguredRoleWarning = false;
@@ -68,7 +68,11 @@ export function redactAuditDetails(value: unknown, depth = 0): unknown {
 
 export function hashIpAddress(ip?: string | null): string | null {
   if (!ip) return null;
-  return crypto.createHash('sha256').update(ip.trim()).digest('hex').slice(0, 24);
+  return crypto
+    .createHmac('sha256', ENV.DOCUMENT_SIGNING_SECRET)
+    .update(ip.trim())
+    .digest('hex')
+    .slice(0, 24);
 }
 
 const AUDIT_GRANTS_REMEDIATION_SQL =
@@ -167,7 +171,7 @@ export async function recordAuditLog(input: AuditRecordInput): Promise<void> {
       if (isPermissionDenied) {
         if (!loggedPendingDatabaseGrantsNotice) {
           loggedPendingDatabaseGrantsNotice = true;
-          logStructured('info', 'audit:supabase_grants_pending', {
+          logStructured(ENV.IS_PRODUCTION ? 'error' : 'info', 'audit:supabase_grants_pending', {
             action: input.action,
             pgCode: activeErr.code || '42501',
             databaseRole: detectedRole,

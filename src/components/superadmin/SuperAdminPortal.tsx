@@ -40,7 +40,6 @@ import {
   StatCard,
   StatusLabel,
 } from '../shared/UIPrimitives';
-import { PLATFORM_SUPER_ADMIN_EMAIL } from '../../services/rbacPolicy';
 import { checkSupabaseReadOnlyHealth, SupabaseConnectivityReport } from '../../lib/supabase';
 import { SecurityActivityPanel } from './SecurityActivityPanel';
 
@@ -285,17 +284,17 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {/* OVERVIEW TAB */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#1E3A8A] rounded-2xl p-6 text-white shadow-sm">
+          <div className="mf-glass-banner rounded-2xl p-6">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#93C5FD]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#1D6FE0]">
                   MediFlow AI Platform Governance · Single Owner Console
                 </p>
-                <h1 className="text-2xl sm:text-3xl font-bold mt-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1.5">
                   Platform Super Admin Overview
                 </h1>
-                <p className="text-sm text-[#CBD5E1] mt-1.5 max-w-2xl">
-                  Owner account: <span className="font-mono text-white">{session?.email}</span> ·
+                <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
+                  Owner account: <span className="font-mono font-semibold text-[#0F172A]">{session?.email}</span> ·
                   Approve verified hospitals, issue MediFlow registration numbers (MFH-YYYY-XXXXXX),
                   and enforce multi-tenant isolation across all partner institutions.
                 </p>
@@ -312,7 +311,6 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                 <Button
                   variant="outline"
                   size="lg"
-                  className="bg-white/10 hover:bg-white/20 text-white border-white/20"
                   onClick={() => setShowCreateHospitalModal(true)}
                 >
                   <Plus className="w-4 h-4" />
@@ -992,7 +990,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
                     Authorized owner account:{' '}
                     <span className="font-mono text-[#0F172A]">
-                      {PLATFORM_SUPER_ADMIN_EMAIL || 'Configured via PLATFORM_SUPER_ADMIN_EMAIL'}
+                      {session?.email || 'Configured via server PLATFORM_SUPER_ADMIN_EMAIL'}
                     </span>.
                     No other user can be created or promoted to Platform Super Admin in application logic or database schema.
                   </p>

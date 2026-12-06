@@ -12,6 +12,8 @@ export const CAPTCHA_FAILURE_THRESHOLD = 3;
 
 /** Sliding window after which historical failures decay cleanly (60 minutes). */
 const FAILURE_WINDOW_MS = 60 * 60 * 1000;
+/** Hard cap on tracked account/IP entries to bound in-memory heap usage under spray attacks. */
+const MAX_TRACKED_KEYS = 10_000;
 
 interface FailureRecord {
   failures: number;
@@ -22,6 +24,20 @@ interface FailureRecord {
 
 const failuresByAccountHash = new Map<string, FailureRecord>();
 const failuresByIp = new Map<string, FailureRecord>();
+
+function pruneFailureMap(map: Map<string, FailureRecord>, nowMs: number): void {
+  if (map.size < MAX_TRACKED_KEYS) return;
+  for (const [k, rec] of map.entries()) {
+    if (nowMs - rec.lastFailureAt > FAILURE_WINDOW_MS && rec.lockedUntil <= nowMs) {
+      map.delete(k);
+    }
+  }
+  while (map.size >= MAX_TRACKED_KEYS) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
 
 export type AppCheckVerifierFn = (token: string) => Promise<boolean>;
 
@@ -70,6 +86,9 @@ function incrementFailure(
   nowMs: number
 ): FailureRecord {
   const current = getActiveRecord(map, key, nowMs);
+  if (!current) {
+    pruneFailureMap(map, nowMs);
+  }
   const nextFailures = (current?.failures ?? 0) + 1;
   const lockDuration = computeLockoutDurationMs(nextFailures);
   const nextLockedUntil = lockDuration > 0 ? Math.max(current?.lockedUntil ?? 0, nowMs + lockDuration) : (current?.lockedUntil ?? 0);

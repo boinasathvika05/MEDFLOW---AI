@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 const dir = path.resolve('supabase/migrations');
 const files = fs.readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-let out = '-- MediFlow AI: ALL MIGRATIONS 001..010 (generated; do not edit by hand)\n-- Run `supabase/scripts/migration_status.sql` first to see which are already applied.\n-- BACK UP FIRST. Safe to re-run: every migration is idempotent.\n\n';
-for (const f of files) out += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
-fs.writeFileSync(path.resolve('supabase/ALL_MIGRATIONS_001_to_010.sql'), out);
-console.log(`bundle written (${files.length} files)`);
+let outAll = '-- MediFlow AI: ALL MIGRATIONS 001..010 (generated; do not edit by hand)\n-- Run `supabase/scripts/migration_status.sql` first to see which are already applied.\n-- BACK UP FIRST. Safe to re-run: every migration is idempotent.\n\n';
+for (const f of files) outAll += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
+fs.writeFileSync(path.resolve('supabase/ALL_MIGRATIONS_001_to_010.sql'), outAll);
+
+const catchupFiles = files.filter((f) => Number(f.slice(0, 3)) >= 4);
+let outCatchup = '-- MediFlow AI: CATCH-UP MIGRATIONS 004..010 (generated; do not edit by hand)\n-- Use when Migrations 001..003 are already applied and Migrations 004..010 are missing.\n-- Creates all 8 missing tables (hospital_subscriptions, user_branch_memberships,\n-- user_session_revocations, user_login_history, indoor_floors, indoor_navigation_nodes,\n-- indoor_navigation_edges, indoor_positioning_beacons), RLS, RPCs, hash chain & least-privilege grants.\n-- Preserves 100% of existing rows. Safe to re-run (idempotent).\n\n';
+for (const f of catchupFiles) outCatchup += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
+fs.writeFileSync(path.resolve('supabase/MIGRATIONS_004_to_010_CATCHUP.sql'), outCatchup);
+
+console.log(`bundles written: ALL (${files.length} files), CATCHUP 004..010 (${catchupFiles.length} files)`);

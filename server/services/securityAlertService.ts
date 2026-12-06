@@ -29,10 +29,20 @@ const SESSION_SEEN_MS = 12 * 60 * 60 * 1000;
 const BRUTE_WINDOW_MS = 10 * 60 * 1000;
 const BRUTE_THRESHOLD = 5;
 
+const MAX_ALERT_MAP_ENTRIES = 5_000;
+
 const lastSent = new Map<string, number>();
 const seenSuperAdminSessions = new Map<string, number>();
 const failureBuckets = new Map<string, number[]>();
 let transportOverride: AlertTransport | null = null;
+
+function pruneAlertMap<K, V>(map: Map<K, V>): void {
+  while (map.size >= MAX_ALERT_MAP_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 export function setAlertTransport(t: AlertTransport | null): void {
   transportOverride = t;
@@ -87,6 +97,7 @@ export function evaluateAuditEvent(input: AuditRecordInput, now = Date.now()): S
   if (input.action === 'SUPER_ADMIN_ACTION' || input.action === 'CONTROL_CENTER_ACCESS') {
     const k = `${input.actorUid}|${input.ipAddress || 'noip'}`;
     const seen = seenSuperAdminSessions.get(k);
+    if (!seen) pruneAlertMap(seenSuperAdminSessions);
     seenSuperAdminSessions.set(k, now);
     if (seen && now - seen < SESSION_SEEN_MS) return null;
     return {
@@ -112,6 +123,7 @@ export function evaluateAuditEvent(input: AuditRecordInput, now = Date.now()): S
     const bucketKey = input.ipAddress || String(input.targetId);
     const arr = (failureBuckets.get(bucketKey) ?? []).filter((ts) => now - ts < BRUTE_WINDOW_MS);
     arr.push(now);
+    if (!failureBuckets.has(bucketKey)) pruneAlertMap(failureBuckets);
     failureBuckets.set(bucketKey, arr);
     if (arr.length === BRUTE_THRESHOLD) {
       return {
@@ -195,6 +207,7 @@ export async function notifySecurityEvent(input: AuditRecordInput): Promise<void
     const prev = lastSent.get(alert.key);
     if (prev && now - prev < COOLDOWN_MS && alert.severity !== 'CRITICAL') return;
     if (prev && now - prev < 60_000) return; // hard floor even for CRITICAL
+    if (!prev) pruneAlertMap(lastSent);
     lastSent.set(alert.key, now);
     await sendSecurityAlert(alert);
   } catch (err) {

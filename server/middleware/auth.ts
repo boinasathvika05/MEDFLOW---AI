@@ -430,7 +430,17 @@ export const defaultResolveUserProfile: ProfileResolverFn = async (
       .select('revoked_before')
       .eq('user_uid', decoded.uid)
       .maybeSingle();
-    if (!revQuery.error && revQuery.data?.revoked_before) {
+    if (revQuery.error) {
+      logStructured(ENV.IS_PRODUCTION ? 'error' : 'warn', 'auth:session_revocation_query_failed', {
+        table: 'user_session_revocations',
+        uid: decoded.uid,
+        pgCode: revQuery.error.code || null,
+        error: revQuery.error.message,
+      });
+      if (ENV.IS_PRODUCTION) {
+        throw classifySupabaseError('user_session_revocations', revQuery.error);
+      }
+    } else if (revQuery.data?.revoked_before) {
       sessionRevokedBefore = revQuery.data.revoked_before;
     }
 
@@ -726,14 +736,17 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
           pgCode: err.pgCode || null,
           error: err.message,
         });
+        const publicMessage = ENV.IS_PRODUCTION
+          ? 'Unable to verify your MediFlow account profile right now.'
+          : err.message;
         res.status(err.httpStatus).json({
-          error: err.message,
+          error: publicMessage,
           code: `AUTH_PROFILE_${err.category}`,
           databaseError: {
             category: err.category,
-            table: err.table,
+            table: ENV.IS_PRODUCTION ? null : err.table,
             pgCode: err.pgCode ?? null,
-            message: err.message,
+            message: publicMessage,
           },
         });
         return;
@@ -748,14 +761,17 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         category: isConnection ? 'CONNECTION_ERROR' : 'QUERY_ERROR',
         error: rawMessage,
       });
+      const safeMessage = ENV.IS_PRODUCTION
+        ? 'Unable to verify user account profile right now.'
+        : rawMessage || 'Unable to verify user account profile right now.';
       res.status(503).json({
-        error: rawMessage || 'Unable to verify user account profile right now.',
+        error: safeMessage,
         code: isConnection ? 'AUTH_PROFILE_CONNECTION_ERROR' : 'AUTH_PROFILE_UNAVAILABLE',
         databaseError: {
           category: isConnection ? 'CONNECTION_ERROR' : 'QUERY_ERROR',
           table: null,
           pgCode: null,
-          message: rawMessage,
+          message: safeMessage,
         },
       });
       return;

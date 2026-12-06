@@ -47,6 +47,18 @@ const sessionLastActivity = new Map<string, number>();
 // Known device fingerprints per user (`uid` -> Set<fingerprint>)
 const knownDevicesByUid = new Map<string, Set<string>>();
 
+const MAX_SESSION_ACTIVITY_ENTRIES = 10_000;
+const MAX_KNOWN_DEVICE_USERS = 10_000;
+const MAX_DEVICES_PER_USER = 50;
+
+function pruneMapOldest<K, V>(map: Map<K, V>, maxSize: number): void {
+  while (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 export type FirebaseRevokeFn = (uid: string) => Promise<void>;
 
 let firebaseRevokeOverride: FirebaseRevokeFn | null = null;
@@ -67,6 +79,7 @@ export function setSessionLastActivityForTest(
   authTimeSec: number | undefined,
   lastActivityMs: number
 ): void {
+  pruneMapOldest(sessionLastActivity, MAX_SESSION_ACTIVITY_ENTRIES);
   const key = `${uid}:${authTimeSec ?? 0}`;
   sessionLastActivity.set(key, lastActivityMs);
 }
@@ -235,6 +248,9 @@ export function checkAndTouchSessionActivity(
     };
   }
 
+  if (lastSeenMs === undefined) {
+    pruneMapOldest(sessionLastActivity, MAX_SESSION_ACTIVITY_ENTRIES);
+  }
   sessionLastActivity.set(sessionKey, nowMs);
   return { ok: true };
 }
@@ -303,6 +319,7 @@ export async function detectAndRecordDeviceLogin(params: {
         // Non-fatal if table unavailable
       }
     }
+    pruneMapOldest(knownDevicesByUid, MAX_KNOWN_DEVICE_USERS);
     knownDevicesByUid.set(params.uid, known);
   }
 
@@ -311,6 +328,10 @@ export async function detectAndRecordDeviceLogin(params: {
   const isRecognized = known.has(fingerprint) || known.has(uaOnlyFingerprint);
   const isNewDevice = known.size > 0 && !isRecognized;
 
+  if (known.size >= MAX_DEVICES_PER_USER) {
+    const first = known.values().next().value;
+    if (first !== undefined) known.delete(first);
+  }
   known.add(fingerprint);
   known.add(uaOnlyFingerprint);
 

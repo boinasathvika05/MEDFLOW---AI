@@ -221,17 +221,17 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-[#0F172A] to-[#1D4ED8] rounded-2xl p-6 text-white">
+        <div className="mf-glass-banner rounded-2xl p-6">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-sky-100/90 text-[#1D6FE0] border border-sky-200/80 flex items-center justify-center shrink-0">
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#BFDBFE]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#1D6FE0]">
                 MediFlow AI Multi-Hospital SaaS Onboarding
               </p>
-              <h1 className="text-2xl font-bold mt-1">Hospital Verification & Registration</h1>
-              <p className="text-sm text-[#DBEAFE] mt-1">
+              <h1 className="text-2xl font-bold text-[#0F172A] mt-1">Hospital Verification &amp; Registration</h1>
+              <p className="text-sm text-slate-600 mt-1">
                 Submit legal registration credentials and private compliance documents for Platform Super Admin verification. Operational modules unlock automatically upon approval and MediFlow ID issuance (MFH-YYYY-XXXXXX).
               </p>
             </div>

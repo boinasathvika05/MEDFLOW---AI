@@ -160,9 +160,9 @@ export const Modal: React.FC<{
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            className={`w-full ${widthClass} bg-white border border-[#E2E8F0] rounded-3xl shadow-[0_30px_80px_-20px_rgba(11,16,32,0.55)] overflow-hidden my-auto`}
+            className={`w-full ${widthClass} mf-glass-modal rounded-3xl overflow-hidden my-auto`}
           >
-            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] bg-gradient-to-b from-[#F8FAFF] to-white">
+            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] bg-sky-50/50">
               <div>
                 <h2 id="modal-title" className="text-lg font-semibold text-[#0F172A]">
                   {title}
@@ -232,13 +232,13 @@ export const Drawer: React.FC<{
 }> = ({ open, onClose, title, subtitle, children }) => {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <div
         className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="relative z-10 w-full max-w-xl bg-white border-l border-[#E2E8F0] shadow-2xl flex flex-col h-full">
+      <aside className="relative z-10 w-full max-w-xl mf-glass-modal border-y-0 border-r-0 flex flex-col h-full">
         <div className="px-6 py-4 border-b border-[#E2E8F0] flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-[#0F172A]">{title}</h2>

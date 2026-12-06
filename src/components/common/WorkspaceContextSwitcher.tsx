@@ -138,7 +138,11 @@ export const WorkspaceContextSwitcher: React.FC = () => {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 overflow-hidden">
+          <div
+            role="listbox"
+            aria-label="Authorized hospital and branch contexts"
+            className="absolute right-0 mt-2 w-80 mf-glass-dropdown rounded-2xl z-50 overflow-hidden"
+          >
             <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />

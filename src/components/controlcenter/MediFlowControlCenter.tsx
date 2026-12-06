@@ -260,42 +260,42 @@ export const MediFlowControlCenter: React.FC = () => {
   if (!authenticatedOwner || !overview) {
     const diagnostics = getFirebaseAuthDiagnostics();
     return (
-      <div className="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+      <div className="min-h-screen mf-canvas text-[#0F172A] flex items-center justify-center p-6">
+        <div className="w-full max-w-md mf-glass-modal rounded-2xl p-6 space-y-5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-wider text-blue-400">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-[#2563EB] font-semibold">
                 Restricted Platform Surface
               </p>
-              <h1 className="text-lg font-display font-bold text-white">
+              <h1 className="text-lg font-display font-bold text-[#0F172A]">
                 MEDIFLOW CONTROL CENTER
               </h1>
             </div>
           </div>
 
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             Single Platform Owner governance console. Public registration is disabled. Server-enforced MFA and 30-minute privileged sessions are mandatory.
           </p>
 
           {authError && (
-            <div className="p-3 rounded-xl bg-red-950/60 border border-red-800 text-xs text-red-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+            <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
               <span>{authError}</span>
             </div>
           )}
 
           {statusMessage && (
-            <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-800 text-xs text-emerald-200">
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
               {statusMessage}
             </div>
           )}
 
           {mfaResolver ? (
             <form onSubmit={handleVerifyMfa} className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className="block text-xs font-semibold text-[#0F172A]">
                 6-Digit Authenticator Code (MFA)
                 <input
                   type="text"
@@ -303,14 +303,14 @@ export const MediFlowControlCenter: React.FC = () => {
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
                   placeholder="000000"
-                  className="mt-1.5 w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-sm tracking-widest"
+                  className="mt-1.5 w-full px-3 py-2.5 rounded-xl border border-slate-200 font-mono text-sm tracking-widest"
                   required
                 />
               </label>
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+                className="w-full py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold"
               >
                 Verify MFA &amp; Enter Control Center
               </button>
@@ -321,28 +321,28 @@ export const MediFlowControlCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleBeginMfaEnroll}
-                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-2"
+                  className="w-full py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4" />
                   Enroll TOTP Authenticator App
                 </button>
               ) : (
                 <form onSubmit={handleFinishMfaEnroll} className="space-y-3">
-                  <div className="p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs space-y-1">
-                    <p className="text-slate-400">Manual Authenticator Setup Key:</p>
-                    <p className="font-mono text-blue-300 break-all">{enrollKey}</p>
+                  <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs space-y-1">
+                    <p className="text-slate-600">Manual Authenticator Setup Key:</p>
+                    <p className="font-mono text-[#1D4ED8] font-semibold break-all">{enrollKey}</p>
                   </div>
                   <input
                     type="text"
                     value={enrollCode}
                     onChange={(e) => setEnrollCode(e.target.value)}
                     placeholder="Enter 6-digit code from Authenticator"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white font-mono text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-sm"
                     required
                   />
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                   >
                     Finalize MFA Enrollment
                   </button>
@@ -352,7 +352,7 @@ export const MediFlowControlCenter: React.FC = () => {
           ) : (
             <form onSubmit={handleEmailSignIn} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-[#0F172A] mb-1">
                   Platform Owner Email
                 </label>
                 <input
@@ -360,12 +360,12 @@ export const MediFlowControlCenter: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="owner@mediflow.ai"
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-[#0F172A] mb-1">
                   Password
                 </label>
                 <input
@@ -373,14 +373,14 @@ export const MediFlowControlCenter: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
                   required
                 />
               </div>
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Lock className="w-3.5 h-3.5" />
                 {authLoading ? 'Verifying Owner Identity...' : 'Authenticate as Platform Owner'}
@@ -389,14 +389,14 @@ export const MediFlowControlCenter: React.FC = () => {
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={authLoading}
-                className="w-full py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold"
+                className="w-full py-2.5 rounded-xl mf-btn-ghost-dark text-xs font-semibold"
               >
                 Sign in with Owner Google Account
               </button>
             </form>
           )}
 
-          <div className="pt-3 border-t border-slate-800 text-[11px] text-slate-500 space-y-1">
+          <div className="pt-3 border-t border-slate-200 text-[11px] text-slate-600 space-y-1">
             <p>Project: {diagnostics.projectId} · App Check: {diagnostics.appCheckInitialized ? 'Active' : diagnostics.recaptchaSiteKeyConfigured ? 'Configured (preview-safe)' : 'Site key pending'}</p>
             <p>All login attempts and privileged actions are recorded in immutable audit logs.</p>
           </div>
@@ -477,13 +477,13 @@ export const MediFlowControlCenter: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
-      {/* Dark Executive Sidebar — 16 Control Center Modules */}
-      <aside className="w-72 bg-[#0F172A] text-slate-200 border-r border-slate-800 flex flex-col shrink-0 sticky top-0 h-screen">
-        <div className="px-4 py-4 border-b border-slate-800">
-          <p className="text-[10px] font-mono uppercase tracking-widest text-blue-400">
+      {/* Frosted Executive Sidebar — 16 Control Center Modules */}
+      <aside className="w-72 mf-glass-sidebar border-r flex flex-col shrink-0 sticky top-0 h-screen">
+        <div className="px-4 py-4 border-b border-slate-200">
+          <p className="text-[10px] font-mono uppercase tracking-widest text-[#2563EB] font-semibold">
             Platform Governance
           </p>
-          <p className="text-sm font-display font-bold text-white mt-0.5">
+          <p className="text-sm font-display font-bold text-[#0F172A] mt-0.5">
             MEDIFLOW CONTROL CENTER
           </p>
         </div>
@@ -499,8 +499,8 @@ export const MediFlowControlCenter: React.FC = () => {
                 onClick={() => setActiveModule(m.id)}
                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-left transition-colors ${
                   active
-                    ? 'bg-blue-600 text-white font-semibold'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    ? 'mf-btn-primary text-white font-semibold'
+                    : 'text-slate-600 hover:bg-sky-100/70 hover:text-[#0F172A]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -510,17 +510,17 @@ export const MediFlowControlCenter: React.FC = () => {
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-800 space-y-2 text-xs">
+        <div className="p-3 border-t border-slate-200 space-y-2 text-xs">
           <div className="px-1">
-            <p className="font-semibold text-white truncate">{authenticatedOwner.email}</p>
-            <p className="text-[11px] font-mono text-emerald-400">
+            <p className="font-semibold text-[#0F172A] truncate">{authenticatedOwner.email}</p>
+            <p className="text-[11px] font-mono text-emerald-700 font-medium">
               MFA Verified · Session {minsLeft}m {secsLeft}s
             </p>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-800 hover:bg-red-950 text-slate-200 hover:text-red-200 font-semibold"
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/80 border border-slate-200 hover:bg-red-50 hover:border-red-200 text-slate-700 hover:text-red-700 font-semibold transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             End Privileged Session
@@ -731,7 +731,7 @@ export const MediFlowControlCenter: React.FC = () => {
                 Issue Next Hospital Unique ID
               </button>
               {generatedIdResult && (
-                <pre className="p-3 rounded-xl bg-slate-900 text-emerald-300 text-xs font-mono overflow-x-auto">
+                <pre className="p-3 rounded-xl mf-glass text-[#0F172A] text-xs font-mono overflow-x-auto">
                   {JSON.stringify(generatedIdResult, null, 2)}
                 </pre>
               )}

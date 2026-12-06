@@ -10,6 +10,7 @@ import {
   uploadPrivateDocument,
 } from '../services/storageService';
 import { createRateLimiter, hashOneTimeCode, verifyOneTimeCodeHash } from '../utils/security';
+import { encryptSensitiveField, isFieldEncryptionConfigured } from '../utils/fieldEncryption';
 
 export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
@@ -129,6 +130,21 @@ export function createMedicalRecordsRouter(auth: ReturnType<typeof createAuthMid
         });
         res.status(502).json({ error: `Failed to persist medical document metadata: ${dbErr.message}` });
         return;
+      }
+
+      if (isFieldEncryptionConfigured() && summary?.trim()) {
+        try {
+          const encryptedSummary = encryptSensitiveField(
+            summary.trim(),
+            `patient_medical_documents:${uploaded.data.docId}:summary`
+          );
+          await sb
+            .from('patient_medical_documents')
+            .update({ summary_encrypted: encryptedSummary, encryption_key_version: 'v1' })
+            .eq('id', uploaded.data.docId);
+        } catch {
+          // Non-fatal if Migration 009 columns have not been applied yet
+        }
       }
 
       await recordAuditLog({

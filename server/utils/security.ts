@@ -38,12 +38,20 @@ function buildContentSecurityPolicy(): string {
     supabaseOrigin,
     supabaseWs,
   ].filter(Boolean);
+  const imgSources = [
+    "'self'",
+    'data:',
+    'blob:',
+    supabaseOrigin,
+    'https://lh3.googleusercontent.com',
+    'https://*.gstatic.com',
+  ].filter(Boolean);
   return [
     "default-src 'self'",
     "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https:",
+    `img-src ${imgSources.join(' ')}`,
     `connect-src ${connect.join(' ')}`,
     "frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
     "object-src 'none'",
@@ -60,7 +68,7 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-XSS-Protection', '0');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   if (isProd) {
     const reportOnly = process.env.CSP_REPORT_ONLY === 'true';
     res.setHeader(

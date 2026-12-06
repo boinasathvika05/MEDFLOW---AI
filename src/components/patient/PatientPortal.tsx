@@ -918,14 +918,18 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       {/* Live Queue Highlight Banner */}
       {myActiveQueueEntry && myQueuePosition && (
         <div
-          className={`rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 text-white shadow-sm ${
+          className={`rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 ${
             myActiveQueueEntry.status === 'called'
-              ? 'bg-gradient-to-r from-[#16A34A] to-[#15803D]'
-              : 'bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#2563EB]'
+              ? 'bg-gradient-to-r from-[#16A34A] to-[#15803D] text-white shadow-sm'
+              : 'mf-glass-banner text-[#0F172A]'
           }`}
         >
           <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wider text-blue-100 font-semibold">
+            <p
+              className={`text-xs uppercase tracking-wider font-semibold ${
+                myActiveQueueEntry.status === 'called' ? 'text-emerald-100' : 'text-[#1D6FE0]'
+              }`}
+            >
               {myActiveQueueEntry.status === 'called'
                 ? "It's Your Turn! — Proceed to Consultation Room"
                 : myActiveQueueEntry.status === 'in-consultation'
@@ -936,7 +940,11 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             <h2 className="text-xl sm:text-2xl font-display font-bold">
               Token {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
             </h2>
-            <p className="text-sm text-blue-50 tabular-nums">
+            <p
+              className={`text-sm tabular-nums ${
+                myActiveQueueEntry.status === 'called' ? 'text-emerald-50' : 'text-slate-600'
+              }`}
+            >
               {myActiveQueueEntry.status === 'called'
                 ? `Your doctor is ready. Please proceed directly to ${myQueuePosition.doctor.roomNumber}.`
                 : `Now Serving: ${myQueuePosition.nowServingToken ?? 'Open'} · Position #${myQueuePosition.queuePosition} · ${myQueuePosition.patientsAhead} patient(s) ahead · Est. wait ~${myQueuePosition.estimatedWaitMinutes} min`}
@@ -945,7 +953,11 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
           <button
             type="button"
             onClick={() => onNavigateTab('queue')}
-            className="px-4 py-2.5 rounded-xl bg-white text-[#1D4ED8] hover:bg-blue-50 text-xs font-bold shadow-xs transition-colors"
+            className={
+              myActiveQueueEntry.status === 'called'
+                ? 'px-4 py-2.5 rounded-xl bg-white text-[#15803D] hover:bg-emerald-50 text-xs font-bold shadow-xs transition-colors'
+                : 'px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-bold transition-colors'
+            }
           >
             Open Live Queue
           </button>

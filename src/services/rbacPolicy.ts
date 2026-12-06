@@ -12,18 +12,11 @@ import {
 
 /**
  * Single immutable Platform Super Admin account (application creator).
- * Configured strictly via environment variables (no hardcoded personal email fallback).
- * Server-side PLATFORM_SUPER_ADMIN_EMAIL is the sole authoritative check.
+ * The owner email is strictly server-only (PLATFORM_SUPER_ADMIN_EMAIL) and is
+ * NEVER embedded into the client Vite bundle. Client super-admin UI checks rely
+ * on the server-verified session returned by /api/auth/me.
  */
-function readConfiguredOwnerEmail(): string {
-  if (typeof import.meta !== 'undefined' && import.meta.env) {
-    const val = (import.meta.env as Record<string, unknown>).VITE_PLATFORM_SUPER_ADMIN_EMAIL;
-    if (typeof val === 'string') return val.trim().toLowerCase();
-  }
-  return '';
-}
-
-export const PLATFORM_SUPER_ADMIN_EMAIL = readConfiguredOwnerEmail();
+export const PLATFORM_SUPER_ADMIN_EMAIL = '';
 export const PLATFORM_SUPER_ADMIN_USER_ID = 'platform-super-admin-owner';
 
 export function isPlatformSuperAdminEmail(email?: string | null): boolean {
@@ -36,8 +29,8 @@ export function isPlatformSuperAdmin(session: AuthSession | null): boolean {
   return (
     session.role === 'super-admin' &&
     session.userId === PLATFORM_SUPER_ADMIN_USER_ID &&
-    isPlatformSuperAdminEmail(session.email) &&
-    session.emailVerified !== false
+    session.emailVerified !== false &&
+    (session.mode === 'firebase-auth' ? Boolean(session.firebaseUid) : true)
   );
 }
 
@@ -710,9 +703,9 @@ export function validateSessionAgainstState(
   switch (session.role) {
     case 'super-admin': {
       if (
-        !isPlatformSuperAdminEmail(email) ||
         session.userId !== PLATFORM_SUPER_ADMIN_USER_ID ||
-        session.emailVerified === false
+        session.emailVerified === false ||
+        (session.mode === 'firebase-auth' && !session.firebaseUid)
       ) {
         return null;
       }
@@ -720,7 +713,7 @@ export function validateSessionAgainstState(
         ...session,
         role: 'super-admin',
         userId: PLATFORM_SUPER_ADMIN_USER_ID,
-        email: PLATFORM_SUPER_ADMIN_EMAIL,
+        email,
         emailVerified: true,
       };
     }

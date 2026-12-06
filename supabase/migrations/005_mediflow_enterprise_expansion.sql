@@ -67,21 +67,33 @@ begin
   end if;
 end $$;
 
--- Backfill existing revoked/inactive rows deterministically without losing data
+-- Backfill existing revoked/inactive rows deterministically without losing data:
+--   * Any row with revoked_at IS NOT NULL is normalized to REVOKED + active = false
+--     (satisfies Migration 007 active/revoked invariant without deleting rows).
+--   * Inactive non-revoked rows with default APPROVED become SUSPENDED.
 update public.hospital_memberships
-set membership_status = case
-  when revoked_at is not null then 'REVOKED'
-  when active = false then 'SUSPENDED'
-  else 'APPROVED'
-end
-where membership_status = 'APPROVED'
-  and (revoked_at is not null or active = false);
+set
+  membership_status = case
+    when revoked_at is not null then 'REVOKED'
+    when active = false and membership_status = 'APPROVED' then 'SUSPENDED'
+    else membership_status
+  end,
+  active = case
+    when revoked_at is not null then false
+    else active
+  end
+where (revoked_at is not null and (membership_status <> 'REVOKED' or active = true))
+   or (active = false and membership_status = 'APPROVED');
 
--- Existing hospital_admin memberships without a specific branch retain hospital-wide access
+-- Existing active, approved hospital_admin memberships without a specific branch
+-- retain hospital-wide access (never promotes revoked/suspended/pending rows).
 update public.hospital_memberships
 set all_branches_access = true
 where role = 'hospital_admin'
   and branch_id is null
+  and active = true
+  and revoked_at is null
+  and membership_status = 'APPROVED'
   and all_branches_access = false;
 
 create index if not exists idx_hospital_memberships_uid_status
@@ -204,6 +216,7 @@ create index if not exists idx_audit_logs_action_created
 create or replace function public.prevent_audit_log_mutation()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   raise exception 'audit_logs is append-only; % operations are prohibited', tg_op
@@ -1144,11 +1157,10 @@ revoke all on table
   public.indoor_navigation_nodes,
   public.indoor_navigation_edges,
   public.indoor_positioning_beacons
-from anon, public, authenticated;
+from anon, public, authenticated, service_role;
 
 grant select, insert, update, delete on table
   public.user_branch_memberships,
-  public.user_login_history,
   public.user_session_revocations,
   public.hospital_subscriptions,
   public.indoor_floors,
@@ -1156,6 +1168,9 @@ grant select, insert, update, delete on table
   public.indoor_navigation_edges,
   public.indoor_positioning_beacons
 to service_role;
+
+-- user_login_history is append-only security telemetry (SELECT, INSERT only)
+grant select, insert on table public.user_login_history to service_role;
 
 grant select, insert, update on table public.user_branch_memberships to authenticated;
 grant select, insert on table public.user_login_history to authenticated;

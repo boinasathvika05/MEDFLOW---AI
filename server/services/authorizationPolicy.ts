@@ -343,7 +343,13 @@ function evaluateHospitalStaffScope(
   options?: { branchId?: string | null; allowSuperAdmin?: boolean; ipAddress?: string | null }
 ): PolicyDecision {
   if (options?.allowSuperAdmin && user.platformRole === 'platform_super_admin') {
-    if (!isSuperAdminOwnerValid(user, { ipAddress: options.ipAddress, requireMfa: false, requireHardwareKey: false })) {
+    if (
+      !isSuperAdminOwnerValid(user, {
+        ipAddress: options.ipAddress,
+        requireMfa: process.env.NODE_ENV === 'production',
+        requireHardwareKey: true,
+      })
+    ) {
       return deny(403, 'FORBIDDEN_SUPER_ADMIN_ONLY', 'Forbidden: verified Platform Super Admin owner is required.');
     }
     if (options?.ipAddress !== undefined) {

@@ -202,19 +202,19 @@ export const DemoWorkflowBar: React.FC = () => {
       {/* Persistent Top-Right / Bottom-Left DEMO MODE Control Bar */}
       <div className="fixed bottom-20 lg:bottom-4 left-4 z-50 flex flex-col items-start gap-2 max-w-[calc(100vw-2rem)]">
         {drawerOpen && isLiveDemoSession && demoServerState && (
-          <div className="w-[400px] sm:w-[480px] max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden">
+          <div className="w-[400px] sm:w-[480px] max-w-[calc(100vw-2rem)] mf-glass-modal rounded-xl overflow-hidden">
             {/* Drawer Header */}
-            <div className="px-4 py-3 bg-[#0F172A] text-white flex items-center justify-between gap-2">
+            <div className="px-4 py-3 mf-glass-banner border-x-0 border-t-0 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-[#0F172A] rounded">
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-300 text-[#0F172A] rounded">
                     DEMO MODE
                   </span>
-                  <span className="text-xs font-display font-bold truncate">
+                  <span className="text-xs font-display font-bold text-[#0F172A] truncate">
                     {demoServerState.session.name} · {demoServerState.session.portalLabel}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 mt-0.5 truncate">
+                <p className="text-[11px] text-slate-600 mt-0.5 truncate">
                   {demoServerState.hospital.name} ({demoServerState.hospital.registrationNumber})
                 </p>
               </div>
@@ -222,7 +222,7 @@ export const DemoWorkflowBar: React.FC = () => {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close workflow workbench"
-                className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800"
+                className="p-1.5 text-slate-600 hover:text-[#0F172A] rounded-lg hover:bg-sky-100/70"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1003,15 +1003,15 @@ export const DemoWorkflowBar: React.FC = () => {
                   )}
 
                   {docPreviewText && (
-                    <div className="p-3 rounded-lg bg-slate-900 text-slate-100 font-mono text-[11px] space-y-1.5">
+                    <div className="p-3 rounded-lg mf-glass text-[#0F172A] font-mono text-[11px] space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-emerald-400 font-semibold inline-flex items-center gap-1">
+                        <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
                           <FileText className="w-3 h-3" /> Signed Private Document Content
                         </span>
                         <button
                           type="button"
                           onClick={() => setDocPreviewText(null)}
-                          className="text-slate-400 hover:text-white"
+                          className="text-slate-500 hover:text-[#0F172A]"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1026,8 +1026,8 @@ export const DemoWorkflowBar: React.FC = () => {
         )}
 
         {/* Persistent Compact DEMO MODE Pill Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#0F172A] text-white pl-2.5 pr-1.5 py-1.5 rounded-xl shadow-lg border border-slate-700/80">
-          <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-[#0F172A] rounded">
+        <div className="flex flex-wrap items-center gap-1.5 mf-glass-modal text-[#0F172A] pl-2.5 pr-1.5 py-1.5 rounded-xl">
+          <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-300 text-[#0F172A] rounded">
             DEMO MODE
           </span>
 
@@ -1035,17 +1035,17 @@ export const DemoWorkflowBar: React.FC = () => {
             <button
               type="button"
               onClick={() => setDrawerOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold hover:text-blue-300 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-[#0F172A] hover:text-[#1D6FE0] transition-colors"
             >
-              <Play className="w-3 h-3 text-emerald-400 fill-emerald-400" />
+              <Play className="w-3 h-3 text-emerald-600 fill-emerald-600" />
               <span>Workflow Workbench</span>
               {unreadNotifications > 0 && (
-                <span className="font-mono text-[10px] text-amber-300">({unreadNotifications})</span>
+                <span className="font-mono text-[10px] text-amber-800 font-bold">({unreadNotifications})</span>
               )}
             </button>
           ) : null}
 
-          <span className="w-px h-4 bg-slate-700 mx-0.5" />
+          <span className="w-px h-4 bg-sky-200 mx-0.5" />
 
           <button
             type="button"
@@ -1060,7 +1060,7 @@ export const DemoWorkflowBar: React.FC = () => {
             type="button"
             onClick={() => setResetModalOpen(true)}
             title="Reset Demo Data"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-[#0F172A] hover:bg-sky-100/70 rounded-lg transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
             <span className="hidden sm:inline">Reset</span>
@@ -1075,7 +1075,7 @@ export const DemoWorkflowBar: React.FC = () => {
           aria-modal="true"
           className="fixed inset-0 z-[70] bg-[#0F172A]/50 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+          <div className="w-full max-w-md mf-glass-modal rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-amber-800">
                 <AlertTriangle className="w-4 h-4" />

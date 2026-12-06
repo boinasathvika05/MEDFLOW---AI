@@ -24,21 +24,50 @@ const REDACTED_KEYS = new Set([
   'otp',
   'apikey',
   'service_role_key',
+  'email',
+  'actoremail',
+  'phone',
+  'fullname',
+  'patientname',
+  'dob',
+  'dateofbirth',
+  'address',
+  'mrn',
+  'notes',
+  'diagnosis',
+  'nationalid',
+  'summary',
 ]);
+
+function sanitizeLogValue(val: unknown, depth = 0): unknown {
+  if (depth > 6) return '[TRUNCATED]';
+  if (val === null || val === undefined) return val;
+  if (typeof val === 'string') {
+    const scrubbed = val
+      .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
+      .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]');
+    return scrubbed.length > 300 ? `${scrubbed.slice(0, 300)}...` : scrubbed;
+  }
+  if (Array.isArray(val)) {
+    return val.slice(0, 50).map((item) => sanitizeLogValue(item, depth + 1));
+  }
+  if (typeof val === 'object') {
+    const nested: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (REDACTED_KEYS.has(k.toLowerCase())) {
+        nested[k] = '[REDACTED]';
+      } else {
+        nested[k] = sanitizeLogValue(v, depth + 1);
+      }
+    }
+    return nested;
+  }
+  return val;
+}
 
 function sanitizeLogMeta(meta?: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!meta) return undefined;
-  const clean: Record<string, unknown> = {};
-  for (const [key, val] of Object.entries(meta)) {
-    if (REDACTED_KEYS.has(key.toLowerCase())) {
-      clean[key] = '[REDACTED]';
-    } else if (typeof val === 'string' && val.length > 300) {
-      clean[key] = `${val.slice(0, 300)}...`;
-    } else {
-      clean[key] = val;
-    }
-  }
-  return clean;
+  return sanitizeLogValue(meta, 0) as Record<string, unknown>;
 }
 
 export function logStructured(

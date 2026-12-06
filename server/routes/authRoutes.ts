@@ -72,6 +72,11 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     maxRequests: 20,
     keyPrefix: 'patient-self-reg',
   });
+  const loginFailureLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 30,
+    keyPrefix: 'auth-login-failure',
+  });
 
   // Pre-flight brute-force + progressive lockout + CAPTCHA/App Check gate for Login & Phone OTP
   const handleAuthPreflight = async (req: Request, res: Response): Promise<void> => {
@@ -162,6 +167,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   // Always returns a generic error message to prevent account enumeration.
   router.post(
     '/api/auth/login-failure',
+    loginFailureLimiter,
     validateRequest({ query: RouteSchemas.emptyQuery, body: RouteSchemas.authFailureBody }),
     async (req: Request, res: Response) => {
       const channel = String(req.body?.channel || 'email-login').slice(0, 32);

@@ -30,7 +30,7 @@ jobs:
       - name: Migration bundle is up to date
         run: |
           npm run build:migrations-bundle
-          git diff --exit-code supabase/ALL_MIGRATIONS_001_to_010.sql
+          git diff --exit-code supabase/ALL_MIGRATIONS_001_to_010.sql supabase/MIGRATIONS_004_to_010_CATCHUP.sql
       - run: npm run build
-      - name: Dependency audit (high+ must be reviewed)
-        run: bun audit --audit-level=high
+      - name: Dependency audit (moderate+ must be reviewed)
+        run: bun audit --audit-level=moderate

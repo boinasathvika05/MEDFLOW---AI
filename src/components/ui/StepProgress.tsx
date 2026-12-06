@@ -12,16 +12,13 @@ export const StepProgress: React.FC<{
   tone?: 'light' | 'dark';
   className?: string;
 }> = ({ steps, current, tone = 'light', className = '' }) => {
-  const dark = tone === 'dark';
   const pct = steps.length > 1 ? (Math.min(current, steps.length - 1) / (steps.length - 1)) * 100 : 0;
+  const _tone = tone;
+  void _tone;
   return (
     <div className={className} role="group" aria-label={`Step ${current + 1} of ${steps.length}: ${steps[current] ?? ''}`}>
       <div className="relative flex items-start justify-between">
-        <div
-          className={`absolute left-4 right-4 top-4 h-0.5 -translate-y-1/2 rounded-full ${
-            dark ? 'bg-white/10' : 'bg-slate-200'
-          }`}
-        />
+        <div className="absolute left-4 right-4 top-4 h-0.5 -translate-y-1/2 rounded-full bg-sky-200/80" />
         <motion.div
           className="absolute left-4 top-4 h-0.5 -translate-y-1/2 rounded-full mf-bar-fill"
           initial={false}
@@ -41,12 +38,8 @@ export const StepProgress: React.FC<{
                   done
                     ? 'bg-[#2563EB] border-[#2563EB] text-white'
                     : active
-                      ? dark
-                        ? 'bg-[#11162B] border-[#8B9CFF] text-white'
-                        : 'bg-white border-[#2563EB] text-[#2563EB]'
-                      : dark
-                        ? 'bg-[#11162B] border-white/15 text-slate-500'
-                        : 'bg-white border-slate-200 text-slate-400'
+                      ? 'bg-white border-[#2563EB] text-[#2563EB]'
+                      : 'bg-white/85 border-sky-200 text-slate-500'
                 }`}
                 style={active ? { animation: 'mf-pulse-ring 1.6s ease-out infinite' } : undefined}
               >
@@ -54,7 +47,7 @@ export const StepProgress: React.FC<{
               </motion.div>
               <span
                 className={`text-[10px] font-medium truncate max-w-full ${
-                  active ? (dark ? 'text-white' : 'text-[#0F172A]') : dark ? 'text-slate-500' : 'text-slate-400'
+                  active ? 'text-[#0F172A] font-semibold' : 'text-slate-600'
                 }`}
               >
                 {label}
@@ -72,18 +65,17 @@ export const SegmentBar: React.FC<{ total: number; current: number; label?: stri
   total,
   current,
   label,
-  tone = 'light',
 }) => (
   <div>
     <div className="flex items-center justify-between mb-1.5">
-      <span className={`text-xs font-semibold ${tone === 'dark' ? 'text-white' : 'text-[#0F172A]'}`}>
+      <span className="text-xs font-semibold text-[#0F172A]">
         Step {Math.min(current + 1, total)} of {total}
       </span>
-      {label && <span className={`text-[11px] ${tone === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>{label}</span>}
+      {label && <span className="text-[11px] text-slate-600">{label}</span>}
     </div>
     <div className="flex gap-1.5">
       {Array.from({ length: total }).map((_, i) => (
-        <div key={i} className={`h-1.5 flex-1 rounded-full overflow-hidden ${tone === 'dark' ? 'bg-white/10' : 'bg-slate-200'}`}>
+        <div key={i} className="h-1.5 flex-1 rounded-full overflow-hidden bg-sky-200/70">
           <motion.div
             className="h-full rounded-full mf-bar-fill"
             initial={false}

@@ -317,26 +317,32 @@ declare
   v_reg regclass;
 begin
   -- 3.1 Baseline lockdown: revoke PUBLIC & anon from schema/tables/sequences/functions
+  --     Revoking USAGE on schema public from PUBLIC prevents anon from inheriting schema USAGE.
   revoke all on all tables in schema public from public;
   revoke all on all sequences in schema public from public;
   revoke all on all functions in schema public from public;
+  revoke usage, create on schema public from public;
 
   if has_anon then
     revoke all on all tables in schema public from anon;
     revoke all on all sequences in schema public from anon;
     revoke all on all functions in schema public from anon;
-    revoke usage on schema public from anon;
+    revoke usage, create on schema public from anon;
   end if;
 
   if has_service then
     revoke all on all tables in schema public from service_role;
     revoke all on all sequences in schema public from service_role;
+    revoke all on all functions in schema public from service_role;
+    revoke create on schema public from service_role;
     grant usage on schema public to service_role;
   end if;
 
   if has_auth then
     revoke all on all tables in schema public from authenticated;
     revoke all on all sequences in schema public from authenticated;
+    revoke all on all functions in schema public from authenticated;
+    revoke create on schema public from authenticated;
     grant usage on schema public to authenticated;
   end if;
 
@@ -510,11 +516,21 @@ begin
     end if;
   end loop;
 
-  -- 3.6 Default privileges: ensure future objects never leak to anon or PUBLIC
+  -- 3.6 Default privileges: ensure future objects never inherit wildcard privileges
   if has_anon then
     alter default privileges in schema public revoke all on tables from anon;
     alter default privileges in schema public revoke all on sequences from anon;
     alter default privileges in schema public revoke all on functions from anon;
+  end if;
+  if has_auth then
+    alter default privileges in schema public revoke all on tables from authenticated;
+    alter default privileges in schema public revoke all on sequences from authenticated;
+    alter default privileges in schema public revoke all on functions from authenticated;
+  end if;
+  if has_service then
+    alter default privileges in schema public revoke all on tables from service_role;
+    alter default privileges in schema public revoke all on sequences from service_role;
+    alter default privileges in schema public revoke all on functions from service_role;
   end if;
   alter default privileges in schema public revoke all on tables from public;
   alter default privileges in schema public revoke all on sequences from public;

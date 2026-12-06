@@ -40,11 +40,11 @@ export function getOwnerLoginPath(raw = process.env.SUPER_ADMIN_LOGIN_PATH): str
   return normalized;
 }
 
-/** Injects the client flags just before </head>. No flags when no secret path is configured. */
+/** Injects CSP-compliant client flags just before </head>. No flags when no secret path is configured. */
 export function withOwnerFlags(html: string, ownerEntry: boolean, secretConfigured = getOwnerLoginPath() !== null): string {
   if (!secretConfigured) return html;
-  const script = `<script>window.__MF_HIDE_OWNER__=true;${ownerEntry ? 'window.__MF_OWNER_ENTRY__=true;' : ''}</script>`;
-  return html.includes('</head>') ? html.replace('</head>', `${script}</head>`) : script + html;
+  const meta = `<meta name="mf-hide-owner" content="1">${ownerEntry ? '<meta name="mf-owner-entry" content="1">' : ''}`;
+  return html.includes('</head>') ? html.replace('</head>', `${meta}</head>`) : meta + html;
 }
 
 export function createOwnerEntryGate(getHtml: (req: Request) => Promise<string>, secretOverride?: string): RequestHandler {

@@ -89,8 +89,8 @@ const MediFlowRouter: React.FC = () => {
       <div className="min-h-screen mf-aurora flex items-center justify-center p-4 overflow-hidden">
         <AuroraBackground />
         <div className="relative z-10 text-center space-y-3">
-          <div className="w-10 h-10 border-2 border-white/20 border-t-[#8B9CFF] rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-medium text-slate-300">Verifying your secure session…</p>
+          <div className="w-10 h-10 border-2 border-sky-200 border-t-[#2584F0] rounded-full animate-spin mx-auto" />
+          <p className="text-xs font-medium text-slate-700">Verifying your secure session…</p>
         </div>
       </div>
     );

@@ -356,8 +356,13 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-[#0C1914]/35 backdrop-blur-[1px]">
-      <div className="w-full max-w-lg h-full shadow-2xl">{panelBody}</div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="MediFlow AI Assistant"
+      className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40 backdrop-blur-[1px]"
+    >
+      <div className="w-full max-w-lg h-full mf-glass-modal border-y-0 border-r-0">{panelBody}</div>
     </div>
   );
 };

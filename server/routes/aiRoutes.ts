@@ -13,6 +13,7 @@ import {
   validateRequest,
 } from '../services/authorizationPolicy';
 import { createRateLimiter } from '../utils/security';
+import { logStructured } from '../utils/logger';
 
 const MAX_MESSAGE_LENGTH = 1500;
 const MAX_HISTORY_ITEMS = 6;
@@ -48,7 +49,9 @@ function redactSensitiveAiOutput(text: string): string {
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_TOKEN]')
     .replace(/\b(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|DOCUMENT_SIGNING_SECRET)\b\s*[:=]\s*\S+/gi, '[REDACTED_SECRET]')
-    .replace(/\b(?:\+?91[-\s]?)?[6-9]\d{9}\b/g, '[REDACTED_PHONE]');
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]')
+    .replace(/\bMRN-[A-Z0-9-]{4,}\b/gi, '[REDACTED_MRN]')
+    .replace(/(?:\+\d{1,3}[-\s]?)?\b[6-9]\d{9}\b|\+\d{1,3}[-\s]?\d{3}[-\s]?\d{3}[-\s]?\d{4}\b/g, '[REDACTED_PHONE]');
 }
 
 export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
@@ -60,7 +63,7 @@ export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): R
     keyPrefix: 'ai-chat',
   });
 
-  // Safe status check (no API key exposure)
+  // Safe status check (no API key or model version fingerprinting)
   router.get(
     '/api/ai/status',
     validateRequest({ query: RouteSchemas.emptyQuery }),
@@ -69,7 +72,6 @@ export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): R
       res.json({
         configured,
         mode: configured ? 'gemini' : 'unconfigured',
-        model: configured ? 'gemini-4-hydrogen' : null,
         mcpConnected: false,
         mcpArchitecture: 'Role-scoped operational assistant (no external MCP connected)',
       });
@@ -251,10 +253,33 @@ ${JSON.stringify(trustedContext)}`;
         }
 
         const text = redactSensitiveAiOutput(rawText);
+        await recordAuditLog({
+          actorUid: user.uid,
+          actorRole: user.platformRole,
+          action: 'AI_ASSISTANT_QUERY',
+          targetType: 'ai_assistant',
+          targetId: user.uid,
+          outcome: 'SUCCESS',
+          requestId: req.requestId,
+          details: {
+            language: safeLang,
+            promptChars: trimmedMessage.length,
+            responseChars: text.length,
+          },
+        });
         res.json({ reply: text, mode: 'gemini' });
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Unexpected AI service error.';
-        res.status(502).json({ error: msg });
+        const rawMsg = err instanceof Error ? err.message : 'Unexpected AI service error.';
+        logStructured('error', 'ai:chat_upstream_error', {
+          uid: user.uid,
+          requestId: req.requestId,
+          error: rawMsg,
+        });
+        res.status(502).json({
+          error: ENV.IS_PRODUCTION
+            ? 'AI assistant service is temporarily unavailable. Please retry.'
+            : rawMsg,
+        });
       }
     }
   );

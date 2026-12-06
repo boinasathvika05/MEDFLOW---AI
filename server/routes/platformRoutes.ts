@@ -836,6 +836,11 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         .eq('id', docId)
         .maybeSingle();
 
+      if (!data?.storage_path) {
+        res.status(404).json({ error: 'Hospital verification document not found.' });
+        return;
+      }
+
       const signed = await createPrivateSignedUrl({
         bucket: 'hospital-verification-docs',
         storagePath: data?.storage_path,

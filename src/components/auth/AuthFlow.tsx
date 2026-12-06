@@ -23,7 +23,6 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import {
   LOGIN_PATHS,
   parseLoginTargetFromPath,
-  PLATFORM_SUPER_ADMIN_EMAIL,
 } from '../../services/rbacPolicy';
 import {
   clearRecaptchaVerifier,
@@ -303,16 +302,16 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
+          <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
             <div>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#0F172A] text-blue-400 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] border border-sky-200/80 flex items-center justify-center">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div>
@@ -373,7 +372,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   required
                   value={saEmail}
                   onChange={(e) => setSaEmail(e.target.value)}
-                  placeholder={PLATFORM_SUPER_ADMIN_EMAIL || 'owner@organization.org'} />
+                  placeholder="owner@organization.org" />
 
               <FloatingField label="Password" type="password"
                   required
@@ -384,7 +383,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 text-sm font-semibold text-white bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
               >
                 {busy ? 'Authenticating…' : 'Verify & Open Governance Console'}
               </button>
@@ -475,13 +474,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
+          <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
             <div className="flex items-center gap-3">
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${portalMeta.accentBg}`}>
                 {portalMeta.icon}
@@ -614,13 +613,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           <button
             type="button"
             onClick={() => navigateAuthView('landing')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to MediFlow AI
           </button>
 
-          <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
+          <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#0F7655] flex items-center justify-center">
                 <Stethoscope className="w-5 h-5" />
@@ -856,13 +855,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
         <button
           type="button"
           onClick={() => navigateAuthView('landing')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to MediFlow AI
         </button>
 
-        <div className="mf-enter bg-white/95 backdrop-blur-xl border border-white/30 rounded-3xl p-7 space-y-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.65)]">
+        <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
               <UserCheck className="w-5 h-5" />

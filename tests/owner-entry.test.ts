@@ -40,17 +40,19 @@ async function main() {
   });
 
   const on = await serve(SECRET);
-  await t('Secret path serves the app with the owner-entry flag and no-store/noindex', async () => {
+  await t('Secret path serves the app with CSP-safe meta owner-entry flag and no-store/noindex', async () => {
     const r = await get(on.base + SECRET);
     const body = await r.text();
     assert.equal(r.status, 200);
-    assert.ok(body.includes('__MF_OWNER_ENTRY__=true'));
+    assert.ok(body.includes('<meta name="mf-owner-entry" content="1">'));
+    assert.ok(body.includes('<meta name="mf-hide-owner" content="1">'));
+    assert.ok(!body.includes('<script>'));
     assert.equal(r.headers.get('cache-control'), 'no-store');
     assert.match(r.headers.get('x-robots-tag') || '', /noindex/);
   });
   await t('Trailing slash on the secret path also works', async () => {
     const r = await get(on.base + SECRET + '/');
-    assert.ok((await r.text()).includes('__MF_OWNER_ENTRY__=true'));
+    assert.ok((await r.text()).includes('<meta name="mf-owner-entry" content="1">'));
   });
   await t('Default /super-admin/login redirects to the landing page (any case)', async () => {
     for (const p of ['/super-admin/login', '/Super-Admin/Login/']) {
@@ -61,13 +63,14 @@ async function main() {
   });
   await t('Normal pages get the hide flag but NEVER the owner-entry flag or the secret', async () => {
     const body = await (await get(on.base + '/doctor/login')).text();
-    assert.ok(body.includes('__MF_HIDE_OWNER__=true'));
-    assert.ok(!body.includes('__MF_OWNER_ENTRY__'));
+    assert.ok(body.includes('<meta name="mf-hide-owner" content="1">'));
+    assert.ok(!body.includes('mf-owner-entry'));
+    assert.ok(!body.includes('<script>'));
     assert.ok(!body.includes('ops-k8f2x9q1m7'));
   });
   await t('A near-miss path does not open the owner login', async () => {
     const body = await (await get(on.base + '/ops-k8f2x9q1m7/logins')).text();
-    assert.ok(!body.includes('__MF_OWNER_ENTRY__'));
+    assert.ok(!body.includes('mf-owner-entry'));
   });
   await on.close();
 
@@ -76,7 +79,8 @@ async function main() {
     const r = await get(off.base + '/super-admin/login');
     assert.equal(r.status, 200);
     const body = await r.text();
-    assert.ok(!body.includes('__MF_'));
+    assert.ok(!body.includes('mf-hide-owner'));
+    assert.ok(!body.includes('mf-owner-entry'));
   });
   await off.close();
 

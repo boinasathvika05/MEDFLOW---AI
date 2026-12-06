@@ -964,6 +964,20 @@ create policy patient_med_docs_update_owner on public.patient_medical_documents
   with check (
     patient_medical_documents.is_private = true
     and patient_medical_documents.storage_bucket = 'private-medical-records'
+    and (
+      (
+        public.is_own_patient_record(patient_medical_documents.patient_id)
+        and public.is_approved_patient_for_hospital(
+          patient_medical_documents.hospital_id,
+          patient_medical_documents.patient_id
+        )
+      )
+      or public.has_branch_access(
+        patient_medical_documents.hospital_id,
+        patient_medical_documents.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
   );
 
 -- 3.9 patients (enforce APPROVED membership_status & branch-scoped hospital_admin)
@@ -1076,6 +1090,295 @@ create policy patients_update_scoped on public.patients
             )
           )
         )
+    )
+  );
+
+-- 3.10 Remaining branch-scoped & approved-patient RLS hardening
+-- Closes cross-branch hospital_admin leaks on staff, pharmacy_stores, notifications,
+-- user_branch_memberships, and patient_hospital_registrations, and enforces approved
+-- patient isolation on pharmacy_stores & pharmacy_order_items.
+
+-- 3.10a staff (branch-scoped hospital_admin)
+drop policy if exists staff_select_scoped on public.staff;
+create policy staff_select_scoped on public.staff
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or staff.user_uid = public.current_firebase_uid()
+    or public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+drop policy if exists staff_write_hospital_admin on public.staff;
+create policy staff_write_hospital_admin on public.staff
+  for all to authenticated
+  using (
+    public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.has_branch_access(
+      staff.hospital_id,
+      staff.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+-- 3.10b pharmacy_stores (branch-scoped admin write + approved-patient read)
+drop policy if exists pharmacy_stores_select_scoped on public.pharmacy_stores;
+create policy pharmacy_stores_select_scoped on public.pharmacy_stores
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.can_manage_pharmacy_branch(pharmacy_stores.hospital_id, pharmacy_stores.branch_id)
+    or (
+      pharmacy_stores.active = true
+      and public.is_approved_hospital_patient(pharmacy_stores.hospital_id)
+    )
+  );
+
+drop policy if exists pharmacy_stores_write_scoped on public.pharmacy_stores;
+create policy pharmacy_stores_write_scoped on public.pharmacy_stores
+  for all to authenticated
+  using (
+    public.has_branch_access(
+      pharmacy_stores.hospital_id,
+      pharmacy_stores.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.has_branch_access(
+      pharmacy_stores.hospital_id,
+      pharmacy_stores.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+-- 3.10c pharmacy_order_items (enforce matching hospital/branch + approved patient)
+drop policy if exists pharmacy_order_items_select_scoped on public.pharmacy_order_items;
+create policy pharmacy_order_items_select_scoped on public.pharmacy_order_items
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+    or exists (
+      select 1
+      from public.pharmacy_orders po
+      where po.id = pharmacy_order_items.pharmacy_order_id
+        and po.hospital_id = pharmacy_order_items.hospital_id
+        and po.branch_id = pharmacy_order_items.branch_id
+        and public.is_own_patient_record(po.patient_id)
+        and public.is_approved_patient_for_hospital(pharmacy_order_items.hospital_id, po.patient_id)
+    )
+  );
+
+drop policy if exists pharmacy_order_items_write_scoped on public.pharmacy_order_items;
+create policy pharmacy_order_items_write_scoped on public.pharmacy_order_items
+  for all to authenticated
+  using (
+    public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+  )
+  with check (
+    public.can_manage_pharmacy_branch(pharmacy_order_items.hospital_id, pharmacy_order_items.branch_id)
+    or exists (
+      select 1
+      from public.pharmacy_orders po
+      where po.id = pharmacy_order_items.pharmacy_order_id
+        and po.hospital_id = pharmacy_order_items.hospital_id
+        and po.branch_id = pharmacy_order_items.branch_id
+        and public.is_own_patient_record(po.patient_id)
+        and public.is_approved_patient_for_hospital(pharmacy_order_items.hospital_id, po.patient_id)
+    )
+  );
+
+-- 3.10d notifications (split branch_id IS NULL vs branch-scoped admin access)
+drop policy if exists notifications_select_scoped on public.notifications;
+create policy notifications_select_scoped on public.notifications
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role, 'pharmacist'::public.platform_role]
+      )
+    )
+  );
+
+drop policy if exists notifications_update_read_own on public.notifications;
+create policy notifications_update_read_own on public.notifications
+  for update to authenticated
+  using (
+    notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+  )
+  with check (
+    notifications.recipient_uid = public.current_firebase_uid()
+    or (notifications.patient_id is not null and public.is_own_patient_record(notifications.patient_id))
+    or (notifications.doctor_id is not null and public.is_own_doctor_record(notifications.doctor_id))
+    or (
+      notifications.branch_id is null
+      and public.has_hospital_wide_role(
+        notifications.hospital_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+    or (
+      notifications.branch_id is not null
+      and public.has_branch_access(
+        notifications.hospital_id,
+        notifications.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+    )
+  );
+
+-- 3.10e user_branch_memberships (branch-scoped hospital_admin + anti-escalation)
+drop policy if exists user_branch_memberships_select_scoped on public.user_branch_memberships;
+create policy user_branch_memberships_select_scoped on public.user_branch_memberships
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or user_branch_memberships.user_uid = public.current_firebase_uid()
+    or public.has_branch_access(
+      user_branch_memberships.hospital_id,
+      user_branch_memberships.branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  );
+
+drop policy if exists user_branch_memberships_manage_admin on public.user_branch_memberships;
+create policy user_branch_memberships_manage_admin on public.user_branch_memberships
+  for all to authenticated
+  using (
+    public.is_platform_super_admin()
+    or (
+      public.has_branch_access(
+        user_branch_memberships.hospital_id,
+        user_branch_memberships.branch_id,
+        array['hospital_admin'::public.platform_role]
+      )
+      and user_branch_memberships.role in ('doctor', 'receptionist', 'pharmacist')
+    )
+  )
+  with check (
+    user_branch_memberships.role in ('hospital_admin', 'doctor', 'receptionist', 'pharmacist')
+    and (
+      public.is_platform_super_admin()
+      or (
+        public.has_branch_access(
+          user_branch_memberships.hospital_id,
+          user_branch_memberships.branch_id,
+          array['hospital_admin'::public.platform_role]
+        )
+        and user_branch_memberships.role in ('doctor', 'receptionist', 'pharmacist')
+      )
+    )
+  );
+
+-- 3.10f patient_hospital_registrations (branch-scoped hospital_admin select/insert/update)
+drop policy if exists patient_registrations_select_scoped on public.patient_hospital_registrations;
+create policy patient_registrations_select_scoped on public.patient_hospital_registrations
+  for select to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.is_own_patient_record(patient_hospital_registrations.patient_id)
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role, 'receptionist'::public.platform_role]
+    )
+    or public.can_access_assigned_patient(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.patient_id
+    )
+  );
+
+drop policy if exists patient_registrations_insert_scoped on public.patient_hospital_registrations;
+create policy patient_registrations_insert_scoped on public.patient_hospital_registrations
+  for insert to authenticated
+  with check (
+    (
+      public.is_own_patient_record(patient_hospital_registrations.patient_id)
+      and public.is_operational_hospital(patient_hospital_registrations.hospital_id)
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+    )
+    or (
+      public.has_branch_access(
+        patient_hospital_registrations.hospital_id,
+        patient_hospital_registrations.primary_branch_id,
+        array['receptionist'::public.platform_role]
+      )
+      and patient_hospital_registrations.registration_status = 'PENDING'
+      and patient_hospital_registrations.active = false
+      and patient_hospital_registrations.approved_by_uid is null
+      and patient_hospital_registrations.approved_at is null
+      and patient_hospital_registrations.revoked_at is null
+    )
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+    or public.is_platform_super_admin()
+  );
+
+drop policy if exists patient_registrations_update_admin on public.patient_hospital_registrations;
+create policy patient_registrations_update_admin on public.patient_hospital_registrations
+  for update to authenticated
+  using (
+    public.is_platform_super_admin()
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
+    )
+  )
+  with check (
+    public.is_platform_super_admin()
+    or public.has_branch_access(
+      patient_hospital_registrations.hospital_id,
+      patient_hospital_registrations.primary_branch_id,
+      array['hospital_admin'::public.platform_role]
     )
   );
 

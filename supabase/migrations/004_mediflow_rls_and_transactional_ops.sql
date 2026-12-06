@@ -7,26 +7,44 @@
 -- Builds on 001, 002, and 003 without altering 001.
 -- ============================================================================
 
+begin;
+
 -- ----------------------------------------------------------------------------
 -- 0. MINIMUM-PRIVILEGE SCHEMA, TABLE & SEQUENCE GRANTS (Fixes 42501 safely)
--- - service_role receives DML (SELECT, INSERT, UPDATE, DELETE) — NOT TRUNCATE/TRIGGER.
--- - authenticated receives ONLY the minimum DML required per table (append-only
---   audit/log/event/payment tables NEVER get UPDATE or DELETE; global tables
+-- - Every role is explicitly revoked first so prior broad grants (TRUNCATE,
+--   REFERENCES, TRIGGER, UPDATE/DELETE on append-only tables) cannot survive.
+-- - service_role receives DML on operational tables and SELECT, INSERT ONLY
+--   on append-only audit/log/event/payment tables — never TRUNCATE/TRIGGER and
+--   no wildcard ALTER DEFAULT PRIVILEGES.
+-- - authenticated receives ONLY the minimum DML required per table (audit_logs
+--   is SELECT-only; append-only tables NEVER get UPDATE or DELETE; global tables
 --   NEVER get DELETE). Every authenticated operation remains gated by RLS.
--- - anon is revoked from all public table & sequence access (defense-in-depth).
+-- - anon and PUBLIC are revoked from all public table & sequence access.
 -- ----------------------------------------------------------------------------
 do $$ begin
+  revoke all on all tables in schema public from public;
+  revoke all on all sequences in schema public from public;
+
   if exists (select 1 from pg_roles where rolname = 'anon') then
     revoke all on all tables in schema public from anon;
     revoke all on all sequences in schema public from anon;
   end if;
 
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    revoke all on all tables in schema public from service_role;
+    revoke all on all sequences in schema public from service_role;
     grant usage on schema public to service_role;
     grant select, insert, update, delete on all tables in schema public to service_role;
+    -- Enforce append-only restrictions for service_role immediately in 004
+    revoke update, delete, truncate on table
+      public.audit_logs,
+      public.hospital_approval_history,
+      public.queue_events,
+      public.pharmacy_inventory_logs,
+      public.pharmacy_payments,
+      public.document_access_audit_events
+    from service_role;
     grant usage, select on all sequences in schema public to service_role;
-    alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
-    alter default privileges in schema public grant usage, select on sequences to service_role;
   end if;
 
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
@@ -45,9 +63,9 @@ do $$ begin
     grant select, insert, update on public.hospital_admin_invitations to authenticated;
     grant select, insert, update, delete on public.hospital_promotions to authenticated;
 
-    -- Append-only governance & audit tables (SELECT + INSERT only; NEVER UPDATE/DELETE)
+    -- Append-only governance & audit tables (audit_logs is SELECT-only for authenticated)
     grant select, insert on public.hospital_approval_history to authenticated;
-    grant select, insert on public.audit_logs to authenticated;
+    grant select on public.audit_logs to authenticated;
     grant select, insert on public.queue_events to authenticated;
     grant select, insert on public.pharmacy_inventory_logs to authenticated;
     grant select, insert on public.pharmacy_payments to authenticated;
@@ -777,13 +795,9 @@ drop policy if exists hospital_approval_history_insert_super_only on public.hosp
 create policy hospital_approval_history_insert_super_only on public.hospital_approval_history
   for insert with check (public.is_platform_super_admin());
 
--- Audit logs: append-only (no update/delete by ordinary users)
+-- Audit logs: append-only, written exclusively by trusted backend service_role
+-- (authenticated retains SELECT-only access via audit_logs_super_admin_only)
 drop policy if exists audit_logs_insert_authenticated on public.audit_logs;
-create policy audit_logs_insert_authenticated on public.audit_logs
-  for insert with check (
-    public.is_platform_super_admin()
-    or (actor_uid = public.current_firebase_uid() and public.is_active_user())
-  );
 
 -- 3.2 Clinical Operations Tables (002)
 drop policy if exists departments_select_scoped on public.departments;
@@ -1244,7 +1258,14 @@ create policy patient_med_docs_update_owner on public.patient_medical_documents
     public.is_own_patient_record(patient_id)
     or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
   )
-  with check (is_private = true and storage_bucket = 'private-medical-records');
+  with check (
+    is_private = true
+    and storage_bucket = 'private-medical-records'
+    and (
+      public.is_own_patient_record(patient_id)
+      or public.has_hospital_role(hospital_id, array['hospital_admin'::public.platform_role])
+    )
+  );
 
 drop policy if exists doc_access_req_select_scoped on public.document_access_requests;
 create policy doc_access_req_select_scoped on public.document_access_requests
@@ -1886,20 +1907,27 @@ do $$ begin
   end if;
 
   if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'objects') then
-    execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
-    execute 'create policy mediflow_private_buckets_deny_anon on storage.objects
-      as restrictive
-      for all
-      to anon
-      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
-      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+    begin
+      execute 'drop policy if exists mediflow_private_buckets_deny_anon on storage.objects';
+      execute 'create policy mediflow_private_buckets_deny_anon on storage.objects
+        as restrictive
+        for all
+        to anon
+        using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+        with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
 
-    execute 'drop policy if exists mediflow_private_buckets_deny_direct_client on storage.objects';
-    execute 'create policy mediflow_private_buckets_deny_direct_client on storage.objects
-      as restrictive
-      for all
-      to authenticated
-      using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
-      with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+      execute 'drop policy if exists mediflow_private_buckets_deny_direct_client on storage.objects';
+      execute 'create policy mediflow_private_buckets_deny_direct_client on storage.objects
+        as restrictive
+        for all
+        to authenticated
+        using (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))
+        with check (bucket_id not in (''hospital-verification-docs'', ''private-medical-records'', ''private-prescriptions'', ''hospital-assets'', ''patient-avatars''))';
+    exception
+      when insufficient_privilege then
+        raise notice 'Skipping storage.objects RLS policy DDL (current role is not owner of storage.objects; private buckets remain non-public and backend uses signed URLs).';
+    end;
   end if;
 end $$;
+
+commit;
