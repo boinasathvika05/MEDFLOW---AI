@@ -5,6 +5,7 @@ import { Appointment, AppointmentStatus } from '../../types/mediflow';
 import { generateTimeSlotsForDoctor } from '../../utils/queueCalculations';
 import { getTodayISO } from '../../data/seedData';
 import { EmptyState, Modal, StatusLabel } from '../shared/UIPrimitives';
+import { WeekStrip } from '../ui/WeekStrip';
 
 export const AppointmentsModule: React.FC = () => {
   const {
@@ -377,16 +378,10 @@ export const AppointmentsModule: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">Date *</label>
-              <input
-                type="date"
-                value={newDate}
-                min={getTodayISO()}
-                onChange={(e) => {
-                  setNewDate(e.target.value);
+              <WeekStrip min={getTodayISO()} value={newDate} onChange={(iso) => {
+                  setNewDate(iso);
                   setNewSlot('');
-                }}
-                className="w-full px-3 py-2 text-sm font-mono border border-[#D4DFD9] rounded-lg"
-              />
+                }} />
             </div>
           </div>
 
@@ -461,16 +456,10 @@ export const AppointmentsModule: React.FC = () => {
           )}
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">New Date</label>
-            <input
-              type="date"
-              min={getTodayISO()}
-              value={reschedDate}
-              onChange={(e) => {
-                setReschedDate(e.target.value);
+            <WeekStrip min={getTodayISO()} value={reschedDate} onChange={(iso) => {
+                setReschedDate(iso);
                 setReschedSlot('');
-              }}
-              className="w-full px-3 py-2 text-sm font-mono border border-[#D4DFD9] rounded-lg"
-            />
+              }} />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-2">New Time Slot</label>

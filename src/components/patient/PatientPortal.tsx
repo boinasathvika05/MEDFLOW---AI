@@ -30,6 +30,7 @@ import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { PatientLiveQueueTracker } from './PatientLiveQueueTracker';
 import { PatientPromotionsSection } from './PatientPromotionsSection';
+import { WeekStrip } from '../ui/WeekStrip';
 
 interface PatientPortalProps {
   activeTab: PatientTab;
@@ -514,16 +515,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">4. Date</label>
-              <input
-                type="date"
-                min={getTodayISO()}
-                value={bookDate}
-                onChange={(e) => {
-                  setBookDate(e.target.value);
+              <WeekStrip min={getTodayISO()} value={bookDate} onChange={(iso) => {
+                  setBookDate(iso);
                   setBookSlot('');
-                }}
-                className="w-full px-3 py-2 text-sm font-mono border border-[#DCE5E0] rounded-lg"
-              />
+                }} />
             </div>
           </div>
 

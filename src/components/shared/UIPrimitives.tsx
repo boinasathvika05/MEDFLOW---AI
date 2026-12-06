@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { MetalButton } from '../ui/MetalButton';
 import { ChevronRight, Search, X } from 'lucide-react';
 
 export const DoctorAvatar: React.FC<{
@@ -57,7 +58,7 @@ export const Button: React.FC<
   const variantStyles: Record<string, string> = {
     primary: 'mf-btn-primary text-white border border-transparent',
     secondary: 'bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE]',
-    outline: 'bg-white hover:bg-[#F8FAFC] hover:border-[#2563EB]/60 text-[#0F172A] border border-[#CBD5E1]',
+    outline: 'mf-btn-fill bg-white text-[#0F172A] border border-[#CBD5E1]',
     ghost: 'bg-transparent hover:bg-[#F1F5F9] text-[#475569] border border-transparent',
     danger: 'bg-gradient-to-br from-[#F43F5E] to-[#DC2626] hover:brightness-110 text-white border border-transparent shadow-[0_8px_24px_-8px_rgba(244,63,94,0.6)]',
     success: 'bg-gradient-to-br from-[#22C55E] to-[#16A34A] hover:brightness-110 text-white border border-transparent shadow-[0_8px_24px_-8px_rgba(22,163,74,0.55)]',
@@ -208,10 +209,15 @@ export const ConfirmDialog: React.FC<{
       <Button variant="outline" onClick={onCancel}>
         {cancelLabel}
       </Button>
-      <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
-        {confirmLabel}
-      </Button>
+      {destructive ? (
+        <MetalButton label={`Hold to ${confirmLabel.toLowerCase()}`} holdMs={900} onConfirm={onConfirm} icon={<X className="w-3.5 h-3.5" />} />
+      ) : (
+        <Button variant="primary" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      )}
     </div>
+    {destructive && <p className="mt-2 text-right text-[11px] text-[#64748B]">Press and hold to confirm this action.</p>}
   </Modal>
 );
 
@@ -345,7 +351,7 @@ export const SegmentedTabs: React.FC<{
 export const LoadingSkeleton: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
   <div className="space-y-3" aria-busy="true" aria-label="Loading">
     {Array.from({ length: rows }).map((_, i) => (
-      <div key={i} className="h-14 rounded-xl bg-[#E2E8F0]/60 animate-pulse" />
+      <div key={i} className="h-14 rounded-xl mf-shimmer" />
     ))}
   </div>
 );

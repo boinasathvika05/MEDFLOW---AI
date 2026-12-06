@@ -31,6 +31,7 @@ import {
 import { DoctorAvatar, Modal, StatusLabel } from '../shared/UIPrimitives';
 import { LiveWaitingListDashboard } from '../admin/LiveQueuesModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
+import { WeekStrip } from '../ui/WeekStrip';
 
 interface ReceptionistPortalProps {
   activeTab: ReceptionistTab;
@@ -1028,17 +1029,10 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
                 Appointment Date *
               </label>
-              <input
-                type="date"
-                required
-                min={today}
-                value={bookingDate}
-                onChange={(e) => {
-                  setBookingDate(e.target.value);
+              <WeekStrip min={today} value={bookingDate} onChange={(iso) => {
+                  setBookingDate(iso);
                   setBookingSlot('');
-                }}
-                className="w-full px-3.5 py-2.5 text-sm border border-[#DCE5E0] rounded-lg"
-              />
+                }} />
             </div>
 
             <div>
@@ -1329,14 +1323,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#10211B] mb-1">New Date</label>
-                <input
-                  type="date"
-                  required
-                  min={today}
-                  value={rescheduleDate}
-                  onChange={(e) => setRescheduleDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
-                />
+                <WeekStrip min={today} value={rescheduleDate} onChange={(iso) => setRescheduleDate(iso)} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#10211B] mb-1">

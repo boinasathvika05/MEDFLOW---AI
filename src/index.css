@@ -288,3 +288,72 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 116, 139, 0.4) transparent;
 }
+
+/* Noise texture overlay (film grain) */
+.mf-noise::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Spotlight that follows the pointer (vars set by AuroraBackground) */
+.mf-spotlight {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 30%), rgba(139, 156, 255, 0.22), transparent 60%);
+  transition: opacity 0.3s ease;
+}
+
+/* Border-chase button: a light travels around the outline */
+@property --mf-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@keyframes mf-chase { to { --mf-angle: 360deg; } }
+.mf-btn-chase {
+  position: relative;
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(#0F1530, #0F1530) padding-box,
+    conic-gradient(from var(--mf-angle), transparent 0 70%, #8B9CFF 85%, #22D3EE 95%, transparent 100%) border-box !important;
+  animation: mf-chase 3.2s linear infinite;
+  color: #fff;
+}
+
+/* Liquid-fill hover: colour rises from the bottom */
+.mf-btn-fill {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.mf-btn-fill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #6D7BFF, #2563EB);
+  transform: translateY(101%);
+  border-radius: 40% 40% 0 0 / 18% 18% 0 0;
+  transition: transform 0.45s var(--ease-mf-out), border-radius 0.45s var(--ease-mf-out);
+}
+.mf-btn-fill:hover::before {
+  transform: translateY(0);
+  border-radius: 0;
+}
+.mf-btn-fill:hover { color: #fff !important; }
+
+/* Click ripple (spawned by the global handler in main.tsx) */
+.mf-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.55);
+  animation: mf-ripple 0.6s ease-out forwards;
+}
+
+/* Skeleton shimmer */
+.mf-shimmer {
+  background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: mf-shimmer 1.4s linear infinite;
+}
+@keyframes mf-shimmer { to { background-position: -200% 0; } }

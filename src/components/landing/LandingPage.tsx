@@ -205,7 +205,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             <button
               type="button"
               onClick={() => openPortal('hospital-register')}
-              className="px-3.5 py-2 text-sm font-semibold mf-btn-ghost-dark rounded-xl whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-sm font-semibold mf-btn-chase rounded-xl whitespace-nowrap shrink-0"
             >
               Register Hospital
             </button>
