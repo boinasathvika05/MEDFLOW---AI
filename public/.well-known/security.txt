@@ -1,0 +1,3 @@
+Contact: https://github.com/boinasathvika05/MEDFLOW---AI/security/advisories/new
+Preferred-Languages: en
+Policy: https://github.com/boinasathvika05/MEDFLOW---AI/blob/main/SECURITY.md

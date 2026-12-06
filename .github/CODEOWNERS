@@ -1,0 +1,4 @@
+# Security-sensitive paths need owner review
+/server/ @boinasathvika05
+/supabase/ @boinasathvika05
+/.github/ @boinasathvika05

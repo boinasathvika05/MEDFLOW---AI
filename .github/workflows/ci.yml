@@ -27,5 +27,10 @@ jobs:
           fi
       - run: npm run lint
       - run: npm test
+      - name: Migration bundle is up to date
+        run: |
+          npm run build:migrations-bundle
+          git diff --exit-code supabase/ALL_MIGRATIONS_001_to_010.sql
       - run: npm run build
-      - run: bun audit --audit-level=high || true
+      - name: Dependency audit (high+ must be reviewed)
+        run: bun audit --audit-level=high
