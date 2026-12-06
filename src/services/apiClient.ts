@@ -1057,3 +1057,18 @@ export async function registerIndoorBeaconApi(
   );
 }
 
+
+export interface SecurityActivityEvent {
+  id: string;
+  action: string;
+  outcome: string;
+  actorEmail: string | null;
+  actorRole: string | null;
+  createdAt: string;
+  ipHash: string | null;
+  userAgent: string | null;
+}
+
+export async function getSecurityActivityApi(): Promise<ApiResponse<{ events: SecurityActivityEvent[] }>> {
+  return apiFetch('/api/platform/security-activity');
+}

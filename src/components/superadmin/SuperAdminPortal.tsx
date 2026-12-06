@@ -41,6 +41,7 @@ import {
 } from '../shared/UIPrimitives';
 import { PLATFORM_SUPER_ADMIN_EMAIL } from '../../services/rbacPolicy';
 import { checkSupabaseReadOnlyHealth, SupabaseConnectivityReport } from '../../lib/supabase';
+import { SecurityActivityPanel } from './SecurityActivityPanel';
 
 interface SuperAdminPortalProps {
   activeTab: SuperAdminTab;
@@ -678,6 +679,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               Stored in private non-public storage. Authorized exclusively for the Platform Super Admin.
             </p>
           </div>
+          <SecurityActivityPanel />
           <Card padded={false} className="overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">

@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { startAuditChainWatchdog } from './server/services/auditWatchdog';
 import { createAppCheckMiddleware } from './server/middleware/appCheck';
 import { ENV, assertProductionSecurityConfig } from './server/config/env';
 import {
@@ -134,6 +135,8 @@ async function startServer(): Promise<void> {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  startAuditChainWatchdog();
 
   app.listen(port, '0.0.0.0', () => {
     logStructured('info', 'mediflow_server_listening', {

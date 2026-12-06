@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { getSupabaseServerClient } from '../config/env';
 import { logStructured } from '../utils/logger';
+import { notifySecurityEvent } from './securityAlertService';
 
 export interface AuditRecordInput {
   actorUid?: string | null;
@@ -87,6 +88,9 @@ export async function recordAuditLog(input: AuditRecordInput): Promise<void> {
     outcome: input.outcome,
     requestId: input.requestId,
   });
+
+  // Owner alerting is fire-and-forget and can never fail or delay the audit write.
+  void notifySecurityEvent(input);
 
   const sb = getSupabaseServerClient();
   if (!sb) return;

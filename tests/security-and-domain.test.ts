@@ -1,3 +1,4 @@
+import { MemoryRateLimitStore, setRateLimitStore } from '../server/utils/rateLimitStore';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -766,6 +767,7 @@ async function main() {
         ['POST', '/api/platform/hospitals/generate-id', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['GET', '/api/platform/audit-logs', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['GET', '/api/platform/audit-logs/verify', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
+        ['GET', '/api/platform/security-activity', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         ['GET', '/api/health/details', ['admin', 'reception', 'doctor', 'pharmacist', 'patient']],
         // staff-only clinical routes
         ['POST', `${AB}/queues/${uuid}/enqueue`, ['patient']],
@@ -1498,6 +1500,8 @@ async function main() {
     });
 
     await runTest('Area C & F: Independent branch membership management, Analytics CSV export & Storage floor-plan RBAC enforced', async () => {
+      // The shared in-process app has issued >200 requests this minute; start this block with a fresh global window.
+      setRateLimitStore(new MemoryRateLimitStore());
       // Cross-hospital admin cannot manage Hospital B branch memberships
       const crossBranchAssign = await reqJson(`/api/hospitals/${HOSP_B}/branch-memberships`, {
         method: 'POST',

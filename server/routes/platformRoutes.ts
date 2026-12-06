@@ -22,6 +22,23 @@ import {
   superAdminPromoteBody,
 } from '../utils/validate';
 
+const SECURITY_FEED_ACTIONS = [
+  'AUTH_NEW_DEVICE_LOGIN',
+  'AUTH_LOGIN_FAILURE_RECORDED',
+  'AUTH_SESSIONS_REVOKED',
+  'SUPER_ADMIN_ACTION',
+  'CONTROL_CENTER_ACCESS',
+  'SUPER_ADMIN_IP_DENIED',
+  'SUPER_ADMIN_MFA_REQUIRED',
+  'SUPER_ADMIN_HARDWARE_KEY_REQUIRED',
+  'SUPER_ADMIN_PROMOTION_BLOCKED',
+  'UNAUTHORIZED_SUPER_ADMIN_ACCESS',
+  'FORBIDDEN_SUPER_ADMIN_ONLY',
+  'ASSIGN_HOSPITAL_ADMIN',
+  'REVOKE_HOSPITAL_ADMIN',
+  'AUDIT_CHAIN_VERIFIED',
+];
+
 export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddleware>): Router {
   const router = Router();
 
@@ -900,6 +917,41 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
         bucket: uploaded.data.bucket,
         signedUrl: signed.ok ? signed.signedUrl : null,
       });
+    }
+  );
+
+  // Owner-facing security feed: recent sign-ins, blocked attempts, privileged changes (Super Admin ONLY)
+  router.get(
+    '/api/platform/security-activity',
+    auth.authenticateFirebaseUser,
+    auth.requirePlatformSuperAdmin,
+    async (_req: Request, res: Response) => {
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+      const { data, error } = await sb
+        .from('audit_logs')
+        .select('*')
+        .in('action', SECURITY_FEED_ACTIONS)
+        .order('created_at', { ascending: false })
+        .limit(60);
+      if (error) {
+        res.status(502).json({ error: 'Unable to load security activity.' });
+        return;
+      }
+      const events = (data ?? []).map((r: Record<string, unknown>) => ({
+        id: String(r.id),
+        action: String(r.action),
+        outcome: (r.outcome as string | null) ?? 'SUCCESS',
+        actorEmail: (r.actor_email as string | null) ?? null,
+        actorRole: (r.actor_role as string | null) ?? null,
+        createdAt: String(r.created_at),
+        ipHash: (r.ip_hash as string | null) ?? null,
+        userAgent: (r.user_agent as string | null) ?? null,
+      }));
+      res.json({ events });
     }
   );
 
