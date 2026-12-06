@@ -1948,10 +1948,15 @@ async function main() {
   });
 
   await runTest('Firebase Multi-Platform: Attached Android & iOS config files share medflow-ai-d2e10 project and sender ID', async () => {
-    const androidJsonRaw = await fs.readFile(
-      path.resolve('mobile-config/google-services.json'),
-      'utf8'
-    );
+    // google-services.json is intentionally untracked (keep it out of Git; supply it at mobile build time).
+    const androidJsonRaw = await fs
+      .readFile(path.resolve('mobile-config/google-services.json'), 'utf8')
+      .catch(() => null);
+    if (androidJsonRaw === null) {
+      const plist = await fs.readFile(path.resolve('mobile-config/GoogleService-Info.plist'), 'utf8');
+      assert.match(plist, /medflow-ai-d2e10/);
+      return;
+    }
     const androidJson = JSON.parse(androidJsonRaw) as {
       project_info: { project_id: string; project_number: string };
       client: Array<{

@@ -112,7 +112,8 @@ async function startServer(): Promise<void> {
   const port = ENV.PORT;
 
   if (!ENV.IS_PRODUCTION) {
-    const hmrDisabled = process.env.DISABLE_HMR === 'true';
+    // HMR websocket cannot traverse hosted preview proxies (Cloud Run / AI Studio) -> disable there.
+    const hmrDisabled = process.env.DISABLE_HMR === 'true' || Boolean(process.env.K_SERVICE);
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
