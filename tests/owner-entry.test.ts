@@ -28,11 +28,14 @@ const get = (url: string) => fetch(url, { redirect: 'manual' });
 async function main() {
   console.log('\nOwner entrance suite\n');
 
-  await t('Rejects weak/invalid secret paths (ignored, feature off)', () => {
+  await t('Validates secret paths and normalizes bare secrets missing a leading slash', () => {
     assert.equal(getOwnerLoginPath('/short'), null);
-    assert.equal(getOwnerLoginPath('no-slash-prefix-123456'), null);
+    assert.equal(getOwnerLoginPath('short'), null);
     assert.equal(getOwnerLoginPath('/has space and ?chars'), null);
+    assert.equal(getOwnerLoginPath('/super-admin/login'), null);
+    assert.equal(getOwnerLoginPath('none'), null);
     assert.equal(getOwnerLoginPath(''), null);
+    assert.equal(getOwnerLoginPath('no-slash-prefix-123456'), '/no-slash-prefix-123456');
     assert.equal(getOwnerLoginPath(SECRET), SECRET);
   });
 

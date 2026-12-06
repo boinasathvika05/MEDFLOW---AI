@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { logStructured } from '../utils/logger';
 
@@ -14,17 +15,29 @@ import { logStructured } from '../utils/logger';
  */
 
 const VALID = /^\/[A-Za-z0-9_\-/]{11,}$/;
+const DISABLED_PLACEHOLDERS = new Set(['none', 'null', 'undefined', 'false', 'off', 'disabled']);
+const warnedInvalidConfigs = new Set<string>();
 
 export function getOwnerLoginPath(raw = process.env.SUPER_ADMIN_LOGIN_PATH): string | null {
-  const v = (raw || '').trim().replace(/\/+$/, '');
-  if (!v) return null;
-  if (!VALID.test(v)) {
-    logStructured('error', 'owner_login_path_invalid', {
-      hint: 'SUPER_ADMIN_LOGIN_PATH must start with / and be at least 12 characters of letters, digits, - _ /. Ignoring it.',
-    });
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed || DISABLED_PLACEHOLDERS.has(trimmed.toLowerCase())) return null;
+
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (
+    !VALID.test(normalized) ||
+    normalized.includes('//') ||
+    normalized.toLowerCase() === '/super-admin/login'
+  ) {
+    const fingerprint = crypto.createHash('sha256').update(trimmed).digest('hex').slice(0, 12);
+    if (!warnedInvalidConfigs.has(fingerprint)) {
+      warnedInvalidConfigs.add(fingerprint);
+      logStructured('warn', 'owner_login_path_invalid', {
+        hint: 'SUPER_ADMIN_LOGIN_PATH must be at least 12 characters of letters, digits, - _ / (optional leading /). Ignoring it.',
+      });
+    }
     return null;
   }
-  return v;
+  return normalized;
 }
 
 /** Injects the client flags just before </head>. No flags when no secret path is configured. */
