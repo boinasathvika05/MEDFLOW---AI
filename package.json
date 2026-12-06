@@ -46,5 +46,11 @@
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
+  },
+  "resolutions": {
+    "@grpc/grpc-js": "^1.13.6"
   }
 }
