@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx tests/phase1-identity-sessions.test.ts && tsx tests/phase2-authorization-isolation.test.ts && tsx tests/phase3-input-safety-injection.test.ts && tsx tests/phase4-feature-protections.test.ts && tsx tests/phase5-infra-hardening.test.ts && tsx tests/security-and-domain.test.ts && tsx tests/rate-limit-store.test.ts && tsx tests/security-alerts.test.ts && tsx tests/owner-entry.test.ts && tsx tests/demo-environment.test.ts && tsx tests/migration-chain.test.ts && tsx tests/postgres-rls-integration.test.ts",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
-    "build:migrations-bundle": "node scripts/build-migrations-bundle.mjs"
+    "build:migrations-bundle": "node scripts/build-migrations-bundle.mjs",
+    "smoke": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
