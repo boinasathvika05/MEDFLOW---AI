@@ -87,6 +87,19 @@ async function main() {
     await pg.close();
   });
 
+  await test('drifted DB (002 applied from an older variant, composite constraints missing): 004 self-heals', async () => {
+    const pg = await fresh();
+    for (const f of files.slice(0, 3)) await apply(pg, f);
+    const cons = await pg.query<{ t: string; c: string }>(
+      `select conrelid::regclass::text t, conname c from pg_constraint where connamespace='public'::regnamespace and (conname like 'uq\\_%' or conname like 'fk\\_%')`
+    );
+    for (const c of cons.rows) await pg.exec(`alter table ${c.t} drop constraint if exists ${c.c} cascade`);
+    for (const f of files.slice(3)) await apply(pg, f);
+    const r = await pg.query<{ n: number }>(`select count(*)::int n from pg_constraint where conname='uq_hospital_branches_hospital_id_id'`);
+    assert.equal(r.rows[0].n, 1);
+    await pg.close();
+  });
+
   await test('all-in-one and catchup bundles equal concatenation of migrations (no drift)', async () => {
     const bundle = await fs.readFile(path.resolve('supabase/ALL_MIGRATIONS_001_to_010.sql'), 'utf8');
     const catchup = await fs.readFile(path.resolve('supabase/MIGRATIONS_004_to_010_CATCHUP.sql'), 'utf8');
