@@ -157,12 +157,15 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function isSupabaseAdminConfigured(): boolean {
+  const supabaseUrl =
+    normalizeSupabaseOriginUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) ||
+    ENV.SUPABASE_URL;
   const rawKey = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     ENV.SUPABASE_SERVICE_ROLE_KEY ||
     ''
   ).trim();
-  if (!ENV.SUPABASE_URL || rawKey.length <= 20) return false;
+  if (!supabaseUrl || rawKey.length <= 20) return false;
   const detectedRole = getSupabaseKeyRole(rawKey);
   // Never allow an anon/publishable or user-authenticated token to masquerade as service_role
   if (detectedRole === 'anon' || detectedRole === 'authenticated' || detectedRole === 'unconfigured') {
@@ -219,9 +222,17 @@ export function getSupabaseServerClient(): SupabaseClient | null {
   if (testServiceClientOverride !== undefined) {
     return testServiceClientOverride;
   }
-  if (!isSupabaseAdminConfigured() || !ENV.SUPABASE_URL) return null;
+  const supabaseUrl =
+    normalizeSupabaseOriginUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) ||
+    ENV.SUPABASE_URL;
+  const serviceRoleKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    ENV.SUPABASE_SERVICE_ROLE_KEY ||
+    ''
+  ).trim();
+  if (!isSupabaseAdminConfigured() || !supabaseUrl || !serviceRoleKey) return null;
   if (!cachedServiceClient) {
-    cachedServiceClient = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_SERVICE_ROLE_KEY, {
+    cachedServiceClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
