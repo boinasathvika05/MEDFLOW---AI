@@ -1264,6 +1264,44 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
             )}
           </div>
 
+          {/* First-person walkthrough: real photos of each point, crossfading as the walk plays */}
+          {route?.reachable && route.nodes.length > 0 && (() => {
+            const cur = route.nodes[Math.min(activeStepIdx, route.nodes.length - 1)];
+            const photo = sanitizeDisplayUrl(cur?.landmarkPhotoUrl);
+            const pct = route.nodes.length > 1 ? Math.round((activeStepIdx / (route.nodes.length - 1)) * 100) : 100;
+            return (
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                <style>{`@keyframes mf-walk-in{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:scale(1)}}@keyframes mf-walk-drift{from{transform:scale(1)}to{transform:scale(1.12)}}@media (prefers-reduced-motion:reduce){.mf-walk-img{animation:none!important}}`}</style>
+                <div className="relative h-48 sm:h-64 bg-slate-900 overflow-hidden">
+                  {photo ? (
+                    <div key={`${cur.nodeId}-${activeStepIdx}`} className="absolute inset-0" style={{ animation: 'mf-walk-in 0.6s ease-out' }}>
+                      <img
+                        src={photo}
+                        alt={cur.locationName}
+                        className="mf-walk-img w-full h-full object-cover"
+                        style={{ animation: 'mf-walk-drift 6s ease-out forwards' }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center text-slate-300 text-xs gap-2">
+                      <Camera className="w-4 h-4" /> No photo uploaded for this point yet
+                    </div>
+                  )}
+                  <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/70 to-transparent text-white">
+                    <p className="text-sm font-semibold">{cur.locationName}</p>
+                    <p className="text-[11px] opacity-80">
+                      Point {Math.min(activeStepIdx + 1, route.nodes.length)} of {route.nodes.length}
+                      {cur.description ? ` · ${cur.description}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="h-1 bg-slate-100">
+                  <div className="h-1 bg-[#2563EB] transition-all duration-500" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Turn-by-Turn Instructions + Landmark Photos */}
           {route?.reachable && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
