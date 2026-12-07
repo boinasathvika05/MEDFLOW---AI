@@ -1072,3 +1072,85 @@ export interface SecurityActivityEvent {
 export async function getSecurityActivityApi(): Promise<ApiResponse<{ events: SecurityActivityEvent[] }>> {
   return apiFetch('/api/platform/security-activity');
 }
+
+/* ---------- Patient hospital access (patient requests -> front desk verifies) ---------- */
+
+export interface HospitalDirectoryEntry {
+  id: string;
+  name: string;
+  branches: Array<{ id: string; name: string }>;
+}
+
+export interface MyHospitalRegistration {
+  id: string;
+  hospital_id: string;
+  primary_branch_id: string | null;
+  hospital_mrn: string | null;
+  registration_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REVOKED';
+  active: boolean;
+  requested_at: string | null;
+  decision_reason: string | null;
+  hospitals?: { display_name?: string } | null;
+}
+
+export interface PatientRegistrationRequest {
+  id: string;
+  patient_id: string;
+  hospital_id: string;
+  primary_branch_id: string | null;
+  hospital_mrn: string | null;
+  registration_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REVOKED';
+  active: boolean;
+  requested_at: string | null;
+  approved_at: string | null;
+  decision_reason: string | null;
+  patients?: { id: string; full_name?: string; email?: string; phone?: string } | null;
+}
+
+export async function fetchHospitalDirectoryApi(): Promise<ApiResponse<{ hospitals: HospitalDirectoryEntry[] }>> {
+  return apiFetch('/api/patients/hospital-directory', { method: 'GET' });
+}
+
+export async function fetchMyHospitalRegistrationsApi(): Promise<ApiResponse<{ registrations: MyHospitalRegistration[] }>> {
+  return apiFetch('/api/patients/hospital-registrations', { method: 'GET' });
+}
+
+export async function requestHospitalRegistrationApi(payload: {
+  hospitalId: string;
+  branchId: string;
+}): Promise<ApiResponse<{ status: string; approvalRequired: boolean }>> {
+  return apiFetch('/api/patients/hospital-registrations', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+export async function fetchPatientRegistrationRequestsApi(
+  hospitalId: string,
+  status?: string
+): Promise<ApiResponse<{ registrations: PatientRegistrationRequest[] }>> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  return apiFetch(`/api/hospitals/${encodeURIComponent(hospitalId)}/patient-registrations${qs}`, { method: 'GET' });
+}
+
+export async function decidePatientRegistrationApi(
+  hospitalId: string,
+  registrationId: string,
+  payload: { status: 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REVOKED'; reason?: string; identityVerified?: boolean }
+): Promise<ApiResponse<{ ok: boolean; status: string }>> {
+  return apiFetch(
+    `/api/hospitals/${encodeURIComponent(hospitalId)}/patient-registrations/${encodeURIComponent(registrationId)}/decision`,
+    { method: 'POST', body: JSON.stringify(payload) }
+  );
+}
+
+/** Owner-only: submits the typed secret phrase. Every failure looks identical (404). */
+export async function knockOwnerEntryApi(phrase: string): Promise<boolean> {
+  try {
+    const res = await apiFetch<{ ok: boolean }>('/api/owner-entry/knock', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ phrase }),
+    });
+    return res.ok && res.data?.ok === true;
+  } catch {
+    return false;
+  }
+}

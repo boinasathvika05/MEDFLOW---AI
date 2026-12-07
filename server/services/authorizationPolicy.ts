@@ -1454,6 +1454,13 @@ export const RouteSchemas = {
       reason: z.string().trim().max(300).optional(),
     })
     .strict(),
+  patientRegistrationDecisionBody: z
+    .object({
+      status: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED', 'REVOKED']),
+      reason: z.string().trim().max(300).optional(),
+      identityVerified: z.boolean().optional(),
+    })
+    .strict(),
   branchMembershipBody: z
     .object({
       userUid: z.string().trim().min(1).max(128),

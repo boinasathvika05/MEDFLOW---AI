@@ -68,6 +68,22 @@ access leaves**. After rotating, redeploy.
 
 ---
 
+## 3b. Typed secret phrase (no link anywhere)
+
+1. Set `SUPER_ADMIN_KNOCK_PHRASE` (12+ characters, a long passphrase) in the host. Optionally set `OWNER_COOKIE_SECRET` (random 32+ chars). Redeploy.
+2. Open the public landing page, do not click in any input, type the phrase and press Enter. Nothing appears on screen while you type.
+3. If correct, a 10-minute unlock cookie is set and the super admin login opens. `/control-center` redirects to `/` without that cookie.
+4. A wrong phrase returns an identical 404. Limit: 5 attempts per 15 minutes per IP. Every attempt is audited; a correct one alerts you.
+5. MFA, hardware key and the IP allow-list still apply after the phrase. Change the phrase if anyone could have seen you type it.
+
+## 3c. Patient access to a hospital
+
+1. Patient signs up, then picks hospital and branch. A PENDING request is created, never auto-approved.
+2. Receptionist (own branch) or hospital admin opens "Patient Requests", ticks "identity verified" and approves, or rejects with a reason.
+3. Only after approval does the patient portal open. Suspend/revoke stays with the hospital admin.
+
+---
+
 ## 4. What you will be told, and what to do
 
 | Alert | Meaning | Do |

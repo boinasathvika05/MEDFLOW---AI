@@ -16,3 +16,10 @@ export const isOwnerHidden = (): boolean =>
   readMetaFlag('mf-hide-owner') || (typeof window !== 'undefined' && window.__MF_HIDE_OWNER__ === true);
 export const isOwnerEntry = (): boolean =>
   readMetaFlag('mf-owner-entry') || (typeof window !== 'undefined' && window.__MF_OWNER_ENTRY__ === true);
+
+/* ---- "Type to unlock" (owner secret phrase) ---- */
+let ownerUnlockedClient = false;
+export const isOwnerUnlockedClient = (): boolean => ownerUnlockedClient;
+export const markOwnerUnlockedClient = (): void => {
+  ownerUnlockedClient = true;
+};

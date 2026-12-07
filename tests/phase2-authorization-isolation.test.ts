@@ -67,6 +67,7 @@ const PAT_SUSPENDED = '44444444-4444-4444-8444-444444444404';
 const REG_A1 = '55555555-5555-4555-8555-555555555501';
 const REG_A2 = '55555555-5555-4555-8555-555555555502';
 const REG_B1 = '55555555-5555-4555-8555-555555555503';
+const REG_A1_PENDING = '55555555-5555-4555-8555-555555555504';
 
 const APPT_A1 = '66666666-6666-4666-8666-666666666601';
 const APPT_A2 = '66666666-6666-4666-8666-666666666602';
@@ -224,6 +225,15 @@ function createSeedTables(): Record<string, Row[]> {
         registration_status: 'APPROVED',
         active: true,
         registered_at: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: REG_A1_PENDING,
+        patient_id: PAT_B,
+        hospital_id: HOSP_A,
+        primary_branch_id: BRANCH_A1,
+        registration_status: 'PENDING',
+        active: false,
+        registered_at: '2026-01-03T00:00:00.000Z',
       },
     ],
     appointments: [
@@ -1365,6 +1375,63 @@ async function main() {
       // Pending patient & Suspended doctor blocked (403)
       assert.equal((await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/appointments`, { token: patPend })).status, 403);
       assert.equal((await reqJson(`/api/hospitals/${HOSP_A}/branches/${BRANCH_A1}/appointments`, { token: 'tok-doc-susp-123456789012345' })).status, 403);
+    });
+
+    // -----------------------------------------------------------------------
+    // 5b. Front-desk verification of patient hospital requests
+    // -----------------------------------------------------------------------
+    await runTest('Patient requests: receptionist verifies PENDING patients in their own branch only; admin-only actions stay admin-only', async () => {
+      const recA1 = 'tok-rec-a1-12345678901234567';
+      const pharmA1 = 'tok-pharm-a1-123456789012345';
+      const patA = 'tok-pat-a-123456789012345678';
+      const base = `/api/hospitals/${HOSP_A}/patient-registrations`;
+
+      // Lists only their own branch's requests (never Branch A2 or Hospital B)
+      const list = await reqJson(`${base}?status=PENDING`, { token: recA1 });
+      assert.equal(list.status, 200);
+      const ids = (list.json.registrations as Row[]).map((r) => r.id);
+      assert.ok(ids.includes(REG_A1_PENDING));
+      assert.ok(!ids.includes(REG_A2) && !ids.includes(REG_B1));
+
+      // Non-front-desk roles cannot list or decide
+      assert.equal((await reqJson(base, { token: pharmA1 })).status, 403);
+      assert.equal((await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: patA, body: { status: 'APPROVED', identityVerified: true } })).status, 403);
+
+      // Approval requires the identity-check confirmation; rejection requires a reason
+      const noId = await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status: 'APPROVED' } });
+      assert.equal(noId.status, 400);
+      assert.equal(noId.json.code, 'IDENTITY_VERIFICATION_REQUIRED');
+      const noReason = await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status: 'REJECTED' } });
+      assert.equal(noReason.status, 400);
+      assert.equal(noReason.json.code, 'REASON_REQUIRED');
+
+      // Receptionists cannot suspend/revoke, cannot touch another branch, and unknown fields are rejected
+      for (const status of ['SUSPENDED', 'REVOKED']) {
+        const r = await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status, reason: 'x' } });
+        assert.equal(r.status, 403);
+        assert.equal(r.json.code, 'FORBIDDEN_RECEPTIONIST_DECISION');
+      }
+      assert.equal((await reqJson(`${base}/${REG_A2}/decision`, { method: 'POST', token: recA1, body: { status: 'APPROVED', identityVerified: true } })).status, 404);
+      assert.equal((await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status: 'APPROVED', identityVerified: true, active: true } })).status, 400);
+
+      // Legitimate approval works once; a decided request can't be re-decided by the front desk
+      const ok = await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status: 'APPROVED', identityVerified: true } });
+      assert.equal(ok.status, 200);
+      assert.equal(ok.json.registration.registration_status, 'APPROVED');
+      assert.equal(ok.json.registration.active, true);
+      const again = await reqJson(`${base}/${REG_A1_PENDING}/decision`, { method: 'POST', token: recA1, body: { status: 'REJECTED', reason: 'changed mind' } });
+      assert.equal(again.status, 409);
+    });
+
+    await runTest('Patient hospital directory: patients only, minimal fields', async () => {
+      const patA = 'tok-pat-a-123456789012345678';
+      const recA1 = 'tok-rec-a1-12345678901234567';
+      const dir = await reqJson('/api/patients/hospital-directory', { token: patA });
+      assert.equal(dir.status, 200);
+      assert.ok(Array.isArray(dir.json.hospitals));
+      assert.ok(!JSON.stringify(dir.json).includes('government'));
+      assert.equal((await reqJson('/api/patients/hospital-directory', { token: recA1 })).status, 403);
+      assert.equal((await reqJson('/api/patients/hospital-directory', {})).status, 401);
     });
 
     // -----------------------------------------------------------------------

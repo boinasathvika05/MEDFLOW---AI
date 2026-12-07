@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ConfirmationResult } from 'firebase/auth';
-import { isOwnerHidden } from '../../lib/ownerEntry';
+import { isOwnerEntry, isOwnerHidden, isOwnerUnlockedClient } from '../../lib/ownerEntry';
 import { AuroraBackground } from '../ui/AuroraBackground';
 import { FloatingField } from '../ui/FloatingField';
 import {
@@ -291,6 +291,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   // === PUBLIC HOSPITAL REGISTRATION & APPLICATION STATUS TRACKER ===
   if (view === 'hospital-register') {
     return <HospitalRegistrationPage onBack={() => navigateAuthView('landing')} />;
+  }
+
+  // When the owner entrance is hidden, the login form only renders after the secret URL or secret phrase was used.
+  // (UI convenience only: the real protection is server-side MFA, IP allow-list and role checks.)
+  if (view === 'super-admin-login' && isOwnerHidden() && !isOwnerEntry() && !isOwnerUnlockedClient()) {
+    return <LandingPage onSelectPortal={handleSelectPortal} />;
   }
 
   // === 1. PLATFORM SUPER ADMIN OWNER LOGIN (Single Immutable Creator Account) ===

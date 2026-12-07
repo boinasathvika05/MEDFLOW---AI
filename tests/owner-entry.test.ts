@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import express from 'express';
 import { AddressInfo } from 'node:net';
-import { createOwnerEntryGate, getOwnerLoginPath, withOwnerFlags } from '../server/middleware/ownerEntry';
+import {
+  OWNER_COOKIE,
+  createControlCenterGate,
+  createOwnerEntryGate,
+  createOwnerKnockRouter,
+  getKnockPhrase,
+  getOwnerLoginPath,
+  issueOwnerCookieValue,
+  phraseMatches,
+  verifyOwnerCookieValue,
+  withOwnerFlags,
+} from '../server/middleware/ownerEntry';
 
 let passed = 0;
 let failed = 0;
@@ -83,6 +94,101 @@ async function main() {
     assert.ok(!body.includes('mf-owner-entry'));
   });
   await off.close();
+
+  // ---- "Type to unlock" secret phrase ----
+  const PHRASE = 'correct horse battery staple 42';
+  await t('Phrase config: too short / placeholder values are ignored; withOwnerFlags hides owner when only a phrase is set', () => {
+    assert.equal(getKnockPhrase('short'), null);
+    assert.equal(getKnockPhrase('none'), null);
+    assert.equal(getKnockPhrase(''), null);
+    assert.equal(getKnockPhrase(PHRASE), PHRASE);
+    process.env.SUPER_ADMIN_KNOCK_PHRASE = PHRASE;
+    delete process.env.SUPER_ADMIN_LOGIN_PATH;
+    assert.ok(withOwnerFlags(HTML, false).includes('mf-hide-owner'));
+  });
+  await t('phraseMatches is exact (case, whitespace, type, length)', () => {
+    assert.equal(phraseMatches(PHRASE, PHRASE), true);
+    assert.equal(phraseMatches(PHRASE.toUpperCase(), PHRASE), false);
+    assert.equal(phraseMatches(PHRASE + ' ', PHRASE), false);
+    assert.equal(phraseMatches(PHRASE.slice(0, -1), PHRASE), false);
+    assert.equal(phraseMatches({ phrase: PHRASE }, PHRASE), false);
+    assert.equal(phraseMatches('x'.repeat(5000), PHRASE), false);
+    assert.equal(phraseMatches(undefined, PHRASE), false);
+  });
+  await t('Unlock cookie: valid, expired, tampered, forged and wrong-phrase cookies', () => {
+    const now = Date.now();
+    const good = issueOwnerCookieValue(PHRASE, now);
+    assert.equal(verifyOwnerCookieValue(good, PHRASE, now + 1000), true);
+    assert.equal(verifyOwnerCookieValue(good, PHRASE, now + 11 * 60 * 1000), false, 'expires after 10 minutes');
+    assert.equal(verifyOwnerCookieValue(good, 'another secret phrase!!', now + 1000), false);
+    const [exp, nonce, sig] = good.split('.');
+    assert.equal(verifyOwnerCookieValue(`${Number(exp) + 999999999}.${nonce}.${sig}`, PHRASE, now + 1000), false, 'extending expiry breaks the signature');
+    assert.equal(verifyOwnerCookieValue(`${exp}.${nonce}.${'0'.repeat(64)}`, PHRASE, now + 1000), false);
+    assert.equal(verifyOwnerCookieValue('1.2.3', PHRASE, now), false);
+    assert.equal(verifyOwnerCookieValue(undefined, PHRASE, now), false);
+    assert.equal(verifyOwnerCookieValue(good, null, now), false);
+  });
+
+  async function serveKnock() {
+    const app = express();
+    app.use(express.json());
+    app.use(createOwnerKnockRouter());
+    app.get('/control-center', createControlCenterGate(), (_req, res) => res.status(200).end('CONTROL-CENTER'));
+    app.get('*', (_req, res) => res.status(200).end('LANDING'));
+    const server = http.createServer(app);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise<void>((r) => server.close(() => r())) };
+  }
+  const knock = serveKnock;
+  const k = await knock();
+  const post = (phrase: unknown) =>
+    fetch(k.base + '/api/owner-entry/knock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phrase }) });
+
+  await t('Wrong phrase: 404, no cookie, same answer as a malformed request (nothing to distinguish)', async () => {
+    const r = await post('definitely not the phrase');
+    assert.equal(r.status, 404);
+    assert.equal(r.headers.get('set-cookie'), null);
+    assert.deepEqual(await r.json(), { ok: false });
+  });
+  await t('Correct phrase: sets a signed HttpOnly SameSite=Strict cookie that opens /control-center', async () => {
+    const r = await post(PHRASE);
+    assert.equal(r.status, 200);
+    const cookie = r.headers.get('set-cookie') || '';
+    assert.ok(cookie.startsWith(OWNER_COOKIE + '='));
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Strict/);
+    const pair = cookie.split(';')[0];
+    assert.equal(await (await fetch(k.base + '/control-center', { headers: { cookie: pair }, redirect: 'manual' })).text(), 'CONTROL-CENTER');
+    // status endpoint reports the unlock only for that browser
+    assert.deepEqual(await (await fetch(k.base + '/api/owner-entry/status', { headers: { cookie: pair } })).json(), { unlocked: true });
+    assert.deepEqual(await (await fetch(k.base + '/api/owner-entry/status')).json(), { unlocked: false });
+  });
+  await t('/control-center looks nonexistent without a valid cookie (redirects to landing), incl. forged cookies', async () => {
+    for (const headers of [{}, { cookie: `${OWNER_COOKIE}=1.2.3` }, { cookie: `${OWNER_COOKIE}=${issueOwnerCookieValue('attacker guessed phrase', Date.now())}` }]) {
+      const r = await fetch(k.base + '/control-center', { headers: headers as Record<string, string>, redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), '/');
+    }
+  });
+  await t('Brute force is throttled: only 5 guesses per 15 minutes per IP, then 429', async () => {
+    // 2 knocks used above; allow 3 more, the 6th overall must be refused
+    for (let i = 0; i < 3; i++) assert.equal((await post('guess number ' + i + ' of many')).status, 404);
+    const blocked = await post(PHRASE);
+    assert.equal(blocked.status, 429, 'even the correct phrase is refused while rate limited');
+    assert.equal(blocked.headers.get('set-cookie'), null);
+  });
+  await k.close();
+
+  await t('With no phrase configured the knock endpoint is inert and /control-center is open (unchanged behaviour)', async () => {
+    delete process.env.SUPER_ADMIN_KNOCK_PHRASE;
+    delete process.env.SUPER_ADMIN_LOGIN_PATH;
+    const k2 = await knock();
+    const r = await fetch(k2.base + '/api/owner-entry/knock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phrase: PHRASE }) });
+    assert.ok(r.status === 404 || r.status === 429);
+    assert.equal(r.headers.get('set-cookie'), null);
+    assert.equal(await (await fetch(k2.base + '/control-center')).text(), 'CONTROL-CENTER');
+    await k2.close();
+  });
 
   console.log(`\nOwner entrance suite: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);

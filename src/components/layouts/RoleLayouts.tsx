@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { PatientAccessRequestsModule } from '../receptionist/PatientAccessRequestsModule';
+import { PatientHospitalAccessGate } from '../patient/PatientHospitalAccessGate';
 import {
   Activity,
   BarChart3,
@@ -143,6 +145,7 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
       { id: 'doctors', label: 'Doctors', icon: Stethoscope },
       { id: 'staff', label: 'Staff Management', icon: UserCheck },
       { id: 'patients', label: 'Patients', icon: Users },
+      { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
     ],
   },
   {
@@ -182,6 +185,7 @@ const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
     label: 'Front Desk',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
       { id: 'patient-registration', label: 'Patient Registration', icon: UserPlus },
       { id: 'patient-search', label: 'Patient Search', icon: Search },
     ],
@@ -783,6 +787,8 @@ export const AdminLayout: React.FC = () => {
         return <StaffManagementModule />;
       case 'patients':
         return <PatientsModule />;
+      case 'patient-requests':
+        return <PatientAccessRequestsModule hospitalId={session?.hospitalId ?? activeHospital.id} isAdmin />;
       case 'appointments':
         return <AppointmentsModule />;
       case 'walkins':
@@ -1004,6 +1010,7 @@ export const PatientLayout: React.FC = () => {
   ).length;
 
   return (
+    <PatientHospitalAccessGate>
     <PortalShell
       portalLabel="Patient Portal"
       userName={session?.name ?? 'Patient'}
@@ -1043,5 +1050,6 @@ export const PatientLayout: React.FC = () => {
     >
       <PatientPortal activeTab={activeTab} onNavigateTab={setActiveTab} />
     </PortalShell>
+    </PatientHospitalAccessGate>
   );
 };

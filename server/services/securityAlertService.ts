@@ -63,6 +63,8 @@ const IMMEDIATE: Record<string, { severity: AlertSeverity; title: string }> = {
   UNAUTHORIZED_SUPER_ADMIN_ACCESS: { severity: 'CRITICAL', title: 'Non-owner tried to use super admin endpoints' },
   CONTROL_CENTER_UNAUTHORIZED_ACCESS: { severity: 'CRITICAL', title: 'Non-owner tried to open the control center' },
   FORBIDDEN_SUPER_ADMIN_ONLY: { severity: 'HIGH', title: 'Non-super-admin tried a super-admin-only route' },
+  OWNER_KNOCK_SUCCESS: { severity: 'HIGH', title: 'Owner secret phrase was used to unlock the super admin entrance' },
+  OWNER_KNOCK_FAILED: { severity: 'INFO', title: 'Someone typed a wrong owner secret phrase' },
   ASSIGN_HOSPITAL_ADMIN: { severity: 'INFO', title: 'A hospital admin was assigned' },
   REVOKE_HOSPITAL_ADMIN: { severity: 'INFO', title: 'A hospital admin was revoked' },
   AUTH_SESSIONS_REVOKED: { severity: 'INFO', title: 'Sessions were revoked (sign out everywhere)' },

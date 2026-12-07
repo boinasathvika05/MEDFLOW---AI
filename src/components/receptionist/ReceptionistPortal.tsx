@@ -1,3 +1,4 @@
+import { PatientAccessRequestsModule } from './PatientAccessRequestsModule';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -717,6 +718,10 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
   // =========================================================================
   // 3. FRONT DESK — PATIENT SEARCH (Demographics & Visits ONLY — No Clinical Notes/Records)
   // =========================================================================
+  if (activeTab === 'patient-requests') {
+    return <PatientAccessRequestsModule hospitalId={branchHospitalId} />;
+  }
+
   if (activeTab === 'patient-search') {
     const q = patientSearch.trim().toLowerCase();
     const matchedPatients = state.patients.filter(

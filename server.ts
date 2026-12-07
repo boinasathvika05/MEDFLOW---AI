@@ -4,7 +4,12 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createOwnerEntryGate, withOwnerFlags } from './server/middleware/ownerEntry';
+import {
+  createControlCenterGate,
+  createOwnerEntryGate,
+  createOwnerKnockRouter,
+  withOwnerFlags,
+} from './server/middleware/ownerEntry';
 import { startAuditChainWatchdog } from './server/services/auditWatchdog';
 import { createAppCheckMiddleware } from './server/middleware/appCheck';
 import { ENV, assertProductionSecurityConfig } from './server/config/env';
@@ -85,6 +90,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   // Mount domain routers
   app.use(createHealthRouter(auth));
   app.use(createDemoRouter());
+  app.use(createOwnerKnockRouter());
   app.use(createAuthRouter(auth));
   app.use(createWorkspaceRouter(auth));
   app.use(createPlatformRouter(auth));
@@ -134,7 +140,7 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
 
     // Serve the separately deployable MediFlow Control Center frontend at /control-center
-    app.get(['/control-center', '/control-center/*'], async (req, res, next) => {
+    app.get(['/control-center', '/control-center/*'], createControlCenterGate(), async (req, res, next) => {
       try {
         const htmlPath = path.resolve(__dirname, 'control-center.html');
         const raw = fs.readFileSync(htmlPath, 'utf-8');
@@ -163,7 +169,7 @@ async function startServer(): Promise<void> {
     app.use(createOwnerEntryGate(readIndex));
     app.use(express.static(distPath, { index: false, maxAge: '1h' }));
 
-    app.get(['/control-center', '/control-center/*'], (_req, res) => {
+    app.get(['/control-center', '/control-center/*'], createControlCenterGate(), (_req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       res.sendFile(path.join(distPath, 'control-center.html'));
     });

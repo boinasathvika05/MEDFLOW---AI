@@ -19,6 +19,7 @@ export type SuperAdminTab =
 
 export type ReceptionistTab =
   | 'dashboard'
+  | 'patient-requests'
   | 'patient-registration'
   | 'patient-search'
   | 'book-appointment'
@@ -50,6 +51,7 @@ export type AdminTab =
   | 'departments'
   | 'doctors'
   | 'staff'
+  | 'patient-requests'
   | 'patients'
   | 'appointments'
   | 'walkins'

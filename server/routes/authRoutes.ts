@@ -67,6 +67,16 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     maxRequests: 15,
     keyPrefix: 'auth-otp-preflight',
   });
+  const patientDecisionLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 60,
+    keyPrefix: 'patient-decision',
+  });
+  const hospitalDirectoryLimiter = createRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 30,
+    keyPrefix: 'patient-hospital-directory',
+  });
   const patientSelfRegLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     maxRequests: 20,
@@ -1096,6 +1106,44 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
     }
   );
 
+  // Patients choose which hospital to join. Returns ONLY approved + operational hospitals and their active branches,
+  // with the minimum fields needed to pick one (no registration numbers, documents, contacts or staff).
+  router.get(
+    '/api/patients/hospital-directory',
+    auth.authenticateFirebaseUser,
+    hospitalDirectoryLimiter,
+    auth.authorize('patient:request_hospital_registration'),
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (_req: Request, res: Response) => {
+      const sb = getSupabaseServerClient();
+      if (!sb) {
+        res.status(503).json({ error: 'PostgreSQL database is not configured.' });
+        return;
+      }
+      const { data, error } = await sb
+        .from('hospitals')
+        .select('id, display_name, hospital_branches(id, name, active)')
+        .eq('onboarding_status', 'APPROVED')
+        .eq('operational_active', true)
+        .order('display_name', { ascending: true })
+        .limit(200);
+      if (error) {
+        res.status(502).json({ error: 'Unable to load the hospital directory.' });
+        return;
+      }
+      const hospitals = (data ?? [])
+        .map((h: any) => ({
+          id: h.id as string,
+          name: h.display_name as string,
+          branches: ((h.hospital_branches ?? []) as Array<{ id: string; name: string; active: boolean }>)
+            .filter((b) => b.active)
+            .map((b) => ({ id: b.id, name: b.name })),
+        }))
+        .filter((h) => h.branches.length > 0);
+      res.json({ hospitals });
+    }
+  );
+
   router.post(
     '/api/patients/hospital-registrations',
     auth.authenticateFirebaseUser,
@@ -1223,7 +1271,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.get(
     '/api/hospitals/:hospitalId/patient-registrations',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireHospitalRole(['hospital_admin', 'receptionist'], { allowSuperAdmin: true }),
     validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.patientRegListQuery }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -1245,7 +1293,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         .order('registered_at', { ascending: false });
 
       if (user.platformRole !== 'platform_super_admin') {
-        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin', 'receptionist']);
         if (!scope.allBranches) {
           if (scope.branchIds.length === 0) {
             res.json({ hospitalId, registrations: [] });
@@ -1273,11 +1321,12 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
   router.post(
     '/api/hospitals/:hospitalId/patient-registrations/:registrationId/decision',
     auth.authenticateFirebaseUser,
-    auth.requireHospitalRole(['hospital_admin'], { allowSuperAdmin: true }),
+    auth.requireHospitalRole(['hospital_admin', 'receptionist'], { allowSuperAdmin: true }),
+    patientDecisionLimiter,
     validateRequest({
       params: RouteSchemas.hospitalRegistrationParams,
       query: RouteSchemas.emptyQuery,
-      body: RouteSchemas.membershipDecisionBody,
+      body: RouteSchemas.patientRegistrationDecisionBody,
     }),
     async (req: Request, res: Response) => {
       const user = req.authUser!;
@@ -1294,7 +1343,7 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
 
       const { data: existingReg } = await sb
         .from('patient_hospital_registrations')
-        .select('id, hospital_id, primary_branch_id, patient_id')
+        .select('id, hospital_id, primary_branch_id, patient_id, registration_status')
         .eq('id', registrationId)
         .eq('hospital_id', hospitalId)
         .maybeSingle();
@@ -1304,8 +1353,17 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         return;
       }
 
+      // Nobody (not even staff) may decide their own patient registration.
+      if (user.patientId && existingReg.patient_id === user.patientId) {
+        res.status(403).json({
+          error: 'Forbidden: you cannot decide your own patient registration.',
+          code: 'FORBIDDEN_SELF_DECISION',
+        });
+        return;
+      }
+
       if (user.platformRole !== 'platform_super_admin') {
-        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        const scope = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin', 'receptionist']);
         if (
           !scope.allBranches &&
           (!existingReg.primary_branch_id || !scope.branchIds.includes(existingReg.primary_branch_id))
@@ -1313,6 +1371,40 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
           res.status(404).json({ error: 'Patient hospital registration not found in your authorized branch.' });
           return;
         }
+
+        // Receptionists verify identity at the front desk: they may only APPROVE or REJECT a PENDING request.
+        // Suspending / revoking an existing patient stays with Hospital Admin.
+        const isAdminHere = getAuthorizedBranchScopeForHospital(user, hospitalId, ['hospital_admin']);
+        const adminCoversBranch =
+          isAdminHere.allBranches ||
+          (existingReg.primary_branch_id ? isAdminHere.branchIds.includes(existingReg.primary_branch_id) : false);
+        if (!adminCoversBranch) {
+          if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+            res.status(403).json({
+              error: 'Forbidden: front-desk staff may only approve or reject new patient requests.',
+              code: 'FORBIDDEN_RECEPTIONIST_DECISION',
+            });
+            return;
+          }
+          if (existingReg.registration_status !== 'PENDING') {
+            res.status(409).json({
+              error: 'Only PENDING requests can be decided by front-desk staff.',
+              code: 'REGISTRATION_NOT_PENDING',
+            });
+            return;
+          }
+          if (decision === 'APPROVED' && req.body.identityVerified !== true) {
+            res.status(400).json({
+              error: 'Confirm that you verified the patient\'s identity before approving.',
+              code: 'IDENTITY_VERIFICATION_REQUIRED',
+            });
+            return;
+          }
+        }
+      }
+      if (decision === 'REJECTED' && !reason) {
+        res.status(400).json({ error: 'A reason is required when rejecting a request.', code: 'REASON_REQUIRED' });
+        return;
       }
 
       const nowIso = new Date().toISOString();
@@ -1353,7 +1445,13 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         branchId: data.primary_branch_id,
         outcome: 'SUCCESS',
         requestId: req.requestId,
-        details: { patientId: data.patient_id, decision, reason },
+        details: {
+          patientId: data.patient_id,
+          decision,
+          reason,
+          identityVerified: req.body.identityVerified === true,
+          decidedAs: user.platformRole,
+        },
       });
 
       res.json({ ok: true, registration: data, status: decision });

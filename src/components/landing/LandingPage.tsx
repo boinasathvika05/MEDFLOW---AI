@@ -30,6 +30,8 @@ import {
   HeroDashboardPreview,
   PatientPreviewCard,
 } from './LandingPreviews';
+import { isOwnerHidden } from '../../lib/ownerEntry';
+import { useOwnerKnock } from '../../lib/useOwnerKnock';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { PRIMARY_DEMO_ACCOUNTS_BY_ROLE } from '../../data/demoAccounts';
 import { useDemoAccountLogin } from '../demo/DemoWorkflowBar';
@@ -135,6 +137,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
     setMobileMenuOpen(false);
     onSelectPortal(portal);
   };
+
+  // The platform-owner entrance is never advertised in production or when the owner is hidden.
+  // The owner reaches it by typing the secret phrase (see useOwnerKnock) or via the secret URL.
+  const showOwnerLinks = !(isOwnerHidden() || import.meta.env.PROD);
+  useOwnerKnock(() => onSelectPortal('super-admin-login'));
 
   const launchDemoRole = (role: UserRole) => {
     setPortalModalOpen(false);
@@ -398,7 +405,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                         { role: 'pharmacist' as UserRole, label: 'Pharmacist', actor: 'Rahul Verma' },
                         { role: 'patient' as UserRole, label: 'Patient', actor: 'Kiran Kumar' },
                       ] as const
-                    ).map((item) => (
+                    )
+                      .filter((item) => showOwnerLinks || item.role !== 'super-admin')
+                      .map((item) => (
                       <button
                         key={item.role}
                         type="button"
@@ -725,14 +734,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             >
               Patient
             </button>
-            <button
-              type="button"
-              onClick={() => openPortal('super-admin-login')}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-[#0F172A] transition-colors"
-            >
-              <Lock className="w-3 h-3" />
-              Platform Owner
-            </button>
+            {showOwnerLinks && (
+              <button
+                type="button"
+                onClick={() => openPortal('super-admin-login')}
+                className="inline-flex items-center gap-1 text-slate-400 hover:text-[#0F172A] transition-colors"
+              >
+                <Lock className="w-3 h-3" />
+                Platform Owner
+              </button>
+            )}
           </div>
         </div>
       </footer>
@@ -878,6 +889,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       Submit verification documents for onboarding
                     </p>
                   </button>
+                  {showOwnerLinks && (
                   <div className="p-3 rounded-xl mf-glass-banner text-left flex items-center justify-between gap-2">
                     <button
                       type="button"
@@ -902,6 +914,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       </button>
                     )}
                   </div>
+                  )}
                 </div>
               </div>
             </motion.div>
