@@ -111,6 +111,44 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   return app;
 }
 
+/**
+ * Production static + SPA serving, shared by the long-running server and the Vercel function.
+ * Owner entrance / control-center gates run before static files and the SPA fallback.
+ */
+export function attachProductionStatic(app: Express): void {
+  const candidates = [
+    path.resolve(process.cwd(), 'dist'),
+    path.resolve(__dirname, 'dist'),
+    path.resolve(__dirname, '..', 'dist'),
+  ];
+  const distPath = candidates.find((p) => fs.existsSync(path.join(p, 'index.html'))) ?? candidates[0];
+  const readIndex = async () => fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+  // Secret owner entrance must run before static files / SPA fallback (no-op unless SUPER_ADMIN_LOGIN_PATH is set)
+  app.use(createOwnerEntryGate(readIndex));
+  // Hashed build assets are immutable: let a CDN cache them (needed when served from a function)
+  app.use('/assets', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    next();
+  });
+  app.use(express.static(distPath, { index: false, maxAge: '1h' }));
+
+  app.get(['/control-center', '/control-center/*'], createControlCenterGate(), (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(distPath, 'control-center.html'));
+  });
+
+  app.get('*', async (_req, res, next) => {
+    try {
+      res
+        .status(200)
+        .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        .end(withOwnerFlags(await readIndex(), false));
+    } catch (err) {
+      next(err);
+    }
+  });
+}
+
 async function startServer(): Promise<void> {
   assertProductionSecurityConfig();
   const app = createApp();
@@ -163,27 +201,7 @@ async function startServer(): Promise<void> {
       }
     });
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    const readIndex = async () => fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
-    // Secret owner entrance must run before static files / SPA fallback (no-op unless SUPER_ADMIN_LOGIN_PATH is set)
-    app.use(createOwnerEntryGate(readIndex));
-    app.use(express.static(distPath, { index: false, maxAge: '1h' }));
-
-    app.get(['/control-center', '/control-center/*'], createControlCenterGate(), (_req, res) => {
-      res.setHeader('Cache-Control', 'no-store');
-      res.sendFile(path.join(distPath, 'control-center.html'));
-    });
-
-    app.get('*', async (_req, res, next) => {
-      try {
-        res
-          .status(200)
-          .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-          .end(withOwnerFlags(await readIndex(), false));
-      } catch (err) {
-        next(err);
-      }
-    });
+    attachProductionStatic(app);
   }
 
   startAuditChainWatchdog();
