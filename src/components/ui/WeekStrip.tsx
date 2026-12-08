@@ -16,9 +16,8 @@ export function toIsoDate(d: Date): string {
 }
 
 /**
- * Week-strip date picker. The selected day is a capsule that springs between
- * days; today gets a ring. Works with ISO `YYYY-MM-DD` strings so it is a drop-in
- * for <input type="date">. `min` disables earlier days.
+ * Full month calendar date picker (drop-in for the old week strip; same props).
+ * Works with ISO `YYYY-MM-DD` strings. `min`/`max` disable days outside the range.
  */
 export const WeekStrip: React.FC<{
   value: string;
@@ -33,51 +32,80 @@ export const WeekStrip: React.FC<{
     const [y, m, d] = (value || toIsoDate(new Date())).split('-').map(Number);
     return new Date(y, (m || 1) - 1, d || 1);
   }, [value]);
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(selected));
+  const [monthStart, setMonthStart] = useState(
+    () => new Date(selected.getFullYear(), selected.getMonth(), 1)
+  );
   const todayIso = toIsoDate(new Date());
 
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(weekStart);
-    d.setDate(weekStart.getDate() + i);
+  const gridStart = startOfWeek(monthStart);
+  const days = Array.from({ length: 42 }, (_, i) => {
+    const d = new Date(gridStart);
+    d.setDate(gridStart.getDate() + i);
     return d;
   });
-  const shift = (n: number) => {
-    const d = new Date(weekStart);
-    d.setDate(d.getDate() + n * 7);
-    setWeekStart(d);
-  };
-  const monthLabel = days[3].toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const shift = (n: number) => setMonthStart(new Date(monthStart.getFullYear(), monthStart.getMonth() + n, 1));
+  const monthLabel = monthStart.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const selLabel = selected.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+  const minMonth = min ? min.slice(0, 7) : null;
+  const maxMonth = max ? max.slice(0, 7) : null;
+  const curMonthKey = toIsoDate(monthStart).slice(0, 7);
 
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white p-3 ${className}`}>
+    <div className={`rounded-2xl border border-slate-200 bg-white p-3 w-full ${className}`}>
       <div className="flex items-center justify-between mb-2 px-1">
-        <p className="text-xs font-bold text-[#0F172A]">{monthLabel}</p>
+        <p className="text-sm font-bold text-[#0F172A]">{monthLabel}</p>
         <div className="flex gap-1">
-          <button type="button" onClick={() => shift(-1)} aria-label="Previous week" className="p-1 rounded-lg text-slate-500 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={() => shift(-1)}
+            disabled={Boolean(minMonth && curMonthKey <= minMonth)}
+            aria-label="Previous month"
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+          >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <button type="button" onClick={() => shift(1)} aria-label="Next week" className="p-1 rounded-lg text-slate-500 hover:bg-slate-100">
+          <button
+            type="button"
+            onClick={() => shift(1)}
+            disabled={Boolean(maxMonth && curMonthKey >= maxMonth)}
+            aria-label="Next month"
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+          >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-7 gap-1 rounded-xl bg-slate-50 p-1">
+      <div className="grid grid-cols-7 gap-1 mb-1">
+        {DAY_LETTERS.map((l, i) => (
+          <span key={i} className="text-center text-[10px] font-semibold text-slate-400">
+            {l}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
         {days.map((d) => {
           const iso = toIsoDate(d);
           const active = iso === value;
-          const disabled = (min && iso < min) || (max && iso > max);
+          const inMonth = d.getMonth() === monthStart.getMonth();
+          const disabled = Boolean((min && iso < min) || (max && iso > max));
           return (
             <button
               key={iso}
               type="button"
-              disabled={Boolean(disabled)}
-              onClick={() => onChange(iso)}
+              disabled={disabled}
+              onClick={() => {
+                onChange(iso);
+                if (!inMonth) setMonthStart(new Date(d.getFullYear(), d.getMonth(), 1));
+              }}
               aria-pressed={active}
               aria-label={d.toDateString()}
-              className={`relative flex flex-col items-center gap-0.5 py-1.5 rounded-full disabled:opacity-30 ${
-                active ? 'text-white' : 'text-slate-600 hover:bg-white'
-              }`}
+              className={`relative aspect-square flex items-center justify-center rounded-full text-sm font-semibold tabular-nums disabled:opacity-30 disabled:cursor-not-allowed ${
+                active
+                  ? 'text-white'
+                  : inMonth
+                    ? 'text-slate-700 hover:bg-slate-100'
+                    : 'text-slate-300 hover:bg-slate-50'
+              } ${!active && iso === todayIso ? 'ring-2 ring-[#2563EB]/50' : ''}`}
             >
               {active && (
                 <motion.span
@@ -86,16 +114,7 @@ export const WeekStrip: React.FC<{
                   transition={{ type: 'spring', stiffness: 420, damping: 26 }}
                 />
               )}
-              <span className={`relative text-[10px] font-semibold ${active ? 'text-blue-100' : 'text-slate-400'}`}>
-                {DAY_LETTERS[d.getDay()]}
-              </span>
-              <span
-                className={`relative text-sm font-bold tabular-nums w-7 h-7 flex items-center justify-center rounded-full ${
-                  !active && iso === todayIso ? 'ring-2 ring-[#2563EB]/50' : ''
-                }`}
-              >
-                {d.getDate()}
-              </span>
+              <span className="relative">{d.getDate()}</span>
             </button>
           );
         })}

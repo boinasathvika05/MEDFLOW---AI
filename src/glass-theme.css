@@ -83,7 +83,7 @@ body {
   color: var(--glass-ink);
 }
 .mf-glass-sidebar {
-  background: linear-gradient(180deg, rgba(240, 249, 255, 0.84), rgba(255, 255, 255, 0.74)) !important;
+  background: linear-gradient(180deg, #F0F9FF, #FFFFFF) !important;
   border-color: var(--glass-edge) !important;
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);

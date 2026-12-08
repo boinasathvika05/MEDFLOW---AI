@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -23,6 +23,7 @@ import {
 } from '../../services/queueEngine';
 import { formatRelativeTime, formatTimeShort } from '../../utils/queueCalculations';
 import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
+import { Confetti } from '../ui/Confetti';
 
 interface PatientLiveQueueTrackerProps {
   onNavigateTab: (tab: PatientTab) => void;
@@ -107,6 +108,18 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
 
   const view = authResult.view;
 
+  // Celebrate once per queue entry when it is this patient's turn
+  const celebratedEntryRef = useRef<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (view?.calloutType === 'called' && celebratedEntryRef.current !== view.entryId) {
+      celebratedEntryRef.current = view.entryId;
+      setCelebrate(true);
+      const t = window.setTimeout(() => setCelebrate(false), 4000);
+      return () => window.clearTimeout(t);
+    }
+  }, [view?.calloutType, view?.entryId]);
+
   // Strictly scoped queue notifications for this patient only (never admin-only, promo, or other patients' alerts)
   const patientQueueNotifications = useMemo(() => {
     if (!view) return [];
@@ -184,6 +197,8 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
           </div>
         </div>
       )}
+
+      <Confetti fire={celebrate} />
 
       {/* Active or Recently Completed Queue View */}
       {view ? (
