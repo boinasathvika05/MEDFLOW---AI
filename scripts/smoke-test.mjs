@@ -32,6 +32,12 @@ if (secret) {
   const s = await get('/' + secret.replace(/^\/+/, ''));
   check('Secret owner path opens', s.status === 200, String(s.status));
 }
+const knock = await get('/api/owner-entry/knock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phrase: 'smoke-test-wrong-phrase-123' }) });
+check('Wrong owner knock returns 404', knock.status === 404 || knock.status === 429, String(knock.status));
+const cc = await get('/control-center');
+check('/control-center redirects without unlock', cc.status === 302 || cc.status === 404, String(cc.status));
+const dir = await get('/api/patients/hospital-directory');
+check('Hospital directory requires login', [401, 403].includes(dir.status), String(dir.status));
 const hz = await (await get('/api/supabase/health')).text();
 check('Public health leaks no internals', !/bucket|key|secret|project/i.test(hz));
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll smoke checks passed');
