@@ -20,6 +20,7 @@ import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
 import { LiveQueuesModule, LiveWaitingListDashboard } from '../admin/LiveQueuesModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
+import { DoctorAttendanceModule, DoctorPrescriptionsModule } from '../careops/CareOpsModules';
 import { DoctorMedicalAccessModule } from '../records/DoctorMedicalAccessModule';
 
 interface DoctorPortalProps {
@@ -91,6 +92,14 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
     });
     setLeaveDateInput('');
   };
+
+  if (activeTab === 'attendance') {
+    return <DoctorAttendanceModule />;
+  }
+
+  if (activeTab === 'prescriptions') {
+    return <DoctorPrescriptionsModule />;
+  }
 
   if (activeTab === 'queue') {
     return (

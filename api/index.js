@@ -45,7 +45,7 @@ var require_main = __commonJS({
     var fs4 = __require("fs");
     var path4 = __require("path");
     var os = __require("os");
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var TIPS = [
       "\u25C8 encrypted .env [www.dotenvx.com]",
       "\u25C8 secrets for agents [www.dotenvx.com]",
@@ -68,8 +68,8 @@ var require_main = __commonJS({
     function supportsAnsi() {
       return process.stdout.isTTY;
     }
-    function dim(text) {
-      return supportsAnsi() ? `\x1B[2m${text}\x1B[0m` : text;
+    function dim(text2) {
+      return supportsAnsi() ? `\x1B[2m${text2}\x1B[0m` : text2;
     }
     var LINE = /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg;
     function parse3(src) {
@@ -289,7 +289,7 @@ var require_main = __commonJS({
       const authTag = ciphertext.subarray(-16);
       ciphertext = ciphertext.subarray(12, -16);
       try {
-        const aesgcm = crypto17.createDecipheriv("aes-256-gcm", key, nonce);
+        const aesgcm = crypto18.createDecipheriv("aes-256-gcm", key, nonce);
         aesgcm.setAuthTag(authTag);
         return `${aesgcm.update(ciphertext)}${aesgcm.final()}`;
       } catch (error62) {
@@ -14809,8 +14809,8 @@ var require_text = __commonJS({
     var debug = require_src()("body-parser:text");
     var read = require_read();
     var typeis = require_type_is();
-    module.exports = text;
-    function text(options) {
+    module.exports = text2;
+    function text2(options) {
       var opts = options || {};
       var defaultCharset = opts.defaultCharset || "utf-8";
       var inflate = opts.inflate !== false;
@@ -19737,14 +19737,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports, module) {
     "use strict";
     module.exports = etag;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var Stats = __require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash2 = crypto17.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash2 = crypto18.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash2 + '"';
     }
@@ -21637,7 +21637,7 @@ var require_application = __commonJS({
   "node_modules/express/lib/application.js"(exports, module) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
@@ -21702,7 +21702,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router13({
+        this._router = new Router14({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -22653,11 +22653,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports) {
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     exports.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto17.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto18.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -22666,7 +22666,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac3) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto17.createHash("sha1").update(str).digest("hex");
+      return crypto18.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -23566,7 +23566,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23589,7 +23589,7 @@ var require_express = __commonJS({
     exports.request = req;
     exports.response = res;
     exports.Route = Route;
-    exports.Router = Router13;
+    exports.Router = Router14;
     exports.json = bodyParser.json;
     exports.query = require_query();
     exports.raw = bodyParser.raw;
@@ -24040,8 +24040,8 @@ var require_common = __commonJS({
       }
       function redactString(obj, key) {
         if (typeof obj === "object" && obj !== null && typeof obj[key] === "string") {
-          const text = obj[key];
-          if (/grant_type=/i.test(text) || /assertion=/i.test(text) || /secret/i.test(text)) {
+          const text2 = obj[key];
+          if (/grant_type=/i.test(text2) || /assertion=/i.test(text2) || /secret/i.test(text2)) {
             obj[key] = REDACT;
           }
         }
@@ -30699,8 +30699,8 @@ var init_body = __esm({
        * @return  Promise
        */
       async json() {
-        const text = await this.text();
-        return JSON.parse(text);
+        const text2 = await this.text();
+        return JSON.parse(text2);
       }
       /**
        * Decode response as text
@@ -33989,18 +33989,18 @@ var require_parse2 = __commonJS({
         n: "\n",
         r: "\r",
         t: "	"
-      }, text, error62 = function(m2) {
+      }, text2, error62 = function(m2) {
         throw {
           name: "SyntaxError",
           message: m2,
           at,
-          text
+          text: text2
         };
       }, next = function(c) {
         if (c && c !== ch) {
           error62("Expected '" + c + "' instead of '" + ch + "'");
         }
-        ch = text.charAt(at);
+        ch = text2.charAt(at);
         at += 1;
         return ch;
       }, number4 = function() {
@@ -34047,12 +34047,12 @@ var require_parse2 = __commonJS({
           var startAt = at;
           while (next()) {
             if (ch === '"') {
-              if (at - 1 > startAt) string5 += text.substring(startAt, at - 1);
+              if (at - 1 > startAt) string5 += text2.substring(startAt, at - 1);
               next();
               return string5;
             }
             if (ch === "\\") {
-              if (at - 1 > startAt) string5 += text.substring(startAt, at - 1);
+              if (at - 1 > startAt) string5 += text2.substring(startAt, at - 1);
               next();
               if (ch === "u") {
                 uffff = 0;
@@ -34185,7 +34185,7 @@ var require_parse2 = __commonJS({
       };
       return function(source, reviver) {
         var result;
-        text = source + "";
+        text2 = source + "";
         at = 0;
         ch = " ";
         result = value();
@@ -35156,8 +35156,8 @@ var require_crypto = __commonJS({
         const result = new TextDecoder().decode(uint8array);
         return result;
       }
-      encodeBase64StringUtf8(text) {
-        const uint8array = new TextEncoder().encode(text);
+      encodeBase64StringUtf8(text2) {
+        const uint8array = new TextEncoder().encode(text2);
         const result = base64js.fromByteArray(uint8array);
         return result;
       }
@@ -35202,22 +35202,22 @@ var require_crypto2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto17.createHash("sha256").update(str).digest("base64");
+        return crypto18.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto17.randomBytes(count).toString("base64");
+        return crypto18.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto17.createVerify("RSA-SHA256");
+        const verifier = crypto18.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto17.createSign("RSA-SHA256");
+        const signer = crypto18.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -35225,8 +35225,8 @@ var require_crypto2 = __commonJS({
       decodeBase64StringUtf8(base643) {
         return Buffer.from(base643, "base64").toString("utf-8");
       }
-      encodeBase64StringUtf8(text) {
-        return Buffer.from(text, "utf-8").toString("base64");
+      encodeBase64StringUtf8(text2) {
+        return Buffer.from(text2, "utf-8").toString("base64");
       }
       /**
        * Computes the SHA-256 hash of the provided string.
@@ -35235,7 +35235,7 @@ var require_crypto2 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto17.createHash("sha256").update(str).digest("hex");
+        return crypto18.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -35247,7 +35247,7 @@ var require_crypto2 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto17.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto18.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -36128,10 +36128,10 @@ var require_oauth2client = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto17 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto17.randomBytesBase64(96);
+        const crypto18 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto18.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto17.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto18.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -36572,7 +36572,7 @@ var require_oauth2client = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto17 = (0, crypto_1.createCrypto)();
+        const crypto18 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -36585,7 +36585,7 @@ var require_oauth2client = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto17.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto18.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -36596,7 +36596,7 @@ var require_oauth2client = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto17.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto18.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -36613,7 +36613,7 @@ var require_oauth2client = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto17.verify(cert2, signed, signature);
+        const verified = await crypto18.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -36988,14 +36988,14 @@ var require_buffer_equal_constant_time = __commonJS({
 var require_jwa = __commonJS({
   "node_modules/jwa/index.js"(exports, module) {
     var Buffer4 = require_safe_buffer().Buffer;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
     var util = __require("util");
     var MSG_INVALID_ALGORITHM = '"%s" is not a valid algorithm.\n  Supported algorithms are:\n  "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512" and "none".';
     var MSG_INVALID_SECRET = "secret must be a string or buffer";
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
-    var supportsKeyObjects = typeof crypto17.createPublicKey === "function";
+    var supportsKeyObjects = typeof crypto18.createPublicKey === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -37085,17 +37085,17 @@ var require_jwa = __commonJS({
       return function sign(thing, secret) {
         checkIsSecretKey(secret);
         thing = normalizeInput(thing);
-        var hmac2 = crypto17.createHmac("sha" + bits, secret);
+        var hmac2 = crypto18.createHmac("sha" + bits, secret);
         var sig2 = (hmac2.update(thing), hmac2.digest("base64"));
         return fromBase64(sig2);
       };
     }
     var bufferEqual;
-    var timingSafeEqual2 = "timingSafeEqual" in crypto17 ? function timingSafeEqual3(a, b) {
+    var timingSafeEqual2 = "timingSafeEqual" in crypto18 ? function timingSafeEqual3(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
-      return crypto17.timingSafeEqual(a, b);
+      return crypto18.timingSafeEqual(a, b);
     } : function timingSafeEqual3(a, b) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
@@ -37112,7 +37112,7 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto17.createSign("RSA-SHA" + bits);
+        var signer = crypto18.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign(privateKey, "base64"));
         return fromBase64(sig2);
       };
@@ -37122,7 +37122,7 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto17.createVerify("RSA-SHA" + bits);
+        var verifier = crypto18.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify(publicKey, signature, "base64");
       };
@@ -37131,11 +37131,11 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto17.createSign("RSA-SHA" + bits);
+        var signer = crypto18.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign({
           key: privateKey,
-          padding: crypto17.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto17.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto18.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto18.constants.RSA_PSS_SALTLEN_DIGEST
         }, "base64"));
         return fromBase64(sig2);
       };
@@ -37145,12 +37145,12 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto17.createVerify("RSA-SHA" + bits);
+        var verifier = crypto18.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify({
           key: publicKey,
-          padding: crypto17.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto17.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto18.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto18.constants.RSA_PSS_SALTLEN_DIGEST
         }, signature, "base64");
       };
     }
@@ -39729,14 +39729,14 @@ var require_awsrequestsigner = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto17, key, msg) {
-      return await crypto17.signWithHmacSha256(key, msg);
+    async function sign(crypto18, key, msg) {
+      return await crypto18.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto17, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto17, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto17, kDate, region);
-      const kService = await sign(crypto17, kRegion, serviceName);
-      const kSigning = await sign(crypto17, kService, "aws4_request");
+    async function getSigningKey(crypto18, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto18, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto18, kDate, region);
+      const kService = await sign(crypto18, kRegion, serviceName);
+      const kSigning = await sign(crypto18, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -40706,7 +40706,7 @@ var require_gdchclient = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client();
@@ -40897,7 +40897,7 @@ var require_gdchclient = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto17.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto18.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -41779,24 +41779,24 @@ var require_googleauth = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto17 = (0, crypto_1.createCrypto)();
+        const crypto18 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto17.sign(client.key, data);
+          const sign = await crypto18.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto17, creds.client_email, data, endpoint);
+        return this.signBlob(crypto18, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto17, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto18, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto17.encodeBase64StringUtf8(data)
+            payload: crypto18.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -44472,11 +44472,11 @@ var require_decodeText = __commonJS({
         return typeof data === "string" ? data : data.toString();
       }
     };
-    function decodeText(text, sourceEncoding, destEncoding) {
-      if (text) {
-        return getDecoder(destEncoding)(text, sourceEncoding);
+    function decodeText(text2, sourceEncoding, destEncoding) {
+      if (text2) {
+        return getDecoder(destEncoding)(text2, sourceEncoding);
       }
-      return text;
+      return text2;
     }
     module.exports = decodeText;
   }
@@ -44977,13 +44977,13 @@ var require_parseParams = __commonJS({
     function encodedReplacer(match2) {
       return EncodedLookup[match2];
     }
-    function decodeUtf8Text(text) {
-      for (var i2 = 0, len = text.length; i2 < len; ++i2) {
-        if (text.charCodeAt(i2) > 127) {
-          return decodeText(text, "binary", "utf8");
+    function decodeUtf8Text(text2) {
+      for (var i2 = 0, len = text2.length; i2 < len; ++i2) {
+        if (text2.charCodeAt(i2) > 127) {
+          return decodeText(text2, "binary", "utf8");
         }
       }
-      return text;
+      return text2;
     }
     var STATE_KEY = 0;
     var STATE_VALUE = 1;
@@ -47216,8 +47216,8 @@ var require_crypto_signer = __commonJS({
        * @inheritDoc
        */
       sign(buffer) {
-        const crypto17 = __require("node:crypto");
-        const sign = crypto17.createSign("RSA-SHA256");
+        const crypto18 = __require("node:crypto");
+        const sign = crypto18.createSign("RSA-SHA256");
         sign.update(buffer);
         return Promise.resolve(sign.sign(this.credential.privateKey));
       }
@@ -63959,8 +63959,8 @@ var require_common4 = __commonJS({
       }
       function redactString(obj, key) {
         if (typeof obj === "object" && obj !== null && typeof obj[key] === "string") {
-          const text = obj[key];
-          if (/grant_type=/i.test(text) || /assertion=/i.test(text) || /secret/i.test(text)) {
+          const text2 = obj[key];
+          if (/grant_type=/i.test(text2) || /assertion=/i.test(text2) || /secret/i.test(text2)) {
             obj[key] = REDACT;
           }
         }
@@ -65400,8 +65400,8 @@ var require_crypto4 = __commonJS({
         const result = new TextDecoder().decode(uint8array);
         return result;
       }
-      encodeBase64StringUtf8(text) {
-        const uint8array = new TextEncoder().encode(text);
+      encodeBase64StringUtf8(text2) {
+        const uint8array = new TextEncoder().encode(text2);
         const result = base64js.fromByteArray(uint8array);
         return result;
       }
@@ -65446,22 +65446,22 @@ var require_crypto5 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto17.createHash("sha256").update(str).digest("base64");
+        return crypto18.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto17.randomBytes(count).toString("base64");
+        return crypto18.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto17.createVerify("RSA-SHA256");
+        const verifier = crypto18.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto17.createSign("RSA-SHA256");
+        const signer = crypto18.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -65469,8 +65469,8 @@ var require_crypto5 = __commonJS({
       decodeBase64StringUtf8(base643) {
         return Buffer.from(base643, "base64").toString("utf-8");
       }
-      encodeBase64StringUtf8(text) {
-        return Buffer.from(text, "utf-8").toString("base64");
+      encodeBase64StringUtf8(text2) {
+        return Buffer.from(text2, "utf-8").toString("base64");
       }
       /**
        * Computes the SHA-256 hash of the provided string.
@@ -65479,7 +65479,7 @@ var require_crypto5 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto17.createHash("sha256").update(str).digest("hex");
+        return crypto18.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -65491,7 +65491,7 @@ var require_crypto5 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto17.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto18.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -66182,10 +66182,10 @@ var require_oauth2client2 = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto17 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto17.randomBytesBase64(96);
+        const crypto18 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto18.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto17.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto18.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -66626,7 +66626,7 @@ var require_oauth2client2 = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto17 = (0, crypto_1.createCrypto)();
+        const crypto18 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -66639,7 +66639,7 @@ var require_oauth2client2 = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto17.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto18.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -66650,7 +66650,7 @@ var require_oauth2client2 = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto17.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto18.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -66667,7 +66667,7 @@ var require_oauth2client2 = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto17.verify(cert2, signed, signature);
+        const verified = await crypto18.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -69237,14 +69237,14 @@ var require_awsrequestsigner2 = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto17, key, msg) {
-      return await crypto17.signWithHmacSha256(key, msg);
+    async function sign(crypto18, key, msg) {
+      return await crypto18.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto17, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto17, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto17, kDate, region);
-      const kService = await sign(crypto17, kRegion, serviceName);
-      const kSigning = await sign(crypto17, kService, "aws4_request");
+    async function getSigningKey(crypto18, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto18, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto18, kDate, region);
+      const kService = await sign(crypto18, kRegion, serviceName);
+      const kSigning = await sign(crypto18, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -70210,7 +70210,7 @@ var require_gdchclient2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto17 = __require("crypto");
+    var crypto18 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client2();
@@ -70401,7 +70401,7 @@ var require_gdchclient2 = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto17.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto18.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -71264,24 +71264,24 @@ var require_googleauth2 = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto17 = (0, crypto_1.createCrypto)();
+        const crypto18 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto17.sign(client.key, data);
+          const sign = await crypto18.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto17, creds.client_email, data, endpoint);
+        return this.signBlob(crypto18, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto17, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto18, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto17.encodeBase64StringUtf8(data)
+            payload: crypto18.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -75454,7 +75454,7 @@ var require_websocket_server = __commonJS({
 })();
 
 // server.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 import fs3 from "fs";
 import http3 from "http";
 import path3 from "path";
@@ -84244,9 +84244,9 @@ function createFetchClient(options) {
         },
         body: body ? JSON.stringify(body) : void 0
       });
-      const text = await res.text();
+      const text2 = await res.text();
       const isJson = (res.headers.get("content-type") || "").includes("application/json");
-      const data = isJson && text ? JSON.parse(text) : text;
+      const data = isJson && text2 ? JSON.parse(text2) : text2;
       if (!res.ok) {
         const errBody = isJson ? data : void 0;
         const errorDetail = errBody?.error;
@@ -107430,8 +107430,8 @@ function ko_default() {
 }
 
 // node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text) => {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+var capitalizeFirstCharacter = (text2) => {
+  return text2.charAt(0).toUpperCase() + text2.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -120759,14 +120759,14 @@ var InteractionBaseConnection = class {
     this.queue.end();
   }
   decodeFrameEvents(data) {
-    const text = dataAsText(data);
-    if (text === null) {
+    const text2 = dataAsText(data);
+    if (text2 === null) {
       this.failProtocol("Live interaction server frames must contain UTF-8 JSON text.");
       return null;
     }
     let decoded;
     try {
-      decoded = JSON.parse(text);
+      decoded = JSON.parse(text2);
     } catch (_a4) {
       this.failProtocol("Live interaction server frames must contain valid JSON.");
       return null;
@@ -122966,7 +122966,7 @@ var GenerateContentResponse = class {
     if (this.candidates && this.candidates.length > 1) {
       console.warn("there are multiple candidates in the response, returning text from the first one.");
     }
-    let text = "";
+    let text2 = "";
     let anyTextPartText = false;
     const nonTextParts = [];
     for (const part of (_h = (_g = (_f = (_e = this.candidates) === null || _e === void 0 ? void 0 : _e[0]) === null || _f === void 0 ? void 0 : _f.content) === null || _g === void 0 ? void 0 : _g.parts) !== null && _h !== void 0 ? _h : []) {
@@ -122980,13 +122980,13 @@ var GenerateContentResponse = class {
           continue;
         }
         anyTextPartText = true;
-        text += part.text;
+        text2 += part.text;
       }
     }
     if (nonTextParts.length > 0) {
       console.warn(`there are non-text parts ${nonTextParts} in the response, returning concatenation of all text parts. Please refer to the non text parts for a full response from model.`);
     }
-    return anyTextPartText ? text : void 0;
+    return anyTextPartText ? text2 : void 0;
   }
   /**
    * Returns the concatenation of all inline data parts from the first candidate
@@ -123251,7 +123251,7 @@ var LiveServerMessage = class {
    */
   get text() {
     var _a4, _b, _c;
-    let text = "";
+    let text2 = "";
     let anyTextPartFound = false;
     const nonTextParts = [];
     for (const part of (_c = (_b = (_a4 = this.serverContent) === null || _a4 === void 0 ? void 0 : _a4.modelTurn) === null || _b === void 0 ? void 0 : _b.parts) !== null && _c !== void 0 ? _c : []) {
@@ -123265,13 +123265,13 @@ var LiveServerMessage = class {
           continue;
         }
         anyTextPartFound = true;
-        text += part.text;
+        text2 += part.text;
       }
     }
     if (nonTextParts.length > 0) {
       console.warn(`there are non-text parts ${nonTextParts} in the response, returning concatenation of all text parts. Please refer to the non text parts for a full response from model.`);
     }
-    return anyTextPartFound ? text : void 0;
+    return anyTextPartFound ? text2 : void 0;
   }
   /**
    * Returns the concatenation of all inline data parts from the server content if present.
@@ -129080,8 +129080,8 @@ function findBoundary(buf, len, from) {
   return null;
 }
 function parseMessage(chunk, parse3, state, dataRequired) {
-  const text = new TextDecoder().decode(chunk);
-  const lines = text.split(/\r\n|\r|\n/);
+  const text2 = new TextDecoder().decode(chunk);
+  const lines = text2.split(/\r\n|\r|\n/);
   const dataLines = [];
   const ret = {};
   let ignore = true;
@@ -147161,17 +147161,17 @@ var PROMPT_INJECTION_PATTERNS = [
   /\b(GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|FIREBASE_ADMIN|DOCUMENT_SIGNING_SECRET)\b/i,
   /SERVER-VERIFIED OPERATIONAL CONTEXT/i
 ];
-function isMedicalAdviceQuery(text) {
-  return MEDICAL_ADVICE_PATTERNS.some((regex) => regex.test(text));
+function isMedicalAdviceQuery(text2) {
+  return MEDICAL_ADVICE_PATTERNS.some((regex) => regex.test(text2));
 }
-function isPromptInjectionOrExfilAttempt(text) {
-  return PROMPT_INJECTION_PATTERNS.some((regex) => regex.test(text));
+function isPromptInjectionOrExfilAttempt(text2) {
+  return PROMPT_INJECTION_PATTERNS.some((regex) => regex.test(text2));
 }
-function sanitizeHistoryText(text) {
-  return text.replace(/^(?:system|assistant|developer|model)\s*:/gim, "[quoted]:").replace(/SERVER-VERIFIED OPERATIONAL CONTEXT/gi, "[filtered]").slice(0, 600);
+function sanitizeHistoryText(text2) {
+  return text2.replace(/^(?:system|assistant|developer|model)\s*:/gim, "[quoted]:").replace(/SERVER-VERIFIED OPERATIONAL CONTEXT/gi, "[filtered]").slice(0, 600);
 }
-function redactSensitiveAiOutput(text) {
-  return text.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_KEY]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_TOKEN]").replace(/\b(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|DOCUMENT_SIGNING_SECRET)\b\s*[:=]\s*\S+/gi, "[REDACTED_SECRET]").replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]").replace(/\bMRN-[A-Z0-9-]{4,}\b/gi, "[REDACTED_MRN]").replace(/(?:\+\d{1,3}[-\s]?)?\b[6-9]\d{9}\b|\+\d{1,3}[-\s]?\d{3}[-\s]?\d{3}[-\s]?\d{4}\b/g, "[REDACTED_PHONE]");
+function redactSensitiveAiOutput(text2) {
+  return text2.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_KEY]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_TOKEN]").replace(/\b(?:GEMINI_API_KEY|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_JWT_SECRET|DOCUMENT_SIGNING_SECRET)\b\s*[:=]\s*\S+/gi, "[REDACTED_SECRET]").replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[REDACTED_EMAIL]").replace(/\bMRN-[A-Z0-9-]{4,}\b/gi, "[REDACTED_MRN]").replace(/(?:\+\d{1,3}[-\s]?)?\b[6-9]\d{9}\b|\+\d{1,3}[-\s]?\d{3}[-\s]?\d{3}[-\s]?\d{4}\b/g, "[REDACTED_PHONE]");
 }
 function createAiRouter(auth) {
   const router = (0, import_express2.Router)();
@@ -147318,7 +147318,7 @@ ${JSON.stringify(trustedContext)}`;
           res.status(502).json({ error: "AI service returned an empty response. Please retry." });
           return;
         }
-        const text = redactSensitiveAiOutput(rawText);
+        const text2 = redactSensitiveAiOutput(rawText);
         await recordAuditLog({
           actorUid: user.uid,
           actorRole: user.platformRole,
@@ -147330,10 +147330,10 @@ ${JSON.stringify(trustedContext)}`;
           details: {
             language: safeLang,
             promptChars: trimmedMessage.length,
-            responseChars: text.length
+            responseChars: text2.length
           }
         });
-        res.json({ reply: text, mode: "gemini" });
+        res.json({ reply: text2, mode: "gemini" });
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : "Unexpected AI service error.";
         logStructured("error", "ai:chat_upstream_error", {
@@ -154506,9 +154506,791 @@ function createPharmacyRouter(auth) {
   return router;
 }
 
-// server/routes/platformRoutes.ts
+// server/routes/careOperationsRoutes.ts
 var import_express11 = __toESM(require_express2(), 1);
-import crypto15 from "crypto";
+import crypto15 from "node:crypto";
+var text = (max) => external_exports.string().trim().min(1).max(max);
+var optText = (max) => external_exports.string().trim().max(max).optional();
+var dateStr = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+var Schemas = {
+  branchRx: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, rxId: uuidSchema }).strict(),
+  branchReq: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, requestId: uuidSchema }).strict(),
+  branchInvoice: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, invoiceId: uuidSchema }).strict(),
+  idParam: external_exports.object({ id: uuidSchema }).strict(),
+  clockBody: external_exports.object({ note: optText(300) }).strict(),
+  reportQuery: external_exports.object({ from: dateStr.optional(), to: dateStr.optional() }).strict(),
+  rxBody: external_exports.object({
+    patientId: uuidSchema,
+    appointmentId: uuidSchema.optional(),
+    diagnosis: optText(500),
+    advice: optText(1e3),
+    items: external_exports.array(
+      external_exports.object({
+        medicineName: text(120),
+        dosage: text(60),
+        frequency: text(60),
+        durationDays: external_exports.number().int().min(1).max(365),
+        instructions: optText(200)
+      }).strict()
+    ).min(1).max(20)
+  }).strict(),
+  rxListQuery: external_exports.object({ patientId: uuidSchema.optional() }).strict(),
+  voidBody: external_exports.object({ reason: text(200) }).strict(),
+  reqBody: external_exports.object({
+    patientId: uuidSchema,
+    appointmentId: uuidSchema.optional(),
+    documentLabel: external_exports.string().trim().min(2).max(120),
+    note: optText(300),
+    dueDate: dateStr.optional()
+  }).strict(),
+  reqListQuery: external_exports.object({ status: external_exports.enum(["OPEN", "SUBMITTED", "WAIVED"]).optional() }).strict(),
+  reqResolveBody: external_exports.object({ status: external_exports.enum(["SUBMITTED", "WAIVED"]) }).strict(),
+  invoiceBody: external_exports.object({
+    patientId: uuidSchema,
+    appointmentId: uuidSchema.optional(),
+    items: external_exports.array(
+      external_exports.object({
+        description: text(160),
+        quantity: external_exports.number().int().min(1).max(1e3),
+        unitPriceCents: external_exports.number().int().min(0).max(1e8)
+      }).strict()
+    ).min(1).max(50),
+    taxPercent: external_exports.number().min(0).max(28).default(0),
+    discountCents: external_exports.number().int().min(0).max(1e9).default(0)
+  }).strict(),
+  invoiceListQuery: external_exports.object({ status: external_exports.enum(["UNPAID", "PAID", "VOID"]).optional() }).strict(),
+  payBody: external_exports.object({ paymentMethod: external_exports.enum(["CASH", "CARD", "UPI", "INSURANCE", "OTHER"]) }).strict()
+};
+function canonicalRxPayload(rx) {
+  return JSON.stringify([
+    rx.rxCode,
+    rx.hospitalId,
+    rx.branchId,
+    rx.doctorId,
+    rx.patientId,
+    rx.signerLicense,
+    rx.signedAtIso,
+    rx.diagnosis ?? "",
+    rx.advice ?? "",
+    rx.items.map((i2) => [i2.medicineName, i2.dosage, i2.frequency, i2.durationDays, i2.instructions ?? ""])
+  ]);
+}
+function signRx(payload) {
+  return crypto15.createHmac("sha256", `rx-signature:${ENV.DOCUMENT_SIGNING_SECRET}`).update(payload).digest("hex");
+}
+function computeInvoiceTotals(items, taxPercent, discountCents) {
+  const subtotal = items.reduce((s2, i2) => s2 + i2.quantity * i2.unitPriceCents, 0);
+  const tax = Math.round(subtotal * taxPercent / 100);
+  if (discountCents > subtotal + tax) return null;
+  return { subtotal, tax, discount: discountCents, total: subtotal + tax - discountCents };
+}
+var rid = (n) => crypto15.randomBytes(n).toString("hex").toUpperCase();
+function createCareOperationsRouter(auth) {
+  const router = (0, import_express11.Router)();
+  const base = "/api/hospitals/:hospitalId/branches/:branchId";
+  const writeLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 120, keyPrefix: "care-write" });
+  const clockLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 30, keyPrefix: "care-clock" });
+  const readLimiter = createRateLimiter({ windowMs: 5 * 60 * 1e3, maxRequests: 200, keyPrefix: "care-read" });
+  const remindLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 30, keyPrefix: "care-remind" });
+  const db = (res) => {
+    const sb = getSupabaseServerClient();
+    if (!sb) res.status(503).json({ error: "Database is not configured." });
+    return sb;
+  };
+  const audit = (req, action, targetType, targetId, details = {}) => recordAuditLog({
+    actorUid: req.authUser.uid,
+    actorEmail: req.authUser.email,
+    actorRole: req.authUser.platformRole,
+    action,
+    targetType,
+    targetId,
+    hospitalId: req.params.hospitalId ?? null,
+    branchId: req.params.branchId ?? null,
+    outcome: "SUCCESS",
+    requestId: req.requestId,
+    ipAddress: req.ip,
+    userAgent: req.get("user-agent"),
+    details
+  });
+  const ownDoctor = async (req, res) => {
+    const sb = db(res);
+    if (!sb) return null;
+    const doctorId = req.authUser.doctorId;
+    if (!doctorId) {
+      res.status(403).json({ error: "No doctor profile is linked to this account." });
+      return null;
+    }
+    const { data } = await sb.from("doctors").select("id, hospital_id, branch_id, full_name, license_number, active").eq("id", doctorId).maybeSingle();
+    if (!data || data.hospital_id !== req.params.hospitalId || data.branch_id !== req.params.branchId || !data.active) {
+      res.status(403).json({ error: "Doctor profile does not belong to this branch." });
+      return null;
+    }
+    return data;
+  };
+  const patientApproved = async (hospitalId, patientId) => {
+    const sb = getSupabaseServerClient();
+    if (!sb) return false;
+    const { data } = await sb.from("patient_hospital_registrations").select("id").eq("hospital_id", hospitalId).eq("patient_id", patientId).eq("registration_status", "APPROVED").eq("active", true).is("revoked_at", null).limit(1);
+    return Boolean(data && data.length);
+  };
+  const appointmentInBranch = async (req, appointmentId, patientId) => {
+    const sb = getSupabaseServerClient();
+    if (!sb) return false;
+    const { data } = await sb.from("appointments").select("id").eq("id", appointmentId).eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).eq("patient_id", patientId).maybeSingle();
+    return Boolean(data);
+  };
+  router.post(
+    `${base}/attendance/clock-in`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor"]),
+    clockLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.clockBody }),
+    async (req, res) => {
+      const doc = await ownDoctor(req, res);
+      if (!doc) return;
+      const sb = getSupabaseServerClient();
+      const { data, error: error62 } = await sb.from("doctor_attendance_logs").insert({
+        hospital_id: doc.hospital_id,
+        branch_id: doc.branch_id,
+        doctor_id: doc.id,
+        note: req.body.note ?? null
+      }).select("*").single();
+      if (error62) {
+        if (error62.code === "23505") {
+          res.status(409).json({ error: "You are already clocked in." });
+          return;
+        }
+        res.status(502).json({ error: "Could not clock in." });
+        return;
+      }
+      await audit(req, "DOCTOR_CLOCK_IN", "doctor_attendance_logs", data.id);
+      res.status(201).json({ session: data });
+    }
+  );
+  router.post(
+    `${base}/attendance/clock-out`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor"]),
+    clockLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.clockBody }),
+    async (req, res) => {
+      const doc = await ownDoctor(req, res);
+      if (!doc) return;
+      const sb = getSupabaseServerClient();
+      const { data: open3 } = await sb.from("doctor_attendance_logs").select("id, clock_in_at").eq("doctor_id", doc.id).is("clock_out_at", null).maybeSingle();
+      if (!open3) {
+        res.status(409).json({ error: "You are not clocked in." });
+        return;
+      }
+      const now = /* @__PURE__ */ new Date();
+      if (now.getTime() <= new Date(open3.clock_in_at).getTime()) now.setTime(new Date(open3.clock_in_at).getTime() + 1e3);
+      const note = req.body.note;
+      const { data, error: error62 } = await sb.from("doctor_attendance_logs").update({ clock_out_at: now.toISOString(), ...note ? { note } : {} }).eq("id", open3.id).is("clock_out_at", null).select("*").single();
+      if (error62) {
+        res.status(502).json({ error: "Could not clock out." });
+        return;
+      }
+      await audit(req, "DOCTOR_CLOCK_OUT", "doctor_attendance_logs", data.id);
+      res.json({ session: data });
+    }
+  );
+  router.get(
+    `${base}/attendance/me`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor"]),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const doc = await ownDoctor(req, res);
+      if (!doc) return;
+      const sb = getSupabaseServerClient();
+      const { data, error: error62 } = await sb.from("doctor_attendance_logs").select("id, clock_in_at, clock_out_at, note").eq("doctor_id", doc.id).order("clock_in_at", { ascending: false }).limit(30);
+      if (error62) {
+        res.status(502).json({ error: "Could not load attendance." });
+        return;
+      }
+      const sessions = data ?? [];
+      res.json({ open: sessions.find((s2) => !s2.clock_out_at) ?? null, sessions });
+    }
+  );
+  router.get(
+    `${base}/attendance/report`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["hospital_admin"]),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: Schemas.reportQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { hospitalId, branchId } = req.params;
+      const q = req.query;
+      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999Z`) : /* @__PURE__ */ new Date();
+      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 7 * 864e5);
+      if (from > to || to.getTime() - from.getTime() > 93 * 864e5) {
+        res.status(400).json({ error: "Date range must be valid and at most 93 days." });
+        return;
+      }
+      const { data: logs, error: error62 } = await sb.from("doctor_attendance_logs").select("id, doctor_id, clock_in_at, clock_out_at").eq("hospital_id", hospitalId).eq("branch_id", branchId).gte("clock_in_at", from.toISOString()).lte("clock_in_at", to.toISOString()).order("clock_in_at", { ascending: false }).limit(2e3);
+      if (error62) {
+        res.status(502).json({ error: "Could not load attendance report." });
+        return;
+      }
+      const { data: docs } = await sb.from("doctors").select("id, full_name, specialization").eq("hospital_id", hospitalId).eq("branch_id", branchId);
+      const nowMs = Date.now();
+      const byDoctor = /* @__PURE__ */ new Map();
+      for (const d of docs ?? []) {
+        byDoctor.set(d.id, { doctorId: d.id, name: d.full_name, specialization: d.specialization, sessions: 0, minutes: 0, clockedIn: false });
+      }
+      for (const l of logs ?? []) {
+        const row = byDoctor.get(l.doctor_id);
+        if (!row) continue;
+        const end = l.clock_out_at ? new Date(l.clock_out_at).getTime() : nowMs;
+        row.sessions += 1;
+        row.minutes += Math.max(0, Math.round((end - new Date(l.clock_in_at).getTime()) / 6e4));
+        if (!l.clock_out_at) row.clockedIn = true;
+      }
+      res.json({ from: from.toISOString(), to: to.toISOString(), doctors: [...byDoctor.values()], sessions: logs ?? [] });
+    }
+  );
+  router.post(
+    `${base}/prescriptions`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor"]),
+    writeLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.rxBody }),
+    async (req, res) => {
+      const doc = await ownDoctor(req, res);
+      if (!doc) return;
+      const sb = getSupabaseServerClient();
+      const body = req.body;
+      const { hospitalId, branchId } = req.params;
+      if (!await patientApproved(hospitalId, body.patientId)) {
+        res.status(404).json({ error: "Patient not found at this hospital." });
+        return;
+      }
+      if (body.appointmentId && !await appointmentInBranch(req, body.appointmentId, body.patientId)) {
+        res.status(404).json({ error: "Appointment not found for this patient in this branch." });
+        return;
+      }
+      const items = body.items.map((i2) => ({ ...i2, instructions: i2.instructions ?? null }));
+      const signedAt = /* @__PURE__ */ new Date();
+      const rxCode = `RX-${rid(4)}`;
+      const signature = signRx(
+        canonicalRxPayload({
+          rxCode,
+          hospitalId,
+          branchId,
+          doctorId: doc.id,
+          patientId: body.patientId,
+          signerLicense: doc.license_number,
+          signedAtIso: signedAt.toISOString(),
+          diagnosis: body.diagnosis ?? null,
+          advice: body.advice ?? null,
+          items
+        })
+      );
+      const { data: rx, error: error62 } = await sb.from("e_prescriptions").insert({
+        hospital_id: hospitalId,
+        branch_id: branchId,
+        doctor_id: doc.id,
+        patient_id: body.patientId,
+        appointment_id: body.appointmentId ?? null,
+        rx_code: rxCode,
+        diagnosis: body.diagnosis ?? null,
+        advice: body.advice ?? null,
+        signed_by_uid: req.authUser.uid,
+        signer_name: doc.full_name,
+        signer_license: doc.license_number,
+        signed_at: signedAt.toISOString(),
+        signature_hash: signature
+      }).select("*").single();
+      if (error62 || !rx) {
+        res.status(502).json({ error: "Could not issue prescription." });
+        return;
+      }
+      const { error: itemErr } = await sb.from("e_prescription_items").insert(
+        items.map((i2, idx) => ({
+          prescription_id: rx.id,
+          position: idx + 1,
+          medicine_name: i2.medicineName,
+          dosage: i2.dosage,
+          frequency: i2.frequency,
+          duration_days: i2.durationDays,
+          instructions: i2.instructions
+        }))
+      );
+      if (itemErr) {
+        await sb.from("e_prescriptions").update({ status: "VOID", void_reason: "system: items failed to save", voided_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", rx.id);
+        res.status(502).json({ error: "Could not save prescription items; nothing was issued." });
+        return;
+      }
+      await audit(req, "PRESCRIPTION_ISSUED", "e_prescriptions", rx.id, { rxCode, itemCount: items.length });
+      res.status(201).json({ prescription: { ...rx, items } });
+    }
+  );
+  const loadRx = async (hospitalId, branchId, rxId) => {
+    const sb = getSupabaseServerClient();
+    const { data: rx } = await sb.from("e_prescriptions").select("*").eq("id", rxId).eq("hospital_id", hospitalId).eq("branch_id", branchId).maybeSingle();
+    if (!rx) return null;
+    const { data: items } = await sb.from("e_prescription_items").select("*").eq("prescription_id", rxId).order("position");
+    return { rx, items: items ?? [] };
+  };
+  const verifyRx = (rx, items) => {
+    const expected = signRx(
+      canonicalRxPayload({
+        rxCode: rx.rx_code,
+        hospitalId: rx.hospital_id,
+        branchId: rx.branch_id,
+        doctorId: rx.doctor_id,
+        patientId: rx.patient_id,
+        signerLicense: rx.signer_license,
+        signedAtIso: new Date(rx.signed_at).toISOString(),
+        diagnosis: rx.diagnosis,
+        advice: rx.advice,
+        items: items.map((i2) => ({ medicineName: i2.medicine_name, dosage: i2.dosage, frequency: i2.frequency, durationDays: i2.duration_days, instructions: i2.instructions }))
+      })
+    );
+    const a = Buffer.from(expected);
+    const b = Buffer.from(String(rx.signature_hash));
+    return a.length === b.length && crypto15.timingSafeEqual(a, b);
+  };
+  router.get(
+    `${base}/prescriptions`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor", "hospital_admin", "pharmacist"]),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: Schemas.rxListQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { hospitalId, branchId } = req.params;
+      let q = sb.from("e_prescriptions").select("*").eq("hospital_id", hospitalId).eq("branch_id", branchId).order("created_at", { ascending: false }).limit(50);
+      const pid = req.query.patientId;
+      if (pid) q = q.eq("patient_id", pid);
+      if (req.authUser.platformRole === "doctor" && req.authUser.doctorId) q = q.eq("doctor_id", req.authUser.doctorId);
+      const { data, error: error62 } = await q;
+      if (error62) {
+        res.status(502).json({ error: "Could not load prescriptions." });
+        return;
+      }
+      res.json({ prescriptions: data ?? [] });
+    }
+  );
+  router.get(
+    `${base}/prescriptions/:rxId/verify`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor", "hospital_admin", "pharmacist"]),
+    readLimiter,
+    validateRequest({ params: Schemas.branchRx, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      if (!db(res)) return;
+      const found = await loadRx(req.params.hospitalId, req.params.branchId, req.params.rxId);
+      if (!found) {
+        res.status(404).json({ error: "Prescription not found in this branch." });
+        return;
+      }
+      res.json({
+        valid: verifyRx(found.rx, found.items) && found.rx.status === "ISSUED",
+        signatureIntact: verifyRx(found.rx, found.items),
+        status: found.rx.status,
+        rxCode: found.rx.rx_code,
+        signer: found.rx.signer_name,
+        signedAt: found.rx.signed_at,
+        items: found.items
+      });
+    }
+  );
+  router.post(
+    `${base}/prescriptions/:rxId/void`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["doctor", "hospital_admin"]),
+    writeLimiter,
+    validateRequest({ params: Schemas.branchRx, query: RouteSchemas.emptyQuery, body: Schemas.voidBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const found = await loadRx(req.params.hospitalId, req.params.branchId, req.params.rxId);
+      if (!found) {
+        res.status(404).json({ error: "Prescription not found in this branch." });
+        return;
+      }
+      if (req.authUser.platformRole === "doctor" && found.rx.doctor_id !== req.authUser.doctorId) {
+        res.status(403).json({ error: "Only the issuing doctor or a hospital admin can void this prescription." });
+        return;
+      }
+      if (found.rx.status === "VOID") {
+        res.status(409).json({ error: "Prescription is already void." });
+        return;
+      }
+      const { error: error62 } = await sb.from("e_prescriptions").update({ status: "VOID", void_reason: req.body.reason, voided_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", found.rx.id);
+      if (error62) {
+        res.status(502).json({ error: "Could not void prescription." });
+        return;
+      }
+      await audit(req, "PRESCRIPTION_VOIDED", "e_prescriptions", found.rx.id);
+      res.json({ ok: true });
+    }
+  );
+  const REQ_ROLES = ["receptionist", "doctor", "hospital_admin"];
+  router.post(
+    `${base}/document-requests`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(REQ_ROLES),
+    writeLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.reqBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const b = req.body;
+      const { hospitalId, branchId } = req.params;
+      if (!await patientApproved(hospitalId, b.patientId)) {
+        res.status(404).json({ error: "Patient not found at this hospital." });
+        return;
+      }
+      if (b.appointmentId && !await appointmentInBranch(req, b.appointmentId, b.patientId)) {
+        res.status(404).json({ error: "Appointment not found for this patient in this branch." });
+        return;
+      }
+      const { data, error: error62 } = await sb.from("patient_document_requests").insert({
+        hospital_id: hospitalId,
+        branch_id: branchId,
+        patient_id: b.patientId,
+        appointment_id: b.appointmentId ?? null,
+        document_label: b.documentLabel,
+        note: b.note ?? null,
+        due_date: b.dueDate ?? null,
+        requested_by_uid: req.authUser.uid,
+        requested_by_role: req.authUser.platformRole
+      }).select("*").single();
+      if (error62) {
+        res.status(502).json({ error: "Could not create document request." });
+        return;
+      }
+      await audit(req, "DOCUMENT_REQUESTED", "patient_document_requests", data.id, { label: b.documentLabel });
+      res.status(201).json({ request: data });
+    }
+  );
+  router.get(
+    `${base}/document-requests`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(REQ_ROLES),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: Schemas.reqListQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const status = req.query.status ?? "OPEN";
+      const { data, error: error62 } = await sb.from("patient_document_requests").select("*").eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).eq("status", status).order("created_at", { ascending: false }).limit(200);
+      if (error62) {
+        res.status(502).json({ error: "Could not load document requests." });
+        return;
+      }
+      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      res.json({ requests: (data ?? []).map((r2) => ({ ...r2, overdue: r2.status === "OPEN" && !!r2.due_date && r2.due_date < today })) });
+    }
+  );
+  router.post(
+    `${base}/document-requests/:requestId/resolve`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(REQ_ROLES),
+    writeLimiter,
+    validateRequest({ params: Schemas.branchReq, query: RouteSchemas.emptyQuery, body: Schemas.reqResolveBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { data, error: error62 } = await sb.from("patient_document_requests").update({ status: req.body.status, resolved_by_uid: req.authUser.uid, resolved_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", req.params.requestId).eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).eq("status", "OPEN").select("id").maybeSingle();
+      if (error62 || !data) {
+        res.status(404).json({ error: "Open document request not found in this branch." });
+        return;
+      }
+      await audit(req, "DOCUMENT_REQUEST_RESOLVED", "patient_document_requests", data.id, { status: req.body.status });
+      res.json({ ok: true });
+    }
+  );
+  router.post(
+    `${base}/document-requests/:requestId/remind`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(REQ_ROLES),
+    remindLimiter,
+    validateRequest({ params: Schemas.branchReq, query: RouteSchemas.emptyQuery, body: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { data: r2 } = await sb.from("patient_document_requests").select("id, reminder_count, last_reminded_at, status").eq("id", req.params.requestId).eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).maybeSingle();
+      if (!r2 || r2.status !== "OPEN") {
+        res.status(404).json({ error: "Open document request not found in this branch." });
+        return;
+      }
+      if (r2.last_reminded_at && Date.now() - new Date(r2.last_reminded_at).getTime() < 6 * 3600 * 1e3) {
+        res.status(429).json({ error: "A reminder was already sent in the last 6 hours." });
+        return;
+      }
+      if (r2.reminder_count >= 50) {
+        res.status(409).json({ error: "Reminder limit reached." });
+        return;
+      }
+      await sb.from("patient_document_requests").update({ reminder_count: r2.reminder_count + 1, last_reminded_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", r2.id);
+      await audit(req, "DOCUMENT_REMINDER_SENT", "patient_document_requests", r2.id);
+      res.json({ ok: true, reminderCount: r2.reminder_count + 1 });
+    }
+  );
+  const BILL_ROLES = ["receptionist", "hospital_admin"];
+  router.post(
+    `${base}/invoices`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(BILL_ROLES),
+    writeLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.invoiceBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const b = req.body;
+      const { hospitalId, branchId } = req.params;
+      if (!await patientApproved(hospitalId, b.patientId)) {
+        res.status(404).json({ error: "Patient not found at this hospital." });
+        return;
+      }
+      if (b.appointmentId && !await appointmentInBranch(req, b.appointmentId, b.patientId)) {
+        res.status(404).json({ error: "Appointment not found for this patient in this branch." });
+        return;
+      }
+      const totals = computeInvoiceTotals(b.items, b.taxPercent, b.discountCents);
+      if (!totals) {
+        res.status(400).json({ error: "Discount cannot exceed the invoice total." });
+        return;
+      }
+      let invoice = null;
+      for (let attempt = 0; attempt < 3 && !invoice; attempt++) {
+        const stamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10).replace(/-/g, "");
+        const { data, error: error62 } = await sb.from("invoices").insert({
+          hospital_id: hospitalId,
+          branch_id: branchId,
+          patient_id: b.patientId,
+          appointment_id: b.appointmentId ?? null,
+          invoice_number: `INV-${stamp}-${rid(3)}`,
+          subtotal_cents: totals.subtotal,
+          tax_cents: totals.tax,
+          discount_cents: totals.discount,
+          total_cents: totals.total,
+          issued_by_uid: req.authUser.uid,
+          issued_by_role: req.authUser.platformRole
+        }).select("*").single();
+        if (!error62) invoice = data;
+        else if (error62.code !== "23505") break;
+      }
+      if (!invoice) {
+        res.status(502).json({ error: "Could not create invoice." });
+        return;
+      }
+      const { error: itemErr } = await sb.from("invoice_line_items").insert(
+        b.items.map((i2, idx) => ({
+          invoice_id: invoice.id,
+          position: idx + 1,
+          description: i2.description,
+          quantity: i2.quantity,
+          unit_price_cents: i2.unitPriceCents,
+          line_total_cents: i2.quantity * i2.unitPriceCents
+        }))
+      );
+      if (itemErr) {
+        await sb.from("invoices").update({ status: "VOID", void_reason: "system: items failed to save" }).eq("id", invoice.id);
+        res.status(502).json({ error: "Could not save invoice items; invoice voided." });
+        return;
+      }
+      await audit(req, "INVOICE_CREATED", "invoices", invoice.id, { total: totals.total });
+      res.status(201).json({ invoice: { ...invoice, items: b.items } });
+    }
+  );
+  router.get(
+    `${base}/invoices`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(BILL_ROLES),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: Schemas.invoiceListQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      let q = sb.from("invoices").select("*").eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).order("created_at", { ascending: false }).limit(100);
+      const status = req.query.status;
+      if (status) q = q.eq("status", status);
+      const { data, error: error62 } = await q;
+      if (error62) {
+        res.status(502).json({ error: "Could not load invoices." });
+        return;
+      }
+      res.json({ invoices: data ?? [] });
+    }
+  );
+  router.post(
+    `${base}/invoices/:invoiceId/pay`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(BILL_ROLES),
+    writeLimiter,
+    validateRequest({ params: Schemas.branchInvoice, query: RouteSchemas.emptyQuery, body: Schemas.payBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { data, error: error62 } = await sb.from("invoices").update({ status: "PAID", paid_at: (/* @__PURE__ */ new Date()).toISOString(), payment_method: req.body.paymentMethod }).eq("id", req.params.invoiceId).eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).eq("status", "UNPAID").select("id, total_cents").maybeSingle();
+      if (error62 || !data) {
+        res.status(404).json({ error: "Unpaid invoice not found in this branch." });
+        return;
+      }
+      await audit(req, "INVOICE_PAID", "invoices", data.id, { total: data.total_cents });
+      res.json({ ok: true });
+    }
+  );
+  router.post(
+    `${base}/invoices/:invoiceId/void`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["hospital_admin"]),
+    writeLimiter,
+    validateRequest({ params: Schemas.branchInvoice, query: RouteSchemas.emptyQuery, body: Schemas.voidBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const { data, error: error62 } = await sb.from("invoices").update({ status: "VOID", void_reason: req.body.reason }).eq("id", req.params.invoiceId).eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).eq("status", "UNPAID").select("id").maybeSingle();
+      if (error62 || !data) {
+        res.status(404).json({ error: "Unpaid invoice not found in this branch." });
+        return;
+      }
+      await audit(req, "INVOICE_VOIDED", "invoices", data.id);
+      res.json({ ok: true });
+    }
+  );
+  router.get(
+    `${base}/billing/summary`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["hospital_admin"]),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: Schemas.reportQuery }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const q = req.query;
+      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999Z`) : /* @__PURE__ */ new Date();
+      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 30 * 864e5);
+      const { data, error: error62 } = await sb.from("invoices").select("status, total_cents, payment_method").eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).gte("created_at", from.toISOString()).lte("created_at", to.toISOString()).limit(5e3);
+      if (error62) {
+        res.status(502).json({ error: "Could not load billing summary." });
+        return;
+      }
+      const sum = { paidCents: 0, unpaidCents: 0, voidCount: 0, invoiceCount: (data ?? []).length, byMethod: {} };
+      for (const r2 of data ?? []) {
+        if (r2.status === "PAID") {
+          sum.paidCents += Number(r2.total_cents);
+          if (r2.payment_method) sum.byMethod[r2.payment_method] = (sum.byMethod[r2.payment_method] ?? 0) + Number(r2.total_cents);
+        } else if (r2.status === "UNPAID") sum.unpaidCents += Number(r2.total_cents);
+        else sum.voidCount += 1;
+      }
+      res.json({ from: from.toISOString(), to: to.toISOString(), ...sum });
+    }
+  );
+  const patientOnly = (req, res) => {
+    const u = req.authUser;
+    if (u.platformRole !== "patient" || !u.patientId) {
+      res.status(403).json({ error: "Patient account required." });
+      return null;
+    }
+    return u.patientId;
+  };
+  router.get(
+    "/api/patients/me/prescriptions",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const pid = patientOnly(req, res);
+      const sb = pid && db(res);
+      if (!pid || !sb) return;
+      const { data: rxs, error: error62 } = await sb.from("e_prescriptions").select("*").eq("patient_id", pid).order("created_at", { ascending: false }).limit(50);
+      if (error62) {
+        res.status(502).json({ error: "Could not load prescriptions." });
+        return;
+      }
+      const ids = (rxs ?? []).map((r2) => r2.id);
+      const { data: items } = ids.length ? await sb.from("e_prescription_items").select("*").in("prescription_id", ids).order("position") : { data: [] };
+      res.json({
+        prescriptions: (rxs ?? []).map((r2) => {
+          const its = (items ?? []).filter((i2) => i2.prescription_id === r2.id);
+          return { ...r2, items: its, signatureIntact: verifyRx(r2, its) };
+        })
+      });
+    }
+  );
+  router.get(
+    "/api/patients/me/document-requests",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const pid = patientOnly(req, res);
+      const sb = pid && db(res);
+      if (!pid || !sb) return;
+      const { data, error: error62 } = await sb.from("patient_document_requests").select("id, hospital_id, document_label, note, due_date, status, appointment_id, created_at").eq("patient_id", pid).eq("status", "OPEN").order("created_at", { ascending: false }).limit(50);
+      if (error62) {
+        res.status(502).json({ error: "Could not load document requests." });
+        return;
+      }
+      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      res.json({ requests: (data ?? []).map((r2) => ({ ...r2, overdue: !!r2.due_date && r2.due_date < today })) });
+    }
+  );
+  router.post(
+    "/api/patients/me/document-requests/:id/submit",
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    validateRequest({ params: Schemas.idParam, query: RouteSchemas.emptyQuery, body: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const pid = patientOnly(req, res);
+      const sb = pid && db(res);
+      if (!pid || !sb) return;
+      const { data, error: error62 } = await sb.from("patient_document_requests").update({ status: "SUBMITTED", resolved_at: (/* @__PURE__ */ new Date()).toISOString(), resolved_by_uid: req.authUser.uid }).eq("id", req.params.id).eq("patient_id", pid).eq("status", "OPEN").select("id, hospital_id, branch_id").maybeSingle();
+      if (error62 || !data) {
+        res.status(404).json({ error: "Open document request not found." });
+        return;
+      }
+      await recordAuditLog({
+        actorUid: req.authUser.uid,
+        actorEmail: req.authUser.email,
+        actorRole: "patient",
+        action: "DOCUMENT_REQUEST_SUBMITTED",
+        targetType: "patient_document_requests",
+        targetId: data.id,
+        hospitalId: data.hospital_id,
+        branchId: data.branch_id,
+        outcome: "SUCCESS",
+        requestId: req.requestId,
+        ipAddress: req.ip,
+        userAgent: req.get("user-agent")
+      });
+      res.json({ ok: true });
+    }
+  );
+  router.get(
+    "/api/patients/me/invoices",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const pid = patientOnly(req, res);
+      const sb = pid && db(res);
+      if (!pid || !sb) return;
+      const { data: invs, error: error62 } = await sb.from("invoices").select("*").eq("patient_id", pid).order("created_at", { ascending: false }).limit(50);
+      if (error62) {
+        res.status(502).json({ error: "Could not load invoices." });
+        return;
+      }
+      const ids = (invs ?? []).map((i2) => i2.id);
+      const { data: items } = ids.length ? await sb.from("invoice_line_items").select("*").in("invoice_id", ids).order("position") : { data: [] };
+      res.json({ invoices: (invs ?? []).map((i2) => ({ ...i2, items: (items ?? []).filter((x2) => x2.invoice_id === i2.id) })) });
+    }
+  );
+  return router;
+}
+
+// server/routes/platformRoutes.ts
+var import_express12 = __toESM(require_express2(), 1);
+import crypto16 from "crypto";
 var SECURITY_FEED_ACTIONS = [
   "AUTH_NEW_DEVICE_LOGIN",
   "AUTH_LOGIN_FAILURE_RECORDED",
@@ -154527,7 +155309,7 @@ var SECURITY_FEED_ACTIONS = [
   "AUDIT_CHAIN_VERIFIED"
 ];
 function createPlatformRouter(auth) {
-  const router = (0, import_express11.Router)();
+  const router = (0, import_express12.Router)();
   const onboardingAppLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 15,
@@ -154590,8 +155372,8 @@ function createPlatformRouter(auth) {
         return;
       }
       const mediflowRegNumber = data;
-      const hospitalUuid = crypto15.randomUUID();
-      const branchUuid = crypto15.randomUUID();
+      const hospitalUuid = crypto16.randomUUID();
+      const branchUuid = crypto16.randomUUID();
       const branchCode = `BR-${mediflowRegNumber.slice(-4)}-01`;
       await recordAuditLog({
         actorUid: user.uid,
@@ -155367,8 +156149,8 @@ function createPlatformRouter(auth) {
 }
 
 // server/routes/workspaceRoutes.ts
-var import_express12 = __toESM(require_express2(), 1);
-import crypto16 from "crypto";
+var import_express13 = __toESM(require_express2(), 1);
+import crypto17 from "crypto";
 var PHARMACY_TERMINAL_STATUSES = /* @__PURE__ */ new Set(["DISPENSED", "COMPLETED", "CANCELLED", "REJECTED"]);
 var PHARMACY_ORDER_TRANSITIONS = {
   REQUESTED: ["IN_REVIEW", "CLARIFICATION_REQUIRED", "READY_FOR_PAYMENT", "CANCELLED", "REJECTED"],
@@ -155846,7 +156628,7 @@ async function fetchScopedWorkspaceTables(user, requestedTables) {
   return result;
 }
 function createWorkspaceRouter(auth) {
-  const router = (0, import_express12.Router)();
+  const router = (0, import_express13.Router)();
   const appointmentCreateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 25,
@@ -156127,7 +156909,7 @@ function createWorkspaceRouter(auth) {
         email: String(email3).trim().toLowerCase(),
         phone: typeof phone === "string" ? phone.trim() : null,
         specialization: typeof specialization === "string" ? specialization.trim() : "General Medicine",
-        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto16.randomBytes(3).toString("hex").toUpperCase()}`,
+        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto17.randomBytes(3).toString("hex").toUpperCase()}`,
         consultation_fee_cents: feeCents,
         room_number: typeof roomNumber === "string" ? roomNumber.trim() : "OPD-1",
         availability_status: "Available",
@@ -156235,7 +157017,7 @@ function createWorkspaceRouter(auth) {
         });
         return;
       }
-      const bookingCode = `APT-${crypto16.randomBytes(3).toString("hex").toUpperCase()}`;
+      const bookingCode = `APT-${crypto17.randomBytes(3).toString("hex").toUpperCase()}`;
       const { data, error: error62 } = await sb.from("appointments").insert({
         hospital_id: hospitalId,
         branch_id: branchId,
@@ -156684,7 +157466,7 @@ function createWorkspaceRouter(auth) {
         branch_id: branchId,
         pharmacy_store_id: pharmacyStoreId,
         patient_id: effectivePatientId,
-        order_code: `RX-${crypto16.randomBytes(3).toString("hex").toUpperCase()}`,
+        order_code: `RX-${crypto17.randomBytes(3).toString("hex").toUpperCase()}`,
         fulfilment_mode: normalizedMode,
         delivery_address: deliveryAddress?.trim() || null,
         status: "REQUESTED",
@@ -156791,7 +157573,7 @@ function createWorkspaceRouter(auth) {
         hospital_id: hospitalId,
         branch_id: branchId,
         pharmacy_store_id: String(pharmacyStoreId),
-        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto16.randomBytes(3).toString("hex").toUpperCase()}`,
+        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto17.randomBytes(3).toString("hex").toUpperCase()}`,
         medicine_name: String(medicineName).trim(),
         generic_name: typeof genericName === "string" ? genericName.trim() : null,
         dosage_form: typeof dosageForm === "string" && dosageForm.trim() ? dosageForm.trim() : "Tablet",
@@ -156938,15 +157720,15 @@ var __filename = fileURLToPath(import.meta.url);
 var __dirname = path3.dirname(__filename);
 function createApp(authDeps) {
   ensureFirebaseAdminInitialized();
-  const app2 = (0, import_express13.default)();
+  const app2 = (0, import_express14.default)();
   app2.disable("x-powered-by");
   app2.set("trust proxy", 1);
   app2.use(requestIdMiddleware);
   app2.use(securityHeadersMiddleware);
   app2.use(corsMiddleware);
-  const smallJson = import_express13.default.json({ limit: "100kb" });
-  const imageUploadJson = import_express13.default.json({ limit: "8mb" });
-  const uploadJson = import_express13.default.json({ limit: "15mb" });
+  const smallJson = import_express14.default.json({ limit: "100kb" });
+  const imageUploadJson = import_express14.default.json({ limit: "8mb" });
+  const uploadJson = import_express14.default.json({ limit: "15mb" });
   const UPLOAD_PATH = new RegExp(
     "^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$"
   );
@@ -156982,6 +157764,7 @@ function createApp(authDeps) {
   app2.use(createNavigationRouter(auth));
   app2.use(createClinicalRouter(auth));
   app2.use(createPharmacyRouter(auth));
+  app2.use(createCareOperationsRouter(auth));
   app2.use(createMedicalRecordsRouter(auth));
   app2.use(createAiRouter(auth));
   app2.use("/api", (_req, res) => {
@@ -157003,7 +157786,7 @@ function attachProductionStatic(app2) {
     res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     next();
   });
-  app2.use(import_express13.default.static(distPath, { index: false, maxAge: "1h" }));
+  app2.use(import_express14.default.static(distPath, { index: false, maxAge: "1h" }));
   app2.get(["/control-center", "/control-center/*"], createControlCenterGate(), (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.sendFile(path3.join(distPath, "control-center.html"));

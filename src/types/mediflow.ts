@@ -20,6 +20,8 @@ export type SuperAdminTab =
 export type ReceptionistTab =
   | 'dashboard'
   | 'patient-requests'
+  | 'document-requests'
+  | 'billing'
   | 'patient-registration'
   | 'patient-search'
   | 'book-appointment'
@@ -47,6 +49,8 @@ export type PharmacistTab =
 
 export type AdminTab =
   | 'overview'
+  | 'doctor-hours'
+  | 'billing'
   | 'hospitals'
   | 'departments'
   | 'doctors'
@@ -71,6 +75,8 @@ export type AdminTab =
 
 export type DoctorTab =
   | 'overview'
+  | 'attendance'
+  | 'prescriptions'
   | 'profile'
   | 'schedule'
   | 'appointments'
@@ -86,6 +92,7 @@ export type DoctorTab =
 
 export type PatientTab =
   | 'home'
+  | 'my-care'
   | 'hospital'
   | 'doctors'
   | 'departments'

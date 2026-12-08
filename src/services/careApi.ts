@@ -1,0 +1,69 @@
+import { apiFetch } from './apiClient';
+
+const b = (h: string, br: string) => `/api/hospitals/${h}/branches/${br}`;
+const post = (url: string, body: unknown = {}) => apiFetch(url, { method: 'POST', body: JSON.stringify(body) });
+
+export interface AttendanceSession { id: string; clock_in_at: string; clock_out_at: string | null; note: string | null }
+export interface AttendanceDoctorRow { doctorId: string; name: string; specialization: string; sessions: number; minutes: number; clockedIn: boolean }
+export interface RxItem { medicineName: string; dosage: string; frequency: string; durationDays: number; instructions?: string }
+export interface RxRecord {
+  id: string; rx_code: string; status: 'ISSUED' | 'VOID'; patient_id: string; diagnosis: string | null; advice: string | null;
+  signer_name: string; signer_license: string; signed_at: string; created_at: string;
+  items?: Array<{ medicine_name: string; dosage: string; frequency: string; duration_days: number; instructions: string | null }>;
+  signatureIntact?: boolean;
+}
+export interface DocRequest {
+  id: string; patient_id: string; document_label: string; note: string | null; due_date: string | null;
+  status: string; overdue?: boolean; reminder_count?: number; created_at: string;
+}
+export interface InvoiceRecord {
+  id: string; invoice_number: string; patient_id: string; status: 'UNPAID' | 'PAID' | 'VOID';
+  subtotal_cents: number; tax_cents: number; discount_cents: number; total_cents: number; currency: string;
+  payment_method: string | null; paid_at: string | null; created_at: string;
+  items?: Array<{ description: string; quantity: number; unit_price_cents: number; line_total_cents: number }>;
+}
+
+export const careApi = {
+  clockIn: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-in`, note ? { note } : {}),
+  clockOut: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-out`, note ? { note } : {}),
+  myAttendance: (h: string, br: string) =>
+    apiFetch<{ open: AttendanceSession | null; sessions: AttendanceSession[] }>(`${b(h, br)}/attendance/me`),
+  attendanceReport: (h: string, br: string, from?: string, to?: string) => {
+    const q = new URLSearchParams();
+    if (from) q.set('from', from);
+    if (to) q.set('to', to);
+    return apiFetch<{ from: string; to: string; doctors: AttendanceDoctorRow[] }>(`${b(h, br)}/attendance/report${q.size ? `?${q}` : ''}`);
+  },
+  issueRx: (h: string, br: string, body: { patientId: string; diagnosis?: string; advice?: string; items: RxItem[] }) =>
+    apiFetch<{ prescription: RxRecord }>(`${b(h, br)}/prescriptions`, { method: 'POST', body: JSON.stringify(body) }),
+  listRx: (h: string, br: string) => apiFetch<{ prescriptions: RxRecord[] }>(`${b(h, br)}/prescriptions`),
+  verifyRx: (h: string, br: string, id: string) =>
+    apiFetch<{ valid: boolean; signatureIntact: boolean; status: string }>(`${b(h, br)}/prescriptions/${id}/verify`),
+  voidRx: (h: string, br: string, id: string, reason: string) => post(`${b(h, br)}/prescriptions/${id}/void`, { reason }),
+  createDocRequest: (h: string, br: string, body: { patientId: string; documentLabel: string; note?: string; dueDate?: string }) =>
+    post(`${b(h, br)}/document-requests`, body),
+  listDocRequests: (h: string, br: string) => apiFetch<{ requests: DocRequest[] }>(`${b(h, br)}/document-requests?status=OPEN`),
+  resolveDocRequest: (h: string, br: string, id: string, status: 'SUBMITTED' | 'WAIVED') =>
+    post(`${b(h, br)}/document-requests/${id}/resolve`, { status }),
+  remindDocRequest: (h: string, br: string, id: string) => post(`${b(h, br)}/document-requests/${id}/remind`),
+  createInvoice: (
+    h: string, br: string,
+    body: { patientId: string; items: Array<{ description: string; quantity: number; unitPriceCents: number }>; taxPercent: number; discountCents: number }
+  ) => apiFetch<{ invoice: InvoiceRecord }>(`${b(h, br)}/invoices`, { method: 'POST', body: JSON.stringify(body) }),
+  listInvoices: (h: string, br: string, status?: string) =>
+    apiFetch<{ invoices: InvoiceRecord[] }>(`${b(h, br)}/invoices${status ? `?status=${status}` : ''}`),
+  payInvoice: (h: string, br: string, id: string, paymentMethod: string) => post(`${b(h, br)}/invoices/${id}/pay`, { paymentMethod }),
+  voidInvoice: (h: string, br: string, id: string, reason: string) => post(`${b(h, br)}/invoices/${id}/void`, { reason }),
+  billingSummary: (h: string, br: string) =>
+    apiFetch<{ paidCents: number; unpaidCents: number; voidCount: number; invoiceCount: number; byMethod: Record<string, number> }>(
+      `${b(h, br)}/billing/summary`
+    ),
+  myPrescriptions: () => apiFetch<{ prescriptions: RxRecord[] }>('/api/patients/me/prescriptions'),
+  myDocRequests: () => apiFetch<{ requests: DocRequest[] }>('/api/patients/me/document-requests'),
+  submitMyDocRequest: (id: string) => post(`/api/patients/me/document-requests/${id}/submit`),
+  myInvoices: () => apiFetch<{ invoices: InvoiceRecord[] }>('/api/patients/me/invoices'),
+};
+
+export const money = (cents: number, currency = 'INR') =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(cents / 100);
+export const hm = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;

@@ -95,6 +95,7 @@ import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 // Receptionist, Doctor, Pharmacist & Patient Portals
 import { ReceptionistPortal } from '../receptionist/ReceptionistPortal';
 import { DoctorPortal } from '../doctor/DoctorPortal';
+import { BillingModule, DoctorHoursReportModule } from '../careops/CareOpsModules';
 import {
   PharmacyDashboardPortal,
   PharmacySectionId,
@@ -146,6 +147,8 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
       { id: 'staff', label: 'Staff Management', icon: UserCheck },
       { id: 'patients', label: 'Patients', icon: Users },
       { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
+      { id: 'doctor-hours', label: 'Doctor Working Hours', icon: Clock },
+      { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
     ],
   },
   {
@@ -188,6 +191,8 @@ const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
       { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
       { id: 'patient-registration', label: 'Patient Registration', icon: UserPlus },
       { id: 'patient-search', label: 'Patient Search', icon: Search },
+      { id: 'document-requests', label: 'Document Reminders', icon: Bell },
+      { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
     ],
   },
   {
@@ -224,6 +229,8 @@ const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
       { id: 'profile', label: 'My Profile', icon: User },
       { id: 'schedule', label: 'My Schedule', icon: Calendar },
       { id: 'appointments', label: "Today's Appointments", icon: CalendarCheck },
+      { id: 'attendance', label: 'Working Hours', icon: Clock },
+      { id: 'prescriptions', label: 'E-Prescriptions', icon: FileText },
     ],
   },
   {
@@ -289,6 +296,7 @@ const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
       { id: 'departments', label: 'Departments', icon: ClipboardList },
       { id: 'booking', label: 'Appointment Booking', icon: CalendarCheck },
       { id: 'appointments', label: 'My Appointments', icon: Calendar },
+      { id: 'my-care', label: 'Prescriptions & Bills', icon: FileText },
     ],
   },
   {
@@ -789,6 +797,10 @@ export const AdminLayout: React.FC = () => {
         return <PatientsModule />;
       case 'patient-requests':
         return <PatientAccessRequestsModule hospitalId={session?.hospitalId ?? activeHospital.id} isAdmin />;
+      case 'doctor-hours':
+        return <DoctorHoursReportModule />;
+      case 'billing':
+        return <BillingModule isAdmin />;
       case 'appointments':
         return <AppointmentsModule />;
       case 'walkins':

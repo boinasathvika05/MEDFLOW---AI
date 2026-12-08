@@ -1,4 +1,5 @@
 import { PatientAccessRequestsModule } from './PatientAccessRequestsModule';
+import { BillingModule, DocumentRequestsModule } from '../careops/CareOpsModules';
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
@@ -718,6 +719,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
   // =========================================================================
   // 3. FRONT DESK — PATIENT SEARCH (Demographics & Visits ONLY — No Clinical Notes/Records)
   // =========================================================================
+  if (activeTab === 'document-requests') {
+    return <DocumentRequestsModule />;
+  }
+
+  if (activeTab === 'billing') {
+    return <BillingModule />;
+  }
+
   if (activeTab === 'patient-requests') {
     return <PatientAccessRequestsModule hospitalId={branchHospitalId} />;
   }

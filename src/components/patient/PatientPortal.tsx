@@ -1,3 +1,4 @@
+import { PatientCareModule } from '../careops/CareOpsModules';
 import React, { useMemo, useState } from 'react';
 import {
   BedDouble,
@@ -168,6 +169,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
   };
 
   // --- TAB ROUTING ---
+  if (activeTab === 'my-care') {
+    return <PatientCareModule />;
+  }
+
   if (activeTab === 'navigation') {
     return (
       <HospitalNavigationModule

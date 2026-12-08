@@ -1,0 +1,188 @@
+/**
+ * Care operations: attendance, e-prescription signatures, document requests, invoices.
+ *  A) pure logic (signature tamper-evidence, invoice math)
+ *  B) database guarantees on embedded PostgreSQL (immutability, one open session, totals)
+ *  C) HTTP: every new route denies unauthenticated callers
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { createApp } from '../server';
+import { canonicalRxPayload, computeInvoiceTotals, signRx } from '../server/routes/careOperationsRoutes';
+
+let failed = 0;
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); console.log(`  PASS ${name}`); }
+  catch (e) { failed++; console.error(`  FAIL ${name}\n    ${(e as Error).message}`); }
+}
+const rejects = async (p: Promise<unknown>, re: RegExp) => {
+  try { await p; } catch (e) { assert.match((e as Error).message, re); return; }
+  assert.fail(`expected rejection matching ${re}`);
+};
+
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const base = {
+  rxCode: 'RX-AB12CD34', hospitalId: U(1), branchId: U(2), doctorId: U(3), patientId: U(4),
+  signerLicense: 'LIC-9', signedAtIso: '2026-12-09T10:00:00.000Z', diagnosis: 'Fever', advice: 'Rest',
+  items: [{ medicineName: 'Paracetamol', dosage: '500mg', frequency: 'TID', durationDays: 3, instructions: null }],
+};
+
+const PREREQ = `
+  do $$ begin
+    if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+    if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+    if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+  end $$;
+  create schema if not exists auth;
+  create or replace function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+  grant usage on schema auth to authenticated, anon, service_role;
+  grant usage on schema public to authenticated, anon, service_role;
+  create schema if not exists storage;
+  create table if not exists storage.buckets (id text primary key, name text not null, public boolean not null default false, file_size_limit bigint, allowed_mime_types text[]);
+  create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text not null references storage.buckets(id), name text not null, created_at timestamptz not null default now());
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon, authenticated, service_role;
+  grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
+  grant select on storage.buckets to anon, authenticated, service_role;
+  do $$ begin if not exists (select 1 from pg_publication where pubname='supabase_realtime') then create publication supabase_realtime; end if; end $$;
+`;
+
+async function main() {
+  console.log('A) pure logic');
+  await test('signature is stable and tamper-evident', () => {
+    const sig = signRx(canonicalRxPayload(base));
+    assert.equal(sig.length, 64);
+    assert.equal(sig, signRx(canonicalRxPayload(base)));
+    assert.notEqual(sig, signRx(canonicalRxPayload({ ...base, items: [{ ...base.items[0], dosage: '5000mg' }] })));
+    assert.notEqual(sig, signRx(canonicalRxPayload({ ...base, patientId: U(99) })));
+    assert.notEqual(sig, signRx(canonicalRxPayload({ ...base, signedAtIso: '2026-12-09T10:00:01.000Z' })));
+  });
+  await test('invoice totals: tax, discount, overflow guard', () => {
+    const t = computeInvoiceTotals([{ quantity: 2, unitPriceCents: 50000 }, { quantity: 1, unitPriceCents: 25000 }], 18, 5000);
+    assert.deepEqual(t, { subtotal: 125000, tax: 22500, discount: 5000, total: 142500 });
+    assert.equal(computeInvoiceTotals([{ quantity: 1, unitPriceCents: 100 }], 0, 101), null);
+  });
+
+  console.log('B) database guarantees');
+  const pg = new PGlite({ extensions: { pgcrypto } });
+  await pg.waitReady;
+  await pg.exec(PREREQ);
+  const dir = path.resolve('supabase/migrations');
+  for (const f of (await fs.readdir(dir)).filter((x) => /^\d{3}_.*\.sql$/.test(x)).sort()) {
+    await pg.exec(await fs.readFile(path.join(dir, f), 'utf8'));
+  }
+  // Detach foreign keys to parent tables so we can test the guards in isolation.
+  const fks = await pg.query<{ t: string; c: string }>(
+    `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices') and confrelid::regclass::text not in ('e_prescriptions','invoices')`
+  );
+  for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
+
+  const [H, B, D, P] = [U(1), U(2), U(3), U(4)];
+  await test('attendance: one open session per doctor, closed rows immutable', async () => {
+    await pg.exec(`insert into doctor_attendance_logs (hospital_id, branch_id, doctor_id) values ('${H}','${B}','${D}')`);
+    await rejects(pg.exec(`insert into doctor_attendance_logs (hospital_id, branch_id, doctor_id) values ('${H}','${B}','${D}')`), /uq_attendance_one_open_session|duplicate/);
+    await pg.exec(`update doctor_attendance_logs set clock_out_at = now() + interval '1 hour' where doctor_id='${D}' and clock_out_at is null`);
+    await rejects(pg.exec(`update doctor_attendance_logs set note='x' where doctor_id='${D}'`), /immutable/);
+    await rejects(pg.exec(`insert into doctor_attendance_logs (hospital_id, branch_id, doctor_id, clock_in_at, clock_out_at) values ('${H}','${B}','${U(5)}', now(), now() - interval '1 hour')`), /ck_attendance_out_after_in|check/);
+    await pg.exec(`insert into doctor_attendance_logs (hospital_id, branch_id, doctor_id) values ('${H}','${B}','${D}')`);
+  });
+
+  await test('prescriptions: issued rows can only be voided; items immutable', async () => {
+    const r = await pg.query<{ id: string }>(
+      `insert into e_prescriptions (hospital_id, branch_id, doctor_id, patient_id, rx_code, signed_by_uid, signer_name, signer_license, signature_hash)
+       values ('${H}','${B}','${D}','${P}','RX-T1','uid','Dr T','L1','${'a'.repeat(64)}') returning id`
+    );
+    const id = r.rows[0].id;
+    await pg.exec(`insert into e_prescription_items (prescription_id, position, medicine_name, dosage, frequency, duration_days) values ('${id}',1,'Para','500mg','TID',3)`);
+    await rejects(pg.exec(`update e_prescriptions set diagnosis='changed', status='VOID', void_reason='r' where id='${id}'`), /only be voided/);
+    await rejects(pg.exec(`update e_prescriptions set advice='x' where id='${id}'`), /only be voided/);
+    await rejects(pg.exec(`update e_prescription_items set dosage='9000mg' where prescription_id='${id}'`), /immutable/);
+    await rejects(pg.exec(`delete from e_prescription_items where prescription_id='${id}'`), /immutable/);
+    await rejects(pg.exec(`update e_prescriptions set status='VOID' where id='${id}'`), /void reason/);
+    await pg.exec(`update e_prescriptions set status='VOID', void_reason='wrong patient', voided_at=now() where id='${id}'`);
+    await rejects(pg.exec(`update e_prescriptions set void_reason='again' where id='${id}'`), /immutable/);
+  });
+
+  await test('document requests: open -> resolved, then frozen; identity immutable', async () => {
+    const r = await pg.query<{ id: string }>(
+      `insert into patient_document_requests (hospital_id, branch_id, patient_id, document_label, requested_by_uid, requested_by_role)
+       values ('${H}','${B}','${P}','Previous X-ray','u','receptionist') returning id`
+    );
+    const id = r.rows[0].id;
+    await rejects(pg.exec(`update patient_document_requests set document_label='other' where id='${id}'`), /identity/);
+    await pg.exec(`update patient_document_requests set status='SUBMITTED', resolved_at=now() where id='${id}'`);
+    await rejects(pg.exec(`update patient_document_requests set status='WAIVED' where id='${id}'`), /immutable/);
+  });
+
+  await test('invoices: totals enforced, paid needs method, paid/void frozen, items immutable', async () => {
+    await rejects(pg.exec(`insert into invoices (hospital_id, branch_id, patient_id, invoice_number, subtotal_cents, tax_cents, discount_cents, total_cents, issued_by_uid, issued_by_role)
+      values ('${H}','${B}','${P}','INV-BAD',1000,0,0,999,'u','receptionist')`), /ck_invoice_total|check/);
+    const r = await pg.query<{ id: string }>(
+      `insert into invoices (hospital_id, branch_id, patient_id, invoice_number, subtotal_cents, tax_cents, discount_cents, total_cents, issued_by_uid, issued_by_role)
+       values ('${H}','${B}','${P}','INV-1',1000,180,100,1080,'u','receptionist') returning id`
+    );
+    const id = r.rows[0].id;
+    await pg.exec(`insert into invoice_line_items (invoice_id, position, description, quantity, unit_price_cents, line_total_cents) values ('${id}',1,'Consult',1,1000,1000)`);
+    await rejects(pg.exec(`insert into invoice_line_items (invoice_id, position, description, quantity, unit_price_cents, line_total_cents) values ('${id}',2,'Bad',2,1000,1)`), /check/);
+    await rejects(pg.exec(`update invoices set status='PAID' where id='${id}'`), /ck_invoice_paid|check/);
+    await rejects(pg.exec(`update invoices set total_cents=1, status='PAID', paid_at=now(), payment_method='CASH' where id='${id}'`), /check|immutable/);
+    await rejects(pg.exec(`delete from invoice_line_items where invoice_id='${id}'`), /immutable/);
+    await pg.exec(`update invoices set status='PAID', paid_at=now(), payment_method='UPI' where id='${id}'`);
+    await rejects(pg.exec(`update invoices set status='VOID', void_reason='x' where id='${id}'`), /immutable/);
+  });
+
+  await test('anon has no access; authenticated is read-only', async () => {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items']) {
+      const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
+        `select has_table_privilege('anon','public.${t}','select') a,
+                has_table_privilege('authenticated','public.${t}','insert') ai,
+                has_table_privilege('authenticated','public.${t}','delete') ad,
+                has_table_privilege('service_role','public.${t}','delete') sd from (select 1) x`
+      );
+      assert.deepEqual(r.rows[0], { a: false, ai: false, ad: false, sd: false }, t);
+      const rls = await pg.query<{ r: boolean }>(`select relrowsecurity r from pg_class where oid='public.${t}'::regclass`);
+      assert.equal(rls.rows[0].r, true, `${t} RLS`);
+    }
+  });
+  await pg.close();
+
+  console.log('C) HTTP authentication gate');
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as { port: number }).port;
+  const call = (method: string, url: string, body?: unknown) =>
+    new Promise<number>((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: url, method, headers: { 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      req.on('error', reject);
+      req.end(body ? JSON.stringify(body) : undefined);
+    });
+  const b = `/api/hospitals/${U(1)}/branches/${U(2)}`;
+  await test('all new routes reject unauthenticated requests', async () => {
+    const routes: Array<[string, string]> = [
+      ['POST', `${b}/attendance/clock-in`], ['POST', `${b}/attendance/clock-out`], ['GET', `${b}/attendance/me`],
+      ['GET', `${b}/attendance/report`], ['POST', `${b}/prescriptions`], ['GET', `${b}/prescriptions`],
+      ['GET', `${b}/prescriptions/${U(7)}/verify`], ['POST', `${b}/prescriptions/${U(7)}/void`],
+      ['POST', `${b}/document-requests`], ['GET', `${b}/document-requests`],
+      ['POST', `${b}/document-requests/${U(7)}/resolve`], ['POST', `${b}/document-requests/${U(7)}/remind`],
+      ['POST', `${b}/invoices`], ['GET', `${b}/invoices`], ['POST', `${b}/invoices/${U(7)}/pay`],
+      ['POST', `${b}/invoices/${U(7)}/void`], ['GET', `${b}/billing/summary`],
+      ['GET', '/api/patients/me/prescriptions'], ['GET', '/api/patients/me/document-requests'],
+      ['POST', `/api/patients/me/document-requests/${U(7)}/submit`], ['GET', '/api/patients/me/invoices'],
+    ];
+    for (const [m, u] of routes) {
+      const s = await call(m, u, m === 'POST' ? {} : undefined);
+      assert.ok(s === 401 || s === 403, `${m} ${u} returned ${s}`);
+    }
+  });
+  server.close();
+
+  if (failed) { console.error(`\ncare-operations: ${failed} failed`); process.exit(1); }
+  console.log('\ncare-operations: all passed');
+  process.exit(0);
+}
+main();

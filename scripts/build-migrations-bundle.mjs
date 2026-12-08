@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const dir = path.resolve('supabase/migrations');
-const files = fs.readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
+const allFiles = fs.readdirSync(dir).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
+const files = allFiles.filter((f) => Number(f.slice(0, 3)) <= 10);
+const featureFiles = allFiles.filter((f) => Number(f.slice(0, 3)) >= 11);
 let outAll = '-- MediFlow AI: ALL MIGRATIONS 001..010 (generated; do not edit by hand)\n-- Run `supabase/scripts/migration_status.sql` first to see which are already applied.\n-- BACK UP FIRST. Safe to re-run: every migration is idempotent.\n\n';
 for (const f of files) outAll += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
 fs.writeFileSync(path.resolve('supabase/ALL_MIGRATIONS_001_to_010.sql'), outAll);
@@ -12,4 +14,7 @@ let outCatchup = '-- MediFlow AI: CATCH-UP MIGRATIONS 004..010 (generated; do no
 for (const f of catchupFiles) outCatchup += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
 fs.writeFileSync(path.resolve('supabase/MIGRATIONS_004_to_010_CATCHUP.sql'), outCatchup);
 
+let outFeat = '-- MediFlow AI: FEATURE MIGRATIONS 011..014 (attendance, e-prescriptions, document reminders, invoices)\n-- Apply AFTER 001..010. Additive and idempotent. BACK UP FIRST.\n\n';
+for (const f of featureFiles) outFeat += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
+fs.writeFileSync(path.resolve('supabase/FEATURE_MIGRATIONS_011_to_014.sql'), outFeat);
 console.log(`bundles written: ALL (${files.length} files), CATCHUP 004..010 (${catchupFiles.length} files)`);
