@@ -1,4 +1,5 @@
-// Bundles api-entry/vercel.ts into api/index.js (node_modules stay external so Vercel traces them).
+// Bundles api-entry/vercel.ts and all its dependencies into one api/index.js.
+// Fully bundling avoids Vercel's CJS loader failing on ESM-only packages (jose via jwks-rsa).
 import { build } from 'esbuild';
 await build({
   entryPoints: ['api-entry/vercel.ts'],
@@ -7,6 +8,10 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  packages: 'external',
+  mainFields: ['module', 'main'],
+  banner: {
+    js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+  },
+  external: ['vite', 'lightningcss', '@tailwindcss/vite', 'esbuild', 'fsevents', 'tsx'],
   logLevel: 'info',
 });
