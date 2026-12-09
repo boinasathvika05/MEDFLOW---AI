@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BadgeCheck, Bell, Clock, FileText, Loader2, LogIn, LogOut, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, BadgeCheck, Bell, Clock, FileText, Loader2, LogIn, LogOut, Plus, Printer, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { buildInvoiceHtml, buildPrescriptionHtml, printHtml, type PrintSeller } from '../../utils/printDocs';
 import {
-  careApi, hm, money,
+  careApi, hm, istDate, money,
   type AttendanceDoctorRow, type AttendanceSession, type DocRequest, type InvoiceRecord, type RxItem, type RxRecord,
 } from '../../services/careApi';
 
@@ -39,6 +40,18 @@ function useLiveScope(): { live: boolean; hospitalId: string; branchId: string }
 }
 const DemoNotice: React.FC<{ what: string }> = ({ what }) => (
   <div className={`${card} text-sm text-slate-600`}>{what} is available with live sign-in. Demo sessions use seeded data.</div>
+);
+
+function useSeller(live: boolean, hospitalId: string, branchId: string): PrintSeller | null {
+  const [seller, setSeller] = useState<PrintSeller | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    void careApi.billingProfile(hospitalId, branchId).then((r) => { if (r.ok && r.data) setSeller(r.data.seller); });
+  }, [live, hospitalId, branchId]);
+  return seller;
+}
+const PrintBtn: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button type="button" className={btnGhost} onClick={onClick}><Printer className="w-3.5 h-3.5" /> Print / PDF</button>
 );
 
 function usePatients() {
@@ -127,7 +140,7 @@ export const DoctorHoursReportModule: React.FC = () => {
   const load = useCallback(async () => {
     const to = new Date();
     const from = new Date(to.getTime() - days * 86400000);
-    const r = await careApi.attendanceReport(hospitalId, branchId, from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
+    const r = await careApi.attendanceReport(hospitalId, branchId, istDate(from), istDate(to));
     if (r.ok && r.data) { setRows(r.data.doctors); setError(''); } else setError(r.error || 'Could not load the report.');
     setLoading(false);
   }, [hospitalId, branchId, days]);
@@ -177,6 +190,7 @@ export const DoctorPrescriptionsModule: React.FC = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const patients = usePatients();
+  const seller = useSeller(live, hospitalId, branchId);
   const nameOf = (id: string) => patients.find((p) => p.id === id)?.name ?? 'Patient';
 
   const load = useCallback(async () => {
@@ -241,6 +255,7 @@ export const DoctorPrescriptionsModule: React.FC = () => {
               <span><b>{r.rx_code}</b> · {nameOf(r.patient_id)} · {when(r.signed_at)}</span>
               <span className="flex items-center gap-2">
                 <span className={r.status === 'ISSUED' ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>{r.status}</span>
+                <PrintBtn onClick={() => printHtml(buildPrescriptionHtml(r, nameOf(r.patient_id), seller))} />
                 {r.status === 'ISSUED' && <button type="button" className={btnGhost} onClick={() => void voidRx(r.id)}>Void</button>}
               </span>
             </li>
@@ -327,6 +342,11 @@ export const BillingModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const patients = usePatients();
+  const seller = useSeller(live, hospitalId, branchId);
+  const [gstin, setGstin] = useState('');
+  const [footer, setFooter] = useState('');
+  const [profileMsg, setProfileMsg] = useState('');
+  useEffect(() => { setGstin(seller?.gstin ?? ''); setFooter(seller?.footer ?? ''); }, [seller]);
   const nameOf = (id: string) => patients.find((p) => p.id === id)?.name ?? 'Patient';
 
   const load = useCallback(async () => {
@@ -353,6 +373,11 @@ export const BillingModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false
     if (!r.ok) { setError(r.error || 'Could not create invoice.'); return; }
     setLines([{ description: 'Consultation', quantity: 1, unitPrice: '' }]); setDiscount(''); await load();
   };
+  const saveProfile = async () => {
+    setProfileMsg('');
+    const r = await careApi.saveBillingProfile(hospitalId, branchId, { gstin: gstin.trim().toUpperCase() || null, invoiceFooter: footer.trim() || null });
+    setProfileMsg(r.ok ? 'Saved. New invoices will carry these details.' : r.error || 'Could not save.');
+  };
   const pay = async (id: string) => {
     const method = window.prompt('Payment method: CASH, CARD, UPI, INSURANCE or OTHER', 'CASH')?.trim().toUpperCase();
     if (!method) return;
@@ -374,6 +399,17 @@ export const BillingModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false
           {[['Collected (30 days)', money(summary.paidCents)], ['Outstanding', money(summary.unpaidCents)], ['Invoices', String(summary.invoiceCount)]].map(([k, v]) => (
             <div key={k} className={card}><p className="text-xs text-slate-500">{k}</p><p className="text-xl font-bold text-[#0F172A]">{v}</p></div>
           ))}
+        </div>
+      )}
+      {isAdmin && (
+        <div className={`${card} space-y-2`}>
+          <p className="text-sm font-semibold text-[#0F172A]">Invoice details (printed on every invoice)</p>
+          <p className="text-xs text-slate-600">Hospital name and address come from your registration. Add your tax number (GSTIN) only if you are registered; confirm with your accountant whether your services are taxable.</p>
+          <div className="grid md:grid-cols-2 gap-2">
+            <input className={input} placeholder="GSTIN (optional, 15 characters)" maxLength={15} value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} />
+            <input className={input} placeholder="Footer note (optional)" maxLength={300} value={footer} onChange={(e) => setFooter(e.target.value)} />
+          </div>
+          <div className="flex items-center gap-3"><button type="button" className={btnGhost} onClick={() => void saveProfile()}>Save invoice details</button>{profileMsg && <span className="text-xs text-slate-600">{profileMsg}</span>}</div>
         </div>
       )}
       <div className={`${card} space-y-2`}>
@@ -403,6 +439,7 @@ export const BillingModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false
               <span><b>{i.invoice_number}</b> · {nameOf(i.patient_id)} · {money(i.total_cents, i.currency)} · {when(i.created_at)}</span>
               <span className="flex items-center gap-2">
                 <span className={i.status === 'PAID' ? 'text-emerald-700 font-semibold' : i.status === 'VOID' ? 'text-slate-500' : 'text-amber-700 font-semibold'}>{i.status}</span>
+                <PrintBtn onClick={() => printHtml(buildInvoiceHtml(i, nameOf(i.patient_id), seller))} />
                 {i.status === 'UNPAID' && <button type="button" className={btnGhost} onClick={() => void pay(i.id)}>Mark paid</button>}
                 {i.status === 'UNPAID' && isAdmin && <button type="button" className={btnGhost} onClick={() => void voidIt(i.id)}>Void</button>}
               </span>
@@ -422,6 +459,7 @@ export const PatientCareModule: React.FC = () => {
   const [reqs, setReqs] = useState<DocRequest[]>([]);
   const [inv, setInv] = useState<InvoiceRecord[]>([]);
   const [error, setError] = useState('');
+  const myName = session?.name ?? 'Patient';
   const load = useCallback(async () => {
     const [a, b, c] = await Promise.all([careApi.myPrescriptions(), careApi.myDocRequests(), careApi.myInvoices()]);
     if (a.ok && a.data) setRx(a.data.prescriptions);
@@ -463,6 +501,7 @@ export const PatientCareModule: React.FC = () => {
               {(r.items ?? []).map((i, k) => <li key={k}>{i.medicine_name} {i.dosage} · {i.frequency} · {i.duration_days} days{i.instructions ? ` · ${i.instructions}` : ''}</li>)}
             </ul>
             {r.advice && <p className="mt-1 text-slate-600">Advice: {r.advice}</p>}
+            <div className="mt-2"><PrintBtn onClick={() => printHtml(buildPrescriptionHtml(r, myName, null))} /></div>
           </div>
         ))}
       </div>
@@ -477,6 +516,7 @@ export const PatientCareModule: React.FC = () => {
               {i.tax_cents > 0 && <li>Tax — {money(i.tax_cents, i.currency)}</li>}
               {i.discount_cents > 0 && <li>Discount — −{money(i.discount_cents, i.currency)}</li>}
             </ul>
+            <div className="mt-2"><PrintBtn onClick={() => printHtml(buildInvoiceHtml(i, myName, null))} /></div>
           </div>
         ))}
       </div>

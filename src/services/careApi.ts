@@ -1,4 +1,5 @@
 import { apiFetch } from './apiClient';
+import type { PrintSeller } from '../utils/printDocs';
 
 const b = (h: string, br: string) => `/api/hospitals/${h}/branches/${br}`;
 const post = (url: string, body: unknown = {}) => apiFetch(url, { method: 'POST', body: JSON.stringify(body) });
@@ -11,6 +12,8 @@ export interface RxRecord {
   signer_name: string; signer_license: string; signed_at: string; created_at: string;
   items?: Array<{ medicine_name: string; dosage: string; frequency: string; duration_days: number; instructions: string | null }>;
   signatureIntact?: boolean;
+  signature_hash?: string;
+  seller?: PrintSeller | null;
 }
 export interface DocRequest {
   id: string; patient_id: string; document_label: string; note: string | null; due_date: string | null;
@@ -21,6 +24,7 @@ export interface InvoiceRecord {
   subtotal_cents: number; tax_cents: number; discount_cents: number; total_cents: number; currency: string;
   payment_method: string | null; paid_at: string | null; created_at: string;
   items?: Array<{ description: string; quantity: number; unit_price_cents: number; line_total_cents: number }>;
+  seller_snapshot?: PrintSeller | null;
 }
 
 export const careApi = {
@@ -58,6 +62,9 @@ export const careApi = {
     apiFetch<{ paidCents: number; unpaidCents: number; voidCount: number; invoiceCount: number; byMethod: Record<string, number> }>(
       `${b(h, br)}/billing/summary`
     ),
+  billingProfile: (h: string, br: string) => apiFetch<{ seller: PrintSeller }>(`${b(h, br)}/billing-profile`),
+  saveBillingProfile: (h: string, br: string, body: { gstin: string | null; invoiceFooter: string | null }) =>
+    apiFetch<{ seller: PrintSeller }>(`${b(h, br)}/billing-profile`, { method: 'PUT', body: JSON.stringify(body) }),
   myPrescriptions: () => apiFetch<{ prescriptions: RxRecord[] }>('/api/patients/me/prescriptions'),
   myDocRequests: () => apiFetch<{ requests: DocRequest[] }>('/api/patients/me/document-requests'),
   submitMyDocRequest: (id: string) => post(`/api/patients/me/document-requests/${id}/submit`),
@@ -67,3 +74,6 @@ export const careApi = {
 export const money = (cents: number, currency = 'INR') =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(cents / 100);
 export const hm = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+
+/** YYYY-MM-DD for a Date in India Standard Time (hospital day boundaries are IST). */
+export const istDate = (d: Date = new Date()) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);

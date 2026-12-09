@@ -14,7 +14,7 @@ let outCatchup = '-- MediFlow AI: CATCH-UP MIGRATIONS 004..010 (generated; do no
 for (const f of catchupFiles) outCatchup += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
 fs.writeFileSync(path.resolve('supabase/MIGRATIONS_004_to_010_CATCHUP.sql'), outCatchup);
 
-let outFeat = '-- MediFlow AI: FEATURE MIGRATIONS 011..014 (attendance, e-prescriptions, document reminders, invoices)\n-- Apply AFTER 001..010. Additive and idempotent. BACK UP FIRST.\n\n';
+let outFeat = '-- MediFlow AI: FEATURE MIGRATIONS 011..015 (attendance, e-prescriptions, document reminders, invoices, billing profile)\n-- Apply AFTER 001..010. Additive and idempotent. BACK UP FIRST.\n\n';
 for (const f of featureFiles) outFeat += `-- ===== ${f} =====\n${fs.readFileSync(path.join(dir, f), 'utf8').trim()}\n\n`;
-fs.writeFileSync(path.resolve('supabase/FEATURE_MIGRATIONS_011_to_014.sql'), outFeat);
+fs.writeFileSync(path.resolve('supabase/FEATURE_MIGRATIONS_011_to_015.sql'), outFeat);
 console.log(`bundles written: ALL (${files.length} files), CATCHUP 004..010 (${catchupFiles.length} files)`);

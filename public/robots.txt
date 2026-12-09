@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /$
+Allow: /privacy.html
+Allow: /terms.html
+Disallow: /api/
+Disallow: /control-center
+Disallow: /admin
+Disallow: /doctor
+Disallow: /receptionist
+Disallow: /pharmacist
+Disallow: /patient
+Disallow: /hospital

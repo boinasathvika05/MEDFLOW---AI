@@ -746,6 +746,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             )}
           </div>
         </div>
+        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 pb-6 text-xs text-slate-500 flex gap-4">
+          <a href="/privacy.html" className="hover:text-[#2563EB]">Privacy Policy</a>
+          <a href="/terms.html" className="hover:text-[#2563EB]">Terms of Service</a>
+        </div>
       </footer>
 
       {/* CLEAN ROLE-SEPARATED PORTAL ACCESS MODAL */}

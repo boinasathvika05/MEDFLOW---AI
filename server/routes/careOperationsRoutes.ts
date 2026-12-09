@@ -17,6 +17,7 @@ type Auth = ReturnType<typeof createAuthMiddleware>;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optText = (max: number) => z.string().trim().max(max).optional();
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const Schemas = {
@@ -82,6 +83,12 @@ const Schemas = {
     })
     .strict(),
   invoiceListQuery: z.object({ status: z.enum(['UNPAID', 'PAID', 'VOID']).optional() }).strict(),
+  profileBody: z
+    .object({
+      gstin: z.string().trim().toUpperCase().regex(GSTIN_RE, 'Invalid GSTIN format.').nullable().optional(),
+      invoiceFooter: z.string().trim().max(300).nullable().optional(),
+    })
+    .strict(),
   payBody: z.object({ paymentMethod: z.enum(['CASH', 'CARD', 'UPI', 'INSURANCE', 'OTHER']) }).strict(),
 };
 
@@ -117,6 +124,38 @@ export function computeInvoiceTotals(
   const tax = Math.round((subtotal * taxPercent) / 100);
   if (discountCents > subtotal + tax) return null;
   return { subtotal, tax, discount: discountCents, total: subtotal + tax - discountCents };
+}
+
+/** Hospitals operate in India: day boundaries and "today" follow IST, not UTC. */
+export const IST_OFFSET = '+05:30';
+export function todayIST(now: Date = new Date()): string {
+  return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
+export interface SellerInfo {
+  legalName: string; displayName: string; address: string; phone: string; email: string;
+  gstin: string | null; footer: string | null; registrationNumber: string | null;
+}
+
+async function loadSellers(hospitalIds: string[]): Promise<Record<string, SellerInfo>> {
+  const sb = getSupabaseServerClient();
+  const out: Record<string, SellerInfo> = {};
+  const ids = [...new Set(hospitalIds)];
+  if (!sb || ids.length === 0) return out;
+  const [{ data: hs }, { data: ps }] = await Promise.all([
+    sb.from('hospitals').select('id, legal_name, display_name, address, district, state, pin_code, official_phone, official_email, mediflow_reg_number').in('id', ids),
+    sb.from('hospital_billing_profiles').select('hospital_id, gstin, invoice_footer').in('hospital_id', ids),
+  ]);
+  for (const h of hs ?? []) {
+    const p = (ps ?? []).find((x) => x.hospital_id === h.id);
+    out[h.id] = {
+      legalName: h.legal_name, displayName: h.display_name,
+      address: [h.address, h.district, h.state, h.pin_code].filter(Boolean).join(', '),
+      phone: h.official_phone, email: h.official_email,
+      gstin: p?.gstin ?? null, footer: p?.invoice_footer ?? null, registrationNumber: h.mediflow_reg_number ?? null,
+    };
+  }
+  return out;
 }
 
 const rid = (n: number) => crypto.randomBytes(n).toString('hex').toUpperCase();
@@ -311,8 +350,8 @@ export function createCareOperationsRouter(auth: Auth): Router {
       if (!sb) return;
       const { hospitalId, branchId } = req.params;
       const q = req.query as { from?: string; to?: string };
-      const to = q.to ? new Date(`${q.to}T23:59:59.999Z`) : new Date();
-      const from = q.from ? new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 7 * 86400000);
+      const to = q.to ? new Date(`${q.to}T23:59:59.999${IST_OFFSET}`) : new Date();
+      const from = q.from ? new Date(`${q.from}T00:00:00.000${IST_OFFSET}`) : new Date(to.getTime() - 7 * 86400000);
       if (from > to || to.getTime() - from.getTime() > 93 * 86400000) {
         res.status(400).json({ error: 'Date range must be valid and at most 93 days.' });
         return;
@@ -455,7 +494,9 @@ export function createCareOperationsRouter(auth: Auth): Router {
         res.status(502).json({ error: 'Could not load prescriptions.' });
         return;
       }
-      res.json({ prescriptions: data ?? [] });
+      const ids = (data ?? []).map((r) => r.id);
+      const { data: items } = ids.length ? await sb.from('e_prescription_items').select('*').in('prescription_id', ids).order('position') : { data: [] as any[] };
+      res.json({ prescriptions: (data ?? []).map((r) => ({ ...r, items: (items ?? []).filter((i: any) => i.prescription_id === r.id) })) });
     }
   );
 
@@ -582,7 +623,7 @@ export function createCareOperationsRouter(auth: Auth): Router {
         res.status(502).json({ error: 'Could not load document requests.' });
         return;
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIST();
       res.json({ requests: (data ?? []).map((r) => ({ ...r, overdue: r.status === 'OPEN' && !!r.due_date && r.due_date < today })) });
     }
   );
@@ -678,9 +719,10 @@ export function createCareOperationsRouter(auth: Auth): Router {
         res.status(400).json({ error: 'Discount cannot exceed the invoice total.' });
         return;
       }
+      const sellers = await loadSellers([hospitalId]);
       let invoice: any = null;
       for (let attempt = 0; attempt < 3 && !invoice; attempt++) {
-        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const stamp = todayIST().replace(/-/g, '');
         const { data, error } = await sb
           .from('invoices')
           .insert({
@@ -688,6 +730,7 @@ export function createCareOperationsRouter(auth: Auth): Router {
             appointment_id: b.appointmentId ?? null, invoice_number: `INV-${stamp}-${rid(3)}`,
             subtotal_cents: totals.subtotal, tax_cents: totals.tax, discount_cents: totals.discount, total_cents: totals.total,
             issued_by_uid: req.authUser!.uid, issued_by_role: req.authUser!.platformRole,
+            seller_snapshot: sellers[hospitalId] ?? null,
           })
           .select('*')
           .single();
@@ -799,8 +842,8 @@ export function createCareOperationsRouter(auth: Auth): Router {
       const sb = db(res);
       if (!sb) return;
       const q = req.query as { from?: string; to?: string };
-      const to = q.to ? new Date(`${q.to}T23:59:59.999Z`) : new Date();
-      const from = q.from ? new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 30 * 86400000);
+      const to = q.to ? new Date(`${q.to}T23:59:59.999${IST_OFFSET}`) : new Date();
+      const from = q.from ? new Date(`${q.from}T00:00:00.000${IST_OFFSET}`) : new Date(to.getTime() - 30 * 86400000);
       const { data, error } = await sb
         .from('invoices')
         .select('status, total_cents, payment_method')
@@ -822,6 +865,53 @@ export function createCareOperationsRouter(auth: Auth): Router {
         else sum.voidCount += 1;
       }
       res.json({ from: from.toISOString(), to: to.toISOString(), ...sum });
+    }
+  );
+
+  // ─────────────────────────── BILLING PROFILE ───────────────────────────
+  router.get(
+    `${base}/billing-profile`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(['hospital_admin', 'receptionist', 'doctor', 'pharmacist']),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req: Request, res: Response) => {
+      if (!db(res)) return;
+      const seller = (await loadSellers([req.params.hospitalId]))[req.params.hospitalId];
+      if (!seller) {
+        res.status(404).json({ error: 'Hospital not found.' });
+        return;
+      }
+      res.json({ seller });
+    }
+  );
+
+  router.put(
+    `${base}/billing-profile`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(['hospital_admin']),
+    writeLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.profileBody }),
+    async (req: Request, res: Response) => {
+      const sb = db(res);
+      if (!sb) return;
+      const b = req.body as { gstin?: string | null; invoiceFooter?: string | null };
+      const { error } = await sb.from('hospital_billing_profiles').upsert(
+        {
+          hospital_id: req.params.hospitalId,
+          gstin: b.gstin || null,
+          invoice_footer: b.invoiceFooter || null,
+          updated_by_uid: req.authUser!.uid,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'hospital_id' }
+      );
+      if (error) {
+        res.status(502).json({ error: 'Could not save billing profile.' });
+        return;
+      }
+      await audit(req, 'BILLING_PROFILE_UPDATED', 'hospital_billing_profiles', req.params.hospitalId, { gstinSet: Boolean(b.gstin) });
+      res.json({ seller: (await loadSellers([req.params.hospitalId]))[req.params.hospitalId] });
     }
   );
 
@@ -851,10 +941,11 @@ export function createCareOperationsRouter(auth: Auth): Router {
       }
       const ids = (rxs ?? []).map((r) => r.id);
       const { data: items } = ids.length ? await sb.from('e_prescription_items').select('*').in('prescription_id', ids).order('position') : { data: [] as any[] };
+      const sellers = await loadSellers((rxs ?? []).map((r) => r.hospital_id));
       res.json({
         prescriptions: (rxs ?? []).map((r) => {
           const its = (items ?? []).filter((i: any) => i.prescription_id === r.id);
-          return { ...r, items: its, signatureIntact: verifyRx(r, its) };
+          return { ...r, items: its, signatureIntact: verifyRx(r, its), seller: sellers[r.hospital_id] ?? null };
         }),
       });
     }
@@ -874,7 +965,7 @@ export function createCareOperationsRouter(auth: Auth): Router {
         res.status(502).json({ error: 'Could not load document requests.' });
         return;
       }
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIST();
       res.json({ requests: (data ?? []).map((r) => ({ ...r, overdue: !!r.due_date && r.due_date < today })) });
     }
   );

@@ -154511,6 +154511,7 @@ var import_express11 = __toESM(require_express2(), 1);
 import crypto15 from "node:crypto";
 var text = (max) => external_exports.string().trim().min(1).max(max);
 var optText = (max) => external_exports.string().trim().max(max).optional();
+var GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 var dateStr = external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 var Schemas = {
   branchRx: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, rxId: uuidSchema }).strict(),
@@ -154559,6 +154560,10 @@ var Schemas = {
     discountCents: external_exports.number().int().min(0).max(1e9).default(0)
   }).strict(),
   invoiceListQuery: external_exports.object({ status: external_exports.enum(["UNPAID", "PAID", "VOID"]).optional() }).strict(),
+  profileBody: external_exports.object({
+    gstin: external_exports.string().trim().toUpperCase().regex(GSTIN_RE, "Invalid GSTIN format.").nullable().optional(),
+    invoiceFooter: external_exports.string().trim().max(300).nullable().optional()
+  }).strict(),
   payBody: external_exports.object({ paymentMethod: external_exports.enum(["CASH", "CARD", "UPI", "INSURANCE", "OTHER"]) }).strict()
 };
 function canonicalRxPayload(rx) {
@@ -154583,6 +154588,34 @@ function computeInvoiceTotals(items, taxPercent, discountCents) {
   const tax = Math.round(subtotal * taxPercent / 100);
   if (discountCents > subtotal + tax) return null;
   return { subtotal, tax, discount: discountCents, total: subtotal + tax - discountCents };
+}
+var IST_OFFSET = "+05:30";
+function todayIST(now = /* @__PURE__ */ new Date()) {
+  return new Date(now.getTime() + 330 * 6e4).toISOString().slice(0, 10);
+}
+async function loadSellers(hospitalIds) {
+  const sb = getSupabaseServerClient();
+  const out = {};
+  const ids = [...new Set(hospitalIds)];
+  if (!sb || ids.length === 0) return out;
+  const [{ data: hs }, { data: ps }] = await Promise.all([
+    sb.from("hospitals").select("id, legal_name, display_name, address, district, state, pin_code, official_phone, official_email, mediflow_reg_number").in("id", ids),
+    sb.from("hospital_billing_profiles").select("hospital_id, gstin, invoice_footer").in("hospital_id", ids)
+  ]);
+  for (const h2 of hs ?? []) {
+    const p = (ps ?? []).find((x2) => x2.hospital_id === h2.id);
+    out[h2.id] = {
+      legalName: h2.legal_name,
+      displayName: h2.display_name,
+      address: [h2.address, h2.district, h2.state, h2.pin_code].filter(Boolean).join(", "),
+      phone: h2.official_phone,
+      email: h2.official_email,
+      gstin: p?.gstin ?? null,
+      footer: p?.invoice_footer ?? null,
+      registrationNumber: h2.mediflow_reg_number ?? null
+    };
+  }
+  return out;
 }
 var rid = (n) => crypto15.randomBytes(n).toString("hex").toUpperCase();
 function createCareOperationsRouter(auth) {
@@ -154724,8 +154757,8 @@ function createCareOperationsRouter(auth) {
       if (!sb) return;
       const { hospitalId, branchId } = req.params;
       const q = req.query;
-      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999Z`) : /* @__PURE__ */ new Date();
-      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 7 * 864e5);
+      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999${IST_OFFSET}`) : /* @__PURE__ */ new Date();
+      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000${IST_OFFSET}`) : new Date(to.getTime() - 7 * 864e5);
       if (from > to || to.getTime() - from.getTime() > 93 * 864e5) {
         res.status(400).json({ error: "Date range must be valid and at most 93 days." });
         return;
@@ -154873,7 +154906,9 @@ function createCareOperationsRouter(auth) {
         res.status(502).json({ error: "Could not load prescriptions." });
         return;
       }
-      res.json({ prescriptions: data ?? [] });
+      const ids = (data ?? []).map((r2) => r2.id);
+      const { data: items } = ids.length ? await sb.from("e_prescription_items").select("*").in("prescription_id", ids).order("position") : { data: [] };
+      res.json({ prescriptions: (data ?? []).map((r2) => ({ ...r2, items: (items ?? []).filter((i2) => i2.prescription_id === r2.id) })) });
     }
   );
   router.get(
@@ -154985,7 +155020,7 @@ function createCareOperationsRouter(auth) {
         res.status(502).json({ error: "Could not load document requests." });
         return;
       }
-      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const today = todayIST();
       res.json({ requests: (data ?? []).map((r2) => ({ ...r2, overdue: r2.status === "OPEN" && !!r2.due_date && r2.due_date < today })) });
     }
   );
@@ -155059,9 +155094,10 @@ function createCareOperationsRouter(auth) {
         res.status(400).json({ error: "Discount cannot exceed the invoice total." });
         return;
       }
+      const sellers = await loadSellers([hospitalId]);
       let invoice = null;
       for (let attempt = 0; attempt < 3 && !invoice; attempt++) {
-        const stamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10).replace(/-/g, "");
+        const stamp = todayIST().replace(/-/g, "");
         const { data, error: error62 } = await sb.from("invoices").insert({
           hospital_id: hospitalId,
           branch_id: branchId,
@@ -155073,7 +155109,8 @@ function createCareOperationsRouter(auth) {
           discount_cents: totals.discount,
           total_cents: totals.total,
           issued_by_uid: req.authUser.uid,
-          issued_by_role: req.authUser.platformRole
+          issued_by_role: req.authUser.platformRole,
+          seller_snapshot: sellers[hospitalId] ?? null
         }).select("*").single();
         if (!error62) invoice = data;
         else if (error62.code !== "23505") break;
@@ -155167,8 +155204,8 @@ function createCareOperationsRouter(auth) {
       const sb = db(res);
       if (!sb) return;
       const q = req.query;
-      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999Z`) : /* @__PURE__ */ new Date();
-      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000Z`) : new Date(to.getTime() - 30 * 864e5);
+      const to = q.to ? /* @__PURE__ */ new Date(`${q.to}T23:59:59.999${IST_OFFSET}`) : /* @__PURE__ */ new Date();
+      const from = q.from ? /* @__PURE__ */ new Date(`${q.from}T00:00:00.000${IST_OFFSET}`) : new Date(to.getTime() - 30 * 864e5);
       const { data, error: error62 } = await sb.from("invoices").select("status, total_cents, payment_method").eq("hospital_id", req.params.hospitalId).eq("branch_id", req.params.branchId).gte("created_at", from.toISOString()).lte("created_at", to.toISOString()).limit(5e3);
       if (error62) {
         res.status(502).json({ error: "Could not load billing summary." });
@@ -155183,6 +155220,50 @@ function createCareOperationsRouter(auth) {
         else sum.voidCount += 1;
       }
       res.json({ from: from.toISOString(), to: to.toISOString(), ...sum });
+    }
+  );
+  router.get(
+    `${base}/billing-profile`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["hospital_admin", "receptionist", "doctor", "pharmacist"]),
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      if (!db(res)) return;
+      const seller = (await loadSellers([req.params.hospitalId]))[req.params.hospitalId];
+      if (!seller) {
+        res.status(404).json({ error: "Hospital not found." });
+        return;
+      }
+      res.json({ seller });
+    }
+  );
+  router.put(
+    `${base}/billing-profile`,
+    auth.authenticateFirebaseUser,
+    auth.requireBranchAccess(["hospital_admin"]),
+    writeLimiter,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas.profileBody }),
+    async (req, res) => {
+      const sb = db(res);
+      if (!sb) return;
+      const b = req.body;
+      const { error: error62 } = await sb.from("hospital_billing_profiles").upsert(
+        {
+          hospital_id: req.params.hospitalId,
+          gstin: b.gstin || null,
+          invoice_footer: b.invoiceFooter || null,
+          updated_by_uid: req.authUser.uid,
+          updated_at: (/* @__PURE__ */ new Date()).toISOString()
+        },
+        { onConflict: "hospital_id" }
+      );
+      if (error62) {
+        res.status(502).json({ error: "Could not save billing profile." });
+        return;
+      }
+      await audit(req, "BILLING_PROFILE_UPDATED", "hospital_billing_profiles", req.params.hospitalId, { gstinSet: Boolean(b.gstin) });
+      res.json({ seller: (await loadSellers([req.params.hospitalId]))[req.params.hospitalId] });
     }
   );
   const patientOnly = (req, res) => {
@@ -155209,10 +155290,11 @@ function createCareOperationsRouter(auth) {
       }
       const ids = (rxs ?? []).map((r2) => r2.id);
       const { data: items } = ids.length ? await sb.from("e_prescription_items").select("*").in("prescription_id", ids).order("position") : { data: [] };
+      const sellers = await loadSellers((rxs ?? []).map((r2) => r2.hospital_id));
       res.json({
         prescriptions: (rxs ?? []).map((r2) => {
           const its = (items ?? []).filter((i2) => i2.prescription_id === r2.id);
-          return { ...r2, items: its, signatureIntact: verifyRx(r2, its) };
+          return { ...r2, items: its, signatureIntact: verifyRx(r2, its), seller: sellers[r2.hospital_id] ?? null };
         })
       });
     }
@@ -155231,7 +155313,7 @@ function createCareOperationsRouter(auth) {
         res.status(502).json({ error: "Could not load document requests." });
         return;
       }
-      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const today = todayIST();
       res.json({ requests: (data ?? []).map((r2) => ({ ...r2, overdue: !!r2.due_date && r2.due_date < today })) });
     }
   );

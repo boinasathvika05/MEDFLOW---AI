@@ -11,7 +11,8 @@ import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createApp } from '../server';
-import { canonicalRxPayload, computeInvoiceTotals, signRx } from '../server/routes/careOperationsRoutes';
+import { GSTIN_RE, canonicalRxPayload, computeInvoiceTotals, signRx, todayIST } from '../server/routes/careOperationsRoutes';
+import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
 
 let failed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -66,6 +67,26 @@ async function main() {
     assert.equal(computeInvoiceTotals([{ quantity: 1, unitPriceCents: 100 }], 0, 101), null);
   });
 
+  await test('IST day boundary: 20:00 UTC is already the next day in India', () => {
+    assert.equal(todayIST(new Date('2026-12-08T20:00:00Z')), '2026-12-09');
+    assert.equal(todayIST(new Date('2026-12-08T10:00:00Z')), '2026-12-08');
+  });
+  await test('GSTIN format validation', () => {
+    assert.ok(GSTIN_RE.test('36AABCU9603R1ZM'));
+    assert.ok(!GSTIN_RE.test('36aabcu9603r1zm'));
+    assert.ok(!GSTIN_RE.test('1234'));
+  });
+  await test('print documents escape all dynamic values and show hospital + GSTIN', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const seller = { legalName: 'Rainbow Care Pvt Ltd', displayName: 'Rainbow Hospital', address: 'Road 1, Hyderabad', phone: '1', email: 'a@b.c', gstin: '36AABCU9603R1ZM', footer: evil };
+    const inv = buildInvoiceHtml({ invoice_number: 'INV-1', status: 'UNPAID', currency: 'INR', subtotal_cents: 1000, tax_cents: 0, discount_cents: 0, total_cents: 1000, payment_method: null, paid_at: null, created_at: '2026-12-09T05:00:00Z', items: [{ description: evil, quantity: 1, unit_price_cents: 1000, line_total_cents: 1000 }], seller_snapshot: seller }, evil, null);
+    assert.ok(inv.includes('Rainbow Hospital') && inv.includes('36AABCU9603R1ZM'));
+    assert.ok(!inv.includes('<img'), 'unescaped markup in invoice');
+    const rx = buildPrescriptionHtml({ rx_code: 'RX-1', status: 'ISSUED', diagnosis: evil, advice: null, signer_name: evil, signer_license: 'L1', signed_at: '2026-12-09T05:00:00Z', signature_hash: 'a'.repeat(64), items: [{ medicine_name: evil, dosage: '1', frequency: '2', duration_days: 3, instructions: null }], seller }, evil, null);
+    assert.ok(!rx.includes('<img') && rx.includes('Rainbow Hospital'));
+    assert.equal(escapeHtml(`<>&"'`), '&lt;&gt;&amp;&quot;&#39;');
+  });
+
   console.log('B) database guarantees');
   const pg = new PGlite({ extensions: { pgcrypto } });
   await pg.waitReady;
@@ -77,7 +98,7 @@ async function main() {
   // Detach foreign keys to parent tables so we can test the guards in isolation.
   const fks = await pg.query<{ t: string; c: string }>(
     `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
-     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices') and confrelid::regclass::text not in ('e_prescriptions','invoices')`
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles') and confrelid::regclass::text not in ('e_prescriptions','invoices')`
   );
   for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
 
@@ -135,8 +156,17 @@ async function main() {
     await rejects(pg.exec(`update invoices set status='VOID', void_reason='x' where id='${id}'`), /immutable/);
   });
 
+  await test('billing profile: GSTIN checked by the database; invoices carry a seller snapshot', async () => {
+    await pg.exec(`insert into hospital_billing_profiles (hospital_id, gstin) values ('${H}', '36AABCU9603R1ZM')`);
+    await rejects(pg.exec(`insert into hospital_billing_profiles (hospital_id, gstin) values ('${U(9)}', 'BADGSTIN')`), /check/);
+    await pg.exec(`insert into invoices (hospital_id, branch_id, patient_id, invoice_number, subtotal_cents, total_cents, issued_by_uid, issued_by_role, seller_snapshot)
+      values ('${H}','${B}','${P}','INV-SNAP',100,100,'u','receptionist','{"gstin":"36AABCU9603R1ZM"}')`);
+    const r = await pg.query<{ g: string }>(`select seller_snapshot->>'gstin' g from invoices where invoice_number='INV-SNAP'`);
+    assert.equal(r.rows[0].g, '36AABCU9603R1ZM');
+  });
+
   await test('anon has no access; authenticated is read-only', async () => {
-    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items']) {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles']) {
       const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
         `select has_table_privilege('anon','public.${t}','select') a,
                 has_table_privilege('authenticated','public.${t}','insert') ai,
@@ -169,13 +199,13 @@ async function main() {
       ['GET', `${b}/prescriptions/${U(7)}/verify`], ['POST', `${b}/prescriptions/${U(7)}/void`],
       ['POST', `${b}/document-requests`], ['GET', `${b}/document-requests`],
       ['POST', `${b}/document-requests/${U(7)}/resolve`], ['POST', `${b}/document-requests/${U(7)}/remind`],
-      ['POST', `${b}/invoices`], ['GET', `${b}/invoices`], ['POST', `${b}/invoices/${U(7)}/pay`],
+      ['GET', `${b}/billing-profile`], ['PUT', `${b}/billing-profile`], ['POST', `${b}/invoices`], ['GET', `${b}/invoices`], ['POST', `${b}/invoices/${U(7)}/pay`],
       ['POST', `${b}/invoices/${U(7)}/void`], ['GET', `${b}/billing/summary`],
       ['GET', '/api/patients/me/prescriptions'], ['GET', '/api/patients/me/document-requests'],
       ['POST', `/api/patients/me/document-requests/${U(7)}/submit`], ['GET', '/api/patients/me/invoices'],
     ];
     for (const [m, u] of routes) {
-      const s = await call(m, u, m === 'POST' ? {} : undefined);
+      const s = await call(m, u, m === 'POST' || m === 'PUT' ? {} : undefined);
       assert.ok(s === 401 || s === 403, `${m} ${u} returned ${s}`);
     }
   });
