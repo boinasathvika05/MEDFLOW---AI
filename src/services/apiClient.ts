@@ -130,7 +130,7 @@ export async function apiFetch<T = unknown>(
     return {
       ok: false,
       status: 0,
-      error: err instanceof Error ? err.message : 'Network error reaching MediFlow API.',
+      error: err instanceof Error ? err.message : 'Network error reaching Waitless Turn API.',
     };
   }
 }

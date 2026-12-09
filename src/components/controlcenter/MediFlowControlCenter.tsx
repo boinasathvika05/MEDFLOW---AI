@@ -271,7 +271,7 @@ export const MediFlowControlCenter: React.FC = () => {
                 Restricted Platform Surface
               </p>
               <h1 className="text-lg font-display font-bold text-[#0F172A]">
-                MEDIFLOW CONTROL CENTER
+                WAITLESS TURN CONTROL CENTER
               </h1>
             </div>
           </div>
@@ -484,7 +484,7 @@ export const MediFlowControlCenter: React.FC = () => {
             Platform Governance
           </p>
           <p className="text-sm font-display font-bold text-[#0F172A] mt-0.5">
-            MEDIFLOW CONTROL CENTER
+            WAITLESS TURN CONTROL CENTER
           </p>
         </div>
 

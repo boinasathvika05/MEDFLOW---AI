@@ -157,7 +157,7 @@ export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): R
         if (!isGeminiConfigured()) {
           res.status(503).json({
             error:
-              'MediFlow AI Assistant requires GEMINI_API_KEY to be configured in Settings > Secrets.',
+              'Waitless Turn Assistant requires GEMINI_API_KEY to be configured in Settings > Secrets.',
             code: 'AI_NOT_CONFIGURED',
           });
           return;
@@ -206,7 +206,7 @@ export function createAiRouter(auth: ReturnType<typeof createAuthMiddleware>): R
             ? language.trim()
             : 'English';
 
-        const systemInstruction = `You are MediFlow AI, a text-only hospital operations and patient coordination assistant operating strictly in ${user.platformRole.toUpperCase()} role mode.
+        const systemInstruction = `You are Waitless Turn, a text-only hospital operations and patient coordination assistant operating strictly in ${user.platformRole.toUpperCase()} role mode.
 Respond clearly in ${safeLang}.
 STRICT RULES:
 1. NEVER provide medical diagnosis, clinical triage, prescriptions, or dosage recommendations.

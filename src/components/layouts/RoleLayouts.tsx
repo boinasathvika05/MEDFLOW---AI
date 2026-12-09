@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { WaitlessMark } from '../common/WaitlessLogo';
 import { PatientAccessRequestsModule } from '../receptionist/PatientAccessRequestsModule';
 import { PatientHospitalAccessGate } from '../patient/PatientHospitalAccessGate';
 import {
@@ -20,7 +21,6 @@ import {
   FileText,
   FlaskConical,
   GitBranch,
-  HeartPulse,
   History,
   Home,
   LayoutDashboard,
@@ -468,12 +468,12 @@ function PortalShell<T extends string>({
       <div className="px-4 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 mf-btn-primary">
-            <HeartPulse className="w-4 h-4" />
+            <WaitlessMark className="w-4 h-4" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
               <p className="text-sm font-display font-bold leading-tight truncate text-[#0F172A]">
-                MediFlow AI
+                Waitless Turn
               </p>
               <p className="text-[11px] font-semibold leading-tight truncate text-[#2563EB]">
                 {portalLabel}
@@ -757,7 +757,7 @@ export const SuperAdminLayout: React.FC = () => {
       headerRight={
         <div className="flex items-center gap-3 text-xs text-slate-600">
           <span className="hidden sm:inline font-medium text-[#0F172A]">
-            MediFlow SaaS Owner Console
+            Waitless Turn SaaS Owner Console
           </span>
           <button
             type="button"

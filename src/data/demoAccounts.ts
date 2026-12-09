@@ -31,7 +31,7 @@ export const DEMO_ACCOUNTS: DemoAccountCredential[] = [
     id: 'demo-super-admin',
     role: 'super-admin',
     portalLabel: 'Platform Super Admin',
-    name: 'MediFlow Platform Owner',
+    name: 'Waitless Turn Platform Owner',
     subtitle: 'Global Governance · Hospital Approvals & Audit Logs',
     email: PLATFORM_SUPER_ADMIN_EMAIL || 'platform.demo@waitlessturn.test',
     password: 'DemoModeEnabled',

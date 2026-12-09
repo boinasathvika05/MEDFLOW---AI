@@ -421,7 +421,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="bg-[#0F7655] text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-[#CBEFE1] font-semibold">
-                MediFlow Digital Patient ID
+                Waitless Turn Digital Patient ID
               </p>
               <h2 className="text-xl font-bold mt-1">{patient.name}</h2>
               <p className="text-xs text-[#D9F2E7] mt-0.5">

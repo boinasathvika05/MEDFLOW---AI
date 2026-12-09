@@ -208,7 +208,7 @@ export const AnalyticsModule: React.FC = () => {
   const handleExportCsv = () => {
     if (!report) return;
     const rows: string[][] = [
-      ['MediFlow AI — Hospital Performance Report'],
+      ['Waitless Turn — Hospital Performance Report'],
       ['Hospital', activeHospital.name],
       ['Branch Scope', scopeBranchOnly ? activeBranch.name : 'All Hospital Branches'],
       ['Period', report.period.toUpperCase()],
@@ -259,7 +259,7 @@ export const AnalyticsModule: React.FC = () => {
     if (!report) return;
     const cell = (v: unknown) => escapeHtmlText(neutralizeSpreadsheetFormula(v));
     const rawHtml = `<!DOCTYPE html><html><head><meta charset="utf-8" /></head><body>
-      <h2>MediFlow AI — Hospital Analytics Report</h2>
+      <h2>Waitless Turn — Hospital Analytics Report</h2>
       <p><b>Hospital:</b> ${escapeHtmlText(activeHospital.name)} | <b>Period:</b> ${escapeHtmlText(report.period)} | <b>Range:</b> ${escapeHtmlText(startDate)} to ${escapeHtmlText(endDate)} | <b>Generated:</b> ${escapeHtmlText(report.generatedAt)}</p>
       <table border="1" cellspacing="0" cellpadding="6">
         <tr><th>Metric</th><th>Value</th></tr>
@@ -312,7 +312,7 @@ export const AnalyticsModule: React.FC = () => {
     iframe.style.height = '0';
     iframe.style.border = '0';
 
-    const safeHtml = sanitizePrintableDocumentHtml(`<!DOCTYPE html><html><head><title>MediFlow Analytics Report</title>
+    const safeHtml = sanitizePrintableDocumentHtml(`<!DOCTYPE html><html><head><title>Waitless Turn Analytics Report</title>
       <style>
         body { font-family: system-ui, -apple-system, sans-serif; color: #0F172A; padding: 28px; font-size: 12px; }
         h1 { font-size: 20px; margin: 0 0 4px 0; }

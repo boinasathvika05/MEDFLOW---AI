@@ -527,7 +527,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            MediFlow Indoor Navigation · Graph Wayfinding Engine
+            Waitless Turn Indoor Navigation · Graph Wayfinding Engine
           </p>
           <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
             {isPatientMode ? 'Hospital Indoor Wayfinding' : 'Indoor Map Studio & Wayfinding'}

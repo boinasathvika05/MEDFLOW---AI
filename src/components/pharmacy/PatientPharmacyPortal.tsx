@@ -238,7 +238,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
 
   const downloadBillReceipt = (bill: PharmacyBillRecord) => {
     const lines = [
-      'MEDIFLOW AI — ITEMIZED PHARMACY BILL',
+      'WAITLESS TURN — ITEMIZED PHARMACY BILL',
       '==================================================',
       `Bill Number:    ${bill.billNumber}`,
       `Order Number:   ${bill.orderNumber}`,

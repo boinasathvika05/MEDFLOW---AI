@@ -1,7 +1,7 @@
 /**
  * Phase 1: Identity & Sessions Security Attack Suite
  *
- * Every test simulates a realistic attack against MediFlow AI's identity,
+ * Every test simulates a realistic attack against Waitless Turn's identity,
  * session, MFA, brute-force, storage, and Super Admin controls and verifies
  * that the attack FAILS cleanly.
  */

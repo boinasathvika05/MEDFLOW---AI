@@ -455,7 +455,7 @@ export function createPlatformRouter(auth: ReturnType<typeof createAuthMiddlewar
       if (decision === 'APPROVED') {
         const { data: regNum, error: seqErr } = await sb.rpc('generate_mediflow_hospital_id');
         if (seqErr || typeof regNum !== 'string') {
-          res.status(502).json({ error: 'Failed to generate MediFlow Hospital Registration ID.' });
+          res.status(502).json({ error: 'Failed to generate Waitless Turn Hospital Registration ID.' });
           return;
         }
         const { data: hosp, error: hospErr } = await sb

@@ -295,7 +295,7 @@ export const defaultResolveUserProfile: ProfileResolverFn = async (
         .insert({
           firebase_uid: decoded.uid,
           email: email || `${decoded.uid}@phone.mediflow.local`,
-          full_name: decoded.name || (isOwnerEmail ? 'Platform Super Admin' : 'MediFlow User'),
+          full_name: decoded.name || (isOwnerEmail ? 'Platform Super Admin' : 'Waitless Turn User'),
           phone: decoded.phone_number || null,
           platform_role: assignedRole,
           email_verified: Boolean(decoded.email_verified),
@@ -829,7 +829,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
         userAgent: req.get('user-agent'),
       });
       res.status(403).json({
-        error: 'Email verification is required before accessing MediFlow AI.',
+        error: 'Email verification is required before accessing Waitless Turn.',
         code: 'EMAIL_NOT_VERIFIED',
       });
       return;
@@ -1007,7 +1007,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       });
       res.status(403).json({
         error: options.isControlCenter
-          ? 'Forbidden: MediFlow Control Center is restricted strictly to the Platform Owner.'
+          ? 'Forbidden: Waitless Turn Control Center is restricted strictly to the Platform Owner.'
           : 'Forbidden: Platform Super Admin owner privileges are required.',
         code: options.isControlCenter
           ? 'FORBIDDEN_CONTROL_CENTER_OWNER_ONLY'
@@ -1053,7 +1053,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
       });
       res.status(403).json({
         error: options.isControlCenter
-          ? 'Multi-Factor Authentication (MFA) is required to access MediFlow Control Center.'
+          ? 'Multi-Factor Authentication (MFA) is required to access Waitless Turn Control Center.'
           : 'Multi-Factor Authentication (MFA) is mandatory for Platform Super Admin actions.',
         code: options.isControlCenter ? 'CONTROL_CENTER_MFA_REQUIRED' : 'MFA_REQUIRED',
       });
@@ -1140,7 +1140,7 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
 
   /**
    * 2b. requireControlCenterOwner — hardened authorization guard exclusively for the
-   *     separate Platform Control Center (`MEDIFLOW CONTROL CENTER`).
+   *     separate Platform Control Center (`WAITLESS TURN CONTROL CENTER`).
    */
   const requireControlCenterOwner = async (
     req: Request,

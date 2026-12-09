@@ -75648,7 +75648,7 @@ async function defaultTransport(alert) {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: process.env.SECURITY_ALERT_FROM?.trim() || "MediFlow Security <onboarding@resend.dev>",
+          from: process.env.SECURITY_ALERT_FROM?.trim() || "Waitless Turn Security <onboarding@resend.dev>",
           to: to.split(",").map((e2) => e2.trim()).filter(Boolean),
           subject: `[${alert.severity}] ${alert.title}`,
           text: `${alert.title}
@@ -119296,7 +119296,7 @@ var defaultResolveUserProfile = async (decoded) => {
       const { data: inserted, error: insertErr } = await sb.from("user_profiles").insert({
         firebase_uid: decoded.uid,
         email: email3 || `${decoded.uid}@phone.mediflow.local`,
-        full_name: decoded.name || (isOwnerEmail ? "Platform Super Admin" : "MediFlow User"),
+        full_name: decoded.name || (isOwnerEmail ? "Platform Super Admin" : "Waitless Turn User"),
         phone: decoded.phone_number || null,
         platform_role: assignedRole,
         email_verified: Boolean(decoded.email_verified),
@@ -119694,7 +119694,7 @@ function createAuthMiddleware(deps = {}) {
         userAgent: req.get("user-agent")
       });
       res.status(403).json({
-        error: "Email verification is required before accessing MediFlow AI.",
+        error: "Email verification is required before accessing Waitless Turn.",
         code: "EMAIL_NOT_VERIFIED"
       });
       return;
@@ -119827,7 +119827,7 @@ function createAuthMiddleware(deps = {}) {
         details: { ownerConfigured: Boolean(configuredOwnerEmail) }
       });
       res.status(403).json({
-        error: options.isControlCenter ? "Forbidden: MediFlow Control Center is restricted strictly to the Platform Owner." : "Forbidden: Platform Super Admin owner privileges are required.",
+        error: options.isControlCenter ? "Forbidden: Waitless Turn Control Center is restricted strictly to the Platform Owner." : "Forbidden: Platform Super Admin owner privileges are required.",
         code: options.isControlCenter ? "FORBIDDEN_CONTROL_CENTER_OWNER_ONLY" : "FORBIDDEN_SUPER_ADMIN_ONLY"
       });
       return false;
@@ -119866,7 +119866,7 @@ function createAuthMiddleware(deps = {}) {
         userAgent: req.get("user-agent")
       });
       res.status(403).json({
-        error: options.isControlCenter ? "Multi-Factor Authentication (MFA) is required to access MediFlow Control Center." : "Multi-Factor Authentication (MFA) is mandatory for Platform Super Admin actions.",
+        error: options.isControlCenter ? "Multi-Factor Authentication (MFA) is required to access Waitless Turn Control Center." : "Multi-Factor Authentication (MFA) is mandatory for Platform Super Admin actions.",
         code: options.isControlCenter ? "CONTROL_CENTER_MFA_REQUIRED" : "MFA_REQUIRED"
       });
       return false;
@@ -147252,7 +147252,7 @@ function createAiRouter(auth) {
         }
         if (!isGeminiConfigured()) {
           res.status(503).json({
-            error: "MediFlow AI Assistant requires GEMINI_API_KEY to be configured in Settings > Secrets.",
+            error: "Waitless Turn Assistant requires GEMINI_API_KEY to be configured in Settings > Secrets.",
             code: "AI_NOT_CONFIGURED"
           });
           return;
@@ -147282,7 +147282,7 @@ function createAiRouter(auth) {
           }
         });
         const safeLang = typeof language === "string" && /^[a-zA-Z\s-]{2,32}$/.test(language) ? language.trim() : "English";
-        const systemInstruction = `You are MediFlow AI, a text-only hospital operations and patient coordination assistant operating strictly in ${user.platformRole.toUpperCase()} role mode.
+        const systemInstruction = `You are Waitless Turn, a text-only hospital operations and patient coordination assistant operating strictly in ${user.platformRole.toUpperCase()} role mode.
 Respond clearly in ${safeLang}.
 STRICT RULES:
 1. NEVER provide medical diagnosis, clinical triage, prescriptions, or dosage recommendations.
@@ -155695,7 +155695,7 @@ function createPlatformRouter(auth) {
       if (decision === "APPROVED") {
         const { data: regNum, error: seqErr } = await sb.rpc("generate_mediflow_hospital_id");
         if (seqErr || typeof regNum !== "string") {
-          res.status(502).json({ error: "Failed to generate MediFlow Hospital Registration ID." });
+          res.status(502).json({ error: "Failed to generate Waitless Turn Hospital Registration ID." });
           return;
         }
         const { data: hosp, error: hospErr } = await sb.from("hospitals").insert({

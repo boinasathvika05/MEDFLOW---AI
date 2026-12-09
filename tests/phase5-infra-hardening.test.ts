@@ -54,7 +54,7 @@ async function withEnv(
 }
 
 async function main(): Promise<void> {
-  console.log('\n=== MediFlow AI — Phase 5 Infrastructure, Secrets & Database Hardening Suite ===\n');
+  console.log('\n=== Waitless Turn — Phase 5 Infrastructure, Secrets & Database Hardening Suite ===\n');
 
   await runTest('Phase 5.1 Fail-Closed Production Config: Rejects weak secrets, HTTP URLs, localhost APP_URL, bad encryption key, and demo mode', async () => {
     const validProdEnv = {

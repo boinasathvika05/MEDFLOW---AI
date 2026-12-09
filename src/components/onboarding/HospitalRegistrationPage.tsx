@@ -197,7 +197,7 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#475569] hover:text-[#2563EB]"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to MediFlow AI
+            Back to Waitless Turn
           </button>
           <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#E2E8F0] rounded-xl">
             <button
@@ -228,11 +228,11 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#1D6FE0]">
-                MediFlow AI Multi-Hospital SaaS Onboarding
+                Waitless Turn Multi-Hospital SaaS Onboarding
               </p>
               <h1 className="text-2xl font-bold text-[#0F172A] mt-1">Hospital Verification &amp; Registration</h1>
               <p className="text-sm text-slate-600 mt-1">
-                Submit legal registration credentials and private compliance documents for Platform Super Admin verification. Operational modules unlock automatically upon approval and MediFlow ID issuance (MFH-YYYY-XXXXXX).
+                Submit legal registration credentials and private compliance documents for Platform Super Admin verification. Operational modules unlock automatically upon approval and Waitless Turn ID issuance (MFH-YYYY-XXXXXX).
               </p>
             </div>
           </div>
@@ -267,7 +267,7 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
                       <span className="font-mono">{app.governmentRegNumber}</span>
                       {app.mediflowRegNumber && (
                         <>
-                          {' '}· MediFlow ID:{' '}
+                          {' '}· Waitless Turn ID:{' '}
                           <span className="font-mono font-semibold text-[#2563EB]">
                             {app.mediflowRegNumber}
                           </span>
@@ -316,7 +316,7 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
               <div>
                 <h2 className="text-base font-semibold text-[#0F172A]">1. Hospital Legal & Regulatory Identity</h2>
                 <p className="text-xs text-[#64748B]">
-                  Government registration numbers are stored separately from your MediFlow Registration Number.
+                  Government registration numbers are stored separately from your Waitless Turn Registration Number.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -558,7 +558,7 @@ export const HospitalRegistrationPage: React.FC<HospitalRegistrationPageProps> =
               <div className="border-t border-[#E2E8F0] pt-5 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-[#64748B] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
-                  Only MediFlow Platform Super Admin can approve applications.
+                  Only Waitless Turn Platform Super Admin can approve applications.
                 </p>
                 <div className="flex items-center gap-2.5">
                   <Button variant="outline" onClick={() => handleSaveOrSubmit(true)}>

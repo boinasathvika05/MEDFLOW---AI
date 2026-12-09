@@ -1,4 +1,4 @@
--- MediFlow AI: FEATURE MIGRATIONS 011..015 (attendance, e-prescriptions, document reminders, invoices, billing profile)
+-- Waitless Turn: FEATURE MIGRATIONS 011..015 (attendance, e-prescriptions, document reminders, invoices, billing profile)
 -- Apply AFTER 001..010. Additive and idempotent. BACK UP FIRST.
 
 -- ===== 011_mediflow_doctor_attendance.sql =====

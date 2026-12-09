@@ -479,7 +479,7 @@ async function userToAuthResult(user: User): Promise<FirebaseAuthResult> {
     uid: user.uid,
     email: user.email || '',
     phoneNumber: user.phoneNumber || '',
-    displayName: user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'MediFlow User',
+    displayName: user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'Waitless Turn User',
     emailVerified: user.emailVerified,
     idToken,
   };
@@ -638,7 +638,7 @@ export async function startTotpMfaEnrollment(): Promise<{
     const secret = await TotpMultiFactorGenerator.generateSecret(session);
     const qrCodeUri = secret.generateQrCodeUrl(
       auth.currentUser.email || auth.currentUser.uid,
-      'MediFlow AI'
+      'Waitless Turn'
     );
     return { ok: true, secret, qrCodeUri, manualKey: secret.secretKey };
   } catch (err: unknown) {

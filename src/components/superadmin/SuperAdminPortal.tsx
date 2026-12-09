@@ -288,7 +288,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#1D6FE0]">
-                  MediFlow AI Platform Governance · Single Owner Console
+                  Waitless Turn Platform Governance · Single Owner Console
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1.5">
                   Platform Super Admin Overview
@@ -439,7 +439,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             <div>
               <h1 className="text-xl font-bold text-[#0F172A]">Registered Hospitals</h1>
               <p className="text-sm text-[#64748B]">
-                Manage active, suspended, and directly provisioned tenant hospitals across MediFlow AI.
+                Manage active, suspended, and directly provisioned tenant hospitals across Waitless Turn.
               </p>
             </div>
             <Button onClick={() => setShowCreateHospitalModal(true)}>
@@ -451,7 +451,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           <SearchFilterBar
             value={search}
             onChange={setSearch}
-            placeholder="Search by hospital name, MediFlow ID (MFH-...), or Govt registration number..."
+            placeholder="Search by hospital name, Waitless Turn ID (MFH-...), or Govt registration number..."
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -615,7 +615,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
                     <tr>
                       <th className="px-4 py-3">Hospital & Legal Name</th>
-                      <th className="px-4 py-3">Govt Reg / MediFlow ID</th>
+                      <th className="px-4 py-3">Govt Reg / Waitless Turn ID</th>
                       <th className="px-4 py-3">Representative</th>
                       <th className="px-4 py-3">Docs</th>
                       <th className="px-4 py-3">Status</th>
@@ -1072,7 +1072,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               </div>
               {selectedApp.mediflowRegNumber && (
                 <div className="text-right">
-                  <p className="text-xs text-[#64748B]">MediFlow Registration ID</p>
+                  <p className="text-xs text-[#64748B]">Waitless Turn Registration ID</p>
                   <p className="text-sm font-mono font-bold text-[#2563EB]">
                     {selectedApp.mediflowRegNumber}
                   </p>
@@ -1524,7 +1524,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              The invited Hospital Admin will be restricted solely to the selected hospital and cannot view or modify any other hospital on MediFlow AI.
+              The invited Hospital Admin will be restricted solely to the selected hospital and cannot view or modify any other hospital on Waitless Turn.
             </span>
           </div>
           <div className="flex justify-end gap-2 pt-2">

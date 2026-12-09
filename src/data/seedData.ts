@@ -33,7 +33,7 @@ export const EMPTY_HOSPITAL_PLACEHOLDER: Hospital = {
   id: '',
   mediflowRegNumber: '',
   legalName: 'No Hospital Configured Yet',
-  name: 'MediFlow AI Live Network',
+  name: 'Waitless Turn Live Network',
   hospitalType: 'Multi-Specialty Network',
   governmentRegNumber: '',
   registrationAuthority: '',
@@ -713,7 +713,7 @@ export function createSeedData(): MediFlowState {
         patientId: 'pat-01',
         doctorId: 'doc-meera',
         actorId: 'system',
-        actorName: 'MediFlow Notification Service',
+        actorName: 'Waitless Turn Notification Service',
         actorRole: 'system',
         hospitalId: 'hosp-verdant-01',
         branchId: 'br-main',
@@ -1486,7 +1486,7 @@ export function createSeedData(): MediFlowState {
           'AUTHORIZED REPRESENTATIVE LETTER (DEMO)',
           [
             'Authorized Signatory: Dr. Kavitha Subramanian, Chief Medical Director',
-            'Authorized to onboard Sunrise Metro Multi-Specialty Hospital onto MediFlow AI',
+            'Authorized to onboard Sunrise Metro Multi-Specialty Hospital onto Waitless Turn',
           ]
         ),
         uploadedAt: getOffsetDateISO(-2),
@@ -1587,7 +1587,7 @@ export function createSeedData(): MediFlowState {
         toStatus: 'APPROVED',
         actorEmail: 'platform.owner@mediflow-demo.org',
         actorRole: 'super-admin',
-        notes: 'Approved with MediFlow ID MFH-2026-000101. All regulatory certificates validated.',
+        notes: 'Approved with Waitless Turn ID MFH-2026-000101. All regulatory certificates validated.',
         createdAt: getOffsetDateISO(-90),
       },
       {

@@ -482,7 +482,7 @@ function buildTestAuthDeps(): AuthMiddlewareDeps {
 }
 
 async function main(): Promise<void> {
-  console.log('\n=== MediFlow AI — Phase 4 Feature Protections Suite ===\n');
+  console.log('\n=== Waitless Turn — Phase 4 Feature Protections Suite ===\n');
 
   const prevOwner = process.env.PLATFORM_SUPER_ADMIN_EMAIL;
   const prevHw = process.env.SUPER_ADMIN_REQUIRE_HARDWARE_KEY;

@@ -183,7 +183,7 @@ export const PackagesModule: React.FC<PackagesModuleProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            MediFlow Discover · Transparent Service Catalog
+            Waitless Turn Discover · Transparent Service Catalog
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
             Hospital Packages &amp; Services

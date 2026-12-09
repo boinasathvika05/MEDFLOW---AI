@@ -1,5 +1,5 @@
 /**
- * MediFlow Indoor Navigation Graph Engine (Module 6)
+ * Waitless Turn Indoor Navigation Graph Engine (Module 6)
  *
  * Implements graph-based shortest-path & wheelchair-accessible routing (Dijkstra / A*)
  * across multi-floor hospital floor plans, generating human-readable turn-by-turn

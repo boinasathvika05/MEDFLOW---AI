@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { WaitlessMark } from '../common/WaitlessLogo';
 import { motion, AnimatePresence } from 'motion/react';
 import { AuroraBackground } from '../ui/AuroraBackground';
 import {
@@ -10,7 +11,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
-  HeartPulse,
   Layers,
   Lock,
   MapPin,
@@ -167,9 +167,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0"
           >
             <span className="w-8 h-8 rounded-xl mf-btn-primary text-white flex items-center justify-center">
-              <HeartPulse className="w-4 h-4" />
+              <WaitlessMark className="w-4 h-4" />
             </span>
-            MediFlow AI
+            Waitless Turn
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
@@ -682,9 +682,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-base font-display font-bold text-[#0F172A]">
               <span className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center">
-                <HeartPulse className="w-3.5 h-3.5" />
+                <WaitlessMark className="w-3.5 h-3.5" />
               </span>
-              MediFlow AI
+              Waitless Turn
             </div>
             <p className="text-xs text-slate-500">
               Multi-hospital queue management, outpatient coordination, pharmacy operations and campus navigation platform.
@@ -781,7 +781,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     id="portal-modal-title"
                     className="text-lg font-display font-bold text-[#0F172A]"
                   >
-                    Choose Your MediFlow AI Portal
+                    Choose Your Waitless Turn Portal
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Each role uses its own isolated sign-in screen and strict workspace scope.

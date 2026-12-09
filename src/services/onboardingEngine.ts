@@ -674,7 +674,7 @@ export function engineApproveHospitalApplication(
     hospitalType: app.hospitalType,
     governmentRegNumber: app.governmentRegNumber,
     registrationAuthority: app.registrationAuthority,
-    tagline: `${app.hospitalType} · Verified MediFlow Partner`,
+    tagline: `${app.hospitalType} · Verified Waitless Turn Partner`,
     address: app.address,
     city: app.district || app.state,
     state: app.state,
@@ -721,7 +721,7 @@ export function engineApproveHospitalApplication(
       toStatus: 'APPROVED',
       actorEmail: session!.email,
       actorRole: 'super-admin',
-      notes: `Approved with MediFlow ID ${ids.mediflowRegNumber}. ${opts?.reviewerNotes?.trim() || ''}`.trim(),
+      notes: `Approved with Waitless Turn ID ${ids.mediflowRegNumber}. ${opts?.reviewerNotes?.trim() || ''}`.trim(),
     },
     nowISO
   );
@@ -735,14 +735,14 @@ export function engineApproveHospitalApplication(
       targetType: 'hospital',
       targetId: ids.hospitalUuid,
       hospitalId: ids.hospitalUuid,
-      summary: `Approved ${app.displayName} (Govt Reg: ${app.governmentRegNumber}) -> Issued MediFlow ID ${ids.mediflowRegNumber} & Branch ${ids.branchCode}.`,
+      summary: `Approved ${app.displayName} (Govt Reg: ${app.governmentRegNumber}) -> Issued Waitless Turn ID ${ids.mediflowRegNumber} & Branch ${ids.branchCode}.`,
     },
     nowISO
   );
 
   return {
     ok: true,
-    message: `Approved ${app.displayName}. MediFlow ID ${ids.mediflowRegNumber} issued.`,
+    message: `Approved ${app.displayName}. Waitless Turn ID ${ids.mediflowRegNumber} issued.`,
     nextState: {
       ...state,
       hospitals: [...state.hospitals, newHospital],
@@ -914,7 +914,7 @@ export function engineCreateHospitalDirect(
       targetType: 'hospital',
       targetId: hospital.id,
       hospitalId: hospital.id,
-      summary: `Directly provisioned ${hospital.name} with MediFlow ID ${ids.mediflowRegNumber} and branch ${ids.branchCode}.`,
+      summary: `Directly provisioned ${hospital.name} with Waitless Turn ID ${ids.mediflowRegNumber} and branch ${ids.branchCode}.`,
     },
     nowISO
   );

@@ -30,7 +30,7 @@ export const MCP_TOOL_CATALOG: McpToolDefinition[] = [
   { name: 'find_hospital', description: 'Search hospitals, branches, operating hours, and emergency entrances.', allowedRoles: ['admin', 'doctor', 'patient'] },
   { name: 'find_department', description: 'Locate hospital departments, floors, wings, and assigned specialists.', allowedRoles: ['admin', 'doctor', 'patient'] },
   { name: 'get_room_directions', description: 'Provide public step-by-step indoor/outdoor walking directions (restricted zones excluded).', allowedRoles: ['admin', 'doctor', 'patient'] },
-  { name: 'search_hospital_packages', description: 'Search MediFlow Discover packages across maternity, surgery, cardiac, and checkup tiers.', allowedRoles: ['admin', 'doctor', 'patient'] },
+  { name: 'search_hospital_packages', description: 'Search Waitless Turn Discover packages across maternity, surgery, cardiac, and checkup tiers.', allowedRoles: ['admin', 'doctor', 'patient'] },
   { name: 'get_package_details', description: 'Retrieve full package inclusions, exclusions, and demo pricing.', allowedRoles: ['admin', 'doctor', 'patient'] },
   { name: 'get_bed_availability', description: 'Summarize available, occupied, reserved, and cleaning beds by category.', allowedRoles: ['admin', 'doctor'] },
 ];

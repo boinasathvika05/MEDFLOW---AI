@@ -202,7 +202,7 @@ export function buildSafeDemoPdfDataUrl(title: string, subtitle: string | string
   const subtitleOps = subtitleLines
     .map((line) => `0 -18 Td /F1 10 Tf (${line}) Tj`)
     .join(' ');
-  const stream = `BT /F1 14 Tf 50 740 Td (${textLine1}) Tj ${subtitleOps} 0 -22 Td (MediFlow AI Private Record - Confidential) Tj ET`;
+  const stream = `BT /F1 14 Tf 50 740 Td (${textLine1}) Tj ${subtitleOps} 0 -22 Td (Waitless Turn Private Record - Confidential) Tj ET`;
   const pdf = [
     '%PDF-1.4',
     '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',

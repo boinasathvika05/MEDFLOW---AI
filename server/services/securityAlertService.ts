@@ -151,7 +151,7 @@ async function defaultTransport(alert: SecurityAlert): Promise<void> {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: process.env.SECURITY_ALERT_FROM?.trim() || 'MediFlow Security <onboarding@resend.dev>',
+          from: process.env.SECURITY_ALERT_FROM?.trim() || 'Waitless Turn Security <onboarding@resend.dev>',
           to: to.split(',').map((e) => e.trim()).filter(Boolean),
           subject: `[${alert.severity}] ${alert.title}`,
           text: `${alert.title}\n\n${body}`,

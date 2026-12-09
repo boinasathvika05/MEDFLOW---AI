@@ -3,7 +3,7 @@ import { IS_DEMO_MODE, getTodayISO, getOffsetDateISO } from '../data/seedData';
 import { supabaseClient } from '../lib/supabase';
 
 // =============================================================================
-// MediFlow AI — Schema-Compliant Mock Database Objects for Supabase Population
+// Waitless Turn — Schema-Compliant Mock Database Objects for Supabase Population
 // Matches Migrations 001–007 (exact column names, CHECK constraints & composite FKs)
 // =============================================================================
 

@@ -328,7 +328,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                   No active patient document authorization session for {selectedPatient.name}.
                 </p>
                 <p>
-                  To protect patient privacy, MediFlow AI never exposes private medical documents before patient approval and one-time authorization code verification. Click <strong>REQUEST MEDICAL DOCUMENTS</strong> above, then verify the code under <strong>Verify &amp; Retrieved Docs</strong>.
+                  To protect patient privacy, Waitless Turn never exposes private medical documents before patient approval and one-time authorization code verification. Click <strong>REQUEST MEDICAL DOCUMENTS</strong> above, then verify the code under <strong>Verify &amp; Retrieved Docs</strong>.
                 </p>
               </div>
             ) : (

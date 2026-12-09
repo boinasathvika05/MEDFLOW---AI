@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MediFlow AI: light-blue glassmorphism, applied app-wide.
+   Waitless Turn: light-blue glassmorphism, applied app-wide.
    Import AFTER './index.css' in src/main.tsx and src/controlCenterMain.tsx.
 
    These rules are intentionally unlayered, so they beat Tailwind v4 utilities

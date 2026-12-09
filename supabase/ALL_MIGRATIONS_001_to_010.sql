@@ -1,4 +1,4 @@
--- MediFlow AI: ALL MIGRATIONS 001..010 (generated; do not edit by hand)
+-- Waitless Turn: ALL MIGRATIONS 001..010 (generated; do not edit by hand)
 -- Run `supabase/scripts/migration_status.sql` first to see which are already applied.
 -- BACK UP FIRST. Safe to re-run: every migration is idempotent.
 

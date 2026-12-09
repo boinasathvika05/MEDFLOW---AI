@@ -311,7 +311,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to MediFlow AI
+            Back to Waitless Turn
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -322,7 +322,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[#2563EB]">
-                    MediFlow AI · Platform Governance
+                    Waitless Turn · Platform Governance
                   </div>
                   <h1 className="text-xl font-display font-bold text-[#0F172A]">
                     Platform Super Admin
@@ -330,7 +330,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 </div>
               </div>
               <p className="text-xs text-slate-600 mt-3 leading-relaxed">
-                Restricted exclusively to the single verified MediFlow AI application creator via real Firebase Authentication.
+                Restricted exclusively to the single verified Waitless Turn application creator via real Firebase Authentication.
               </p>
             </div>
 
@@ -483,7 +483,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to MediFlow AI
+            Back to Waitless Turn
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -622,7 +622,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to MediFlow AI
+            Back to Waitless Turn
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -864,7 +864,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to MediFlow AI
+          Back to Waitless Turn
         </button>
 
         <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">

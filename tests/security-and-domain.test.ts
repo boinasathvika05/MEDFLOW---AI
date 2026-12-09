@@ -510,7 +510,7 @@ const TEST_USERS: Record<string, AuthenticatedUser> = {
 
 async function main() {
   process.env.PLATFORM_SUPER_ADMIN_EMAIL = 'boinasathvika05@gmail.com';
-  console.log('\n=== MediFlow AI — Security, Migration, API & Domain Verification ===\n');
+  console.log('\n=== Waitless Turn — Security, Migration, API & Domain Verification ===\n');
 
   // -------------------------------------------------------------------------
   // 1. SQL MIGRATION & SCHEMA INTEGRITY CHECKS
@@ -1014,7 +1014,7 @@ async function main() {
           applicationId: HOSP_A,
           fileName: 'licence.pdf',
           mimeType: 'application/pdf',
-          base64Data: Buffer.from('%PDF-1.4\n%MediFlow Test\n').toString('base64'),
+          base64Data: Buffer.from('%PDF-1.4\n%Waitless Turn Test\n').toString('base64'),
         },
       });
       assert.equal(validPdf.status, 503);

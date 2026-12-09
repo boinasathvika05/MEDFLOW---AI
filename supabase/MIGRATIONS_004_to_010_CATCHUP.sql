@@ -1,4 +1,4 @@
--- MediFlow AI: CATCH-UP MIGRATIONS 004..010 (generated; do not edit by hand)
+-- Waitless Turn: CATCH-UP MIGRATIONS 004..010 (generated; do not edit by hand)
 -- Use when Migrations 001..003 are already applied and Migrations 004..010 are missing.
 -- Creates all 8 missing tables (hospital_subscriptions, user_branch_memberships,
 -- user_session_revocations, user_login_history, indoor_floors, indoor_navigation_nodes,

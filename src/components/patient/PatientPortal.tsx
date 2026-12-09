@@ -891,7 +891,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            MediFlow Patient Companion · {activeHospital.name}
+            Waitless Turn Patient Companion · {activeHospital.name}
           </p>
           <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
             Welcome back, {patient.name}

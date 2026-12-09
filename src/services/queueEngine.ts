@@ -61,7 +61,7 @@ function buildNotificationContext(
   const branch = hospital?.branches.find((b) => b.id === effectiveBranchId);
   return {
     hospitalId: doctor.hospitalId,
-    hospitalName: hospital?.name ?? 'MediFlow Hospital',
+    hospitalName: hospital?.name ?? 'Waitless Turn Hospital',
     branchId: effectiveBranchId,
     branchName: branch?.name ?? 'Main Campus',
     doctorName: formatDoctorDisplayName(doctor.name),
@@ -787,7 +787,7 @@ export function getAuthorizedPatientQueueView(
       visitId: activeEntry.visitId,
       appointmentId: activeEntry.appointmentId,
       hospitalId: activeEntry.hospitalId,
-      hospitalName: calc.hospital?.name ?? 'MediFlow Hospital',
+      hospitalName: calc.hospital?.name ?? 'Waitless Turn Hospital',
       branchId: activeEntry.branchId,
       branchName: calc.branch?.name ?? 'Main Campus',
       departmentId: activeEntry.departmentId,

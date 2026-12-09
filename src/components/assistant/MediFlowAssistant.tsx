@@ -84,14 +84,14 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
       role: 'assistant',
       content:
         role === 'admin'
-          ? `MediFlow Admin Operations Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages.`
+          ? `Waitless Turn Admin Operations Assistant ready for ${activeHospital?.name || 'Waitless Turn'}. Ask about live queue congestion, bed occupancy, doctor schedules, appointment check-ins, or hospital packages.`
           : role === 'receptionist'
-            ? `MediFlow Front Desk Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about patient check-ins, branch doctor availability, or live waiting room counts.`
+            ? `Waitless Turn Front Desk Assistant ready for ${activeHospital?.name || 'Waitless Turn'}. Ask about patient check-ins, branch doctor availability, or live waiting room counts.`
             : role === 'doctor'
-              ? `MediFlow Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
+              ? `Waitless Turn Clinician Assistant ready for ${session?.name ?? 'Doctor'}. Ask about your live waiting queue, today’s appointment count, bed availability, or campus directions. (Text-only · Non-diagnostic operational assistant.)`
               : role === 'pharmacist'
-                ? `MediFlow Pharmacy Operations Assistant ready for ${activeHospital?.name || 'MediFlow AI'}. Ask about dispensing workflows, branch hours, or inventory procedures.`
-                : `Welcome to MediFlow Patient Assistant for ${activeHospital?.name || 'MediFlow AI'}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
+                ? `Waitless Turn Pharmacy Operations Assistant ready for ${activeHospital?.name || 'Waitless Turn'}. Ask about dispensing workflows, branch hours, or inventory procedures.`
+                : `Welcome to Waitless Turn Patient Assistant for ${activeHospital?.name || 'Waitless Turn'}. Ask about your live queue status, doctor availability, hospital directions, appointment check-in steps, or health packages. Note: I provide hospital guidance only — never medical diagnoses or prescriptions.`,
     },
   ]);
 
@@ -159,7 +159,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           id: `err-${Date.now()}`,
           role: 'assistant',
           content:
-            'The MediFlow AI service could not be reached. Please try again in a moment.',
+            'The Waitless Turn service could not be reached. Please try again in a moment.',
         },
       ]);
     } finally {
@@ -183,7 +183,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           </div>
           <div>
             <h2 className="text-sm font-bold text-[#10211B] flex items-center gap-2">
-              MediFlow AI Assistant · {role === 'admin' ? 'Operations' : role === 'doctor' ? 'Clinician' : 'Patient'} Mode
+              Waitless Turn Assistant · {role === 'admin' ? 'Operations' : role === 'doctor' ? 'Clinician' : 'Patient'} Mode
             </h2>
             <p className="text-[11px] text-[#546860]">
               Text-only assistant ·{' '}
@@ -347,7 +347,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
             Role-Scoped Operational Intelligence
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            MediFlow AI Assistant
+            Waitless Turn Assistant
           </h1>
         </div>
         {panelBody}
@@ -359,7 +359,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="MediFlow AI Assistant"
+      aria-label="Waitless Turn Assistant"
       className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40 backdrop-blur-[1px]"
     >
       <div className="w-full max-w-lg h-full mf-glass-modal border-y-0 border-r-0">{panelBody}</div>

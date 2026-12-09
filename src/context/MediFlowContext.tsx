@@ -1459,7 +1459,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       mode: input.mode === 'firebase-auth' ? 'firebase-auth' : 'simulated-demo',
     };
     setSession(nextSession);
-    notifyToast('Signed in to MediFlow AI Platform Super Admin Console');
+    notifyToast('Signed in to Waitless Turn Platform Super Admin Console');
     return { ok: true, message: 'Signed in as Platform Super Admin.', data: nextSession };
   };
 
@@ -3125,7 +3125,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       category: 'admission',
       type: 'admission-update',
       title: `Room Assigned — ${bed.roomNumber} (${adm.admissionCode})`,
-      message: `Simulated Alert: ${pat?.name} admitted to ${bed.roomNumber} (${bed.floor}, ${bed.wing}). Use MediFlow Navigate for room directions.`,
+      message: `Simulated Alert: ${pat?.name} admitted to ${bed.roomNumber} (${bed.floor}, ${bed.wing}). Use Waitless Turn Navigate for room directions.`,
       recipientRole: 'patient',
       patientId: adm.patientId,
       channel: 'SMS (Simulated)',

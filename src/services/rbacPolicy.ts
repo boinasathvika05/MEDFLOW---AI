@@ -446,7 +446,7 @@ export function checkHospitalOperationalAccess(
   }
   const hospital = state.hospitals.find((h) => h.id === hospitalId);
   if (!hospital) {
-    return { allowed: false, reason: 'Hospital record not found or not yet approved by MediFlow Platform Super Admin.' };
+    return { allowed: false, reason: 'Hospital record not found or not yet approved by Waitless Turn Platform Super Admin.' };
   }
   const status = hospital.onboardingStatus ?? 'APPROVED';
   if (status !== 'APPROVED') {

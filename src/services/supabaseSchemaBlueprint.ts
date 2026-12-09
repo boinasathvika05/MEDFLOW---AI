@@ -1,5 +1,5 @@
 /**
- * MediFlow AI — Supabase Backend-Readiness Schema & RPC Blueprint
+ * Waitless Turn — Supabase Backend-Readiness Schema & RPC Blueprint
  *
  * IMPORTANT ARCHITECTURE NOTE:
  * In the current browser prototype, domain logic runs locally via pure TypeScript engines
@@ -7,7 +7,7 @@
  * Client-side browser state is NOT a substitute for server-side Supabase PostgreSQL,
  * Row-Level Security (RLS), private Storage buckets, and Postgres RPC / Edge Functions.
  *
- * This blueprint maps every entity and backend function so MediFlow AI can connect
+ * This blueprint maps every entity and backend function so Waitless Turn can connect
  * cleanly to Supabase PostgreSQL, Supabase Storage, and Supabase Realtime without redesigning UI flows.
  */
 

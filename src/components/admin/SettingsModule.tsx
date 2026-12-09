@@ -60,7 +60,7 @@ export const SettingsModule: React.FC = () => {
             Hospital Identity, Hours &amp; Queue Policy
           </h2>
           <p className="text-xs text-[#546860] mt-0.5">
-            Changes update across Admin, Doctor, Patient, Live Queues, and MediFlow AI immediately.
+            Changes update across Admin, Doctor, Patient, Live Queues, and Waitless Turn immediately.
           </p>
 
           <form onSubmit={handleSave} className="space-y-4 mt-5">
@@ -255,7 +255,7 @@ export const SettingsModule: React.FC = () => {
                 production: 'Twilio SMS, WhatsApp Business API, and native iOS/Android push notifications',
               },
               {
-                capability: 'MediFlow Navigate',
+                capability: 'Waitless Turn Navigate',
                 prototype: 'Interactive multi-floor SVG campus maps and step-by-step indoor directions (no live BLE/GPS hardware)',
                 production: 'Real campus GIS + indoor BLE/UWB beacons + accessible corridor routing',
               },

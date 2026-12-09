@@ -1,5 +1,5 @@
 /**
- * MediFlow AI — Real PostgreSQL Row Level Security (RLS), Composite FK,
+ * Waitless Turn — Real PostgreSQL Row Level Security (RLS), Composite FK,
  * Function Privilege, Audit Immutability, Storage Policy, Realtime Publication
  * & Transactional RPC Integration Tests.
  *
@@ -2468,7 +2468,7 @@ async function runSuite(client: SqlClient, usedEmbeddedPglite: boolean): Promise
 }
 
 async function main(): Promise<void> {
-  console.log('\n=== MediFlow AI — Real PostgreSQL RLS & Transactional Integration Suite ===\n');
+  console.log('\n=== Waitless Turn — Real PostgreSQL RLS & Transactional Integration Suite ===\n');
 
   const testDbUrl = (process.env.TEST_DATABASE_URL || '').trim();
   const useEmbeddedPglite = !testDbUrl;
