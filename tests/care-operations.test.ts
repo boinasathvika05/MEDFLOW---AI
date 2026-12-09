@@ -12,6 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createApp } from '../server';
 import { GSTIN_RE, canonicalRxPayload, computeInvoiceTotals, signRx, todayIST } from '../server/routes/careOperationsRoutes';
+import { lockedPortalForHost, roleAllowedOnLockedPortal } from '../src/utils/hostPortal';
 import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
 
 let failed = 0;
@@ -85,6 +86,16 @@ async function main() {
     const rx = buildPrescriptionHtml({ rx_code: 'RX-1', status: 'ISSUED', diagnosis: evil, advice: null, signer_name: evil, signer_license: 'L1', signed_at: '2026-12-09T05:00:00Z', signature_hash: 'a'.repeat(64), items: [{ medicine_name: evil, dosage: '1', frequency: '2', duration_days: 3, instructions: null }], seller }, evil, null);
     assert.ok(!rx.includes('<img') && rx.includes('Rainbow Hospital'));
     assert.equal(escapeHtml(`<>&"'`), '&lt;&gt;&amp;&quot;&#39;');
+  });
+
+  await test('subdomain portals: patient.* and doctor.* lock the app to one role', () => {
+    assert.equal(lockedPortalForHost('patient.example.com', ''), 'patient');
+    assert.equal(lockedPortalForHost('doctor.example.com', ''), 'doctor');
+    assert.equal(lockedPortalForHost('app.example.com', ''), null);
+    assert.equal(lockedPortalForHost('app.example.com', 'doctor'), 'doctor');
+    assert.ok(roleAllowedOnLockedPortal('patient', 'patient'));
+    assert.ok(!roleAllowedOnLockedPortal('admin', 'patient'));
+    assert.ok(roleAllowedOnLockedPortal('admin', null));
   });
 
   console.log('B) database guarantees');

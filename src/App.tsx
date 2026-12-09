@@ -4,6 +4,7 @@ import { AuroraBackground } from './components/ui/AuroraBackground';
 import { isOwnerEntry, isOwnerHidden } from './lib/ownerEntry';
 import { ToastStack } from './components/ui/ToastStack';
 import { AuthFlow } from './components/auth/AuthFlow';
+import { lockedPortalForHost, roleAllowedOnLockedPortal } from './utils/hostPortal';
 import { DemoControlDashboard } from './components/demo/DemoControlDashboard';
 import { DemoWorkflowBar } from './components/demo/DemoWorkflowBar';
 import {
@@ -22,7 +23,10 @@ import {
 } from './services/rbacPolicy';
 
 const MediFlowRouter: React.FC = () => {
-  const { session, authInitializing, demoDashboardOpen } = useMediFlow();
+  const { session, authInitializing, demoDashboardOpen, logout } = useMediFlow();
+  const lockedPortal = lockedPortalForHost();
+  const wrongPortal = !!session && !roleAllowedOnLockedPortal(session.role, lockedPortal);
+  useEffect(() => { if (wrongPortal) logout(); }, [wrongPortal]);
   const [unauthRedirect, setUnauthRedirect] = useState<{
     portal?: PortalLoginTarget;
     notice?: string;
@@ -96,11 +100,11 @@ const MediFlowRouter: React.FC = () => {
     );
   }
 
-  if (!session) {
+  if (!session || wrongPortal) {
     return (
       <AuthFlow
-        initialPortal={unauthRedirect.portal}
-        authNotice={unauthRedirect.notice}
+        initialPortal={unauthRedirect.portal ?? (lockedPortal ? (`${lockedPortal}-login` as PortalLoginTarget) : undefined)}
+        authNotice={unauthRedirect.notice ?? (wrongPortal ? `This site is for ${lockedPortal}s only. Use the correct site for your role.` : undefined)}
       />
     );
   }

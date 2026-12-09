@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { lockedPortalForHost } from '../../utils/hostPortal';
 import type { ConfirmationResult } from 'firebase/auth';
 import { isOwnerEntry, isOwnerHidden, isOwnerUnlockedClient } from '../../lib/ownerEntry';
 import { AuroraBackground } from '../ui/AuroraBackground';
@@ -64,13 +65,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
     activateDoctorInvitation,
   } = useMediFlow();
 
-  const [view, setView] = useState<AuthView>(() => {
+  const lockedPortal = lockedPortalForHost();
+  const [view, setViewRaw] = useState<AuthView>(() => {
     if (initialPortal) return initialPortal;
+    if (lockedPortal) return `${lockedPortal}-login` as AuthView;
     if (typeof window !== 'undefined') {
       return parseLoginTargetFromPath(window.location.pathname) ?? 'landing';
     }
     return 'landing';
   });
+
+  // On a locked subdomain the public landing page is never shown; "back" returns to that portal's sign-in.
+  const setView = (v: AuthView) =>
+    setViewRaw(lockedPortal && v === 'landing' ? (`${lockedPortal}-login` as AuthView) : v);
 
   useEffect(() => {
     if (initialPortal) {
