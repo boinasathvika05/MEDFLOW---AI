@@ -54,7 +54,7 @@ async function apply(pg: PGlite, file: string) {
 
 async function main() {
   const files = (await fs.readdir(DIR)).filter((f) => /^\d{3}_.*\.sql$/.test(f)).sort();
-  assert.equal(files.length, 15, 'expected migrations 001..015');
+  assert.equal(files.length, 16, 'expected migrations 001..016');
 
   await test('fresh apply 001..010 succeeds in order', async () => {
     const pg = await fresh();
@@ -104,7 +104,7 @@ async function main() {
     const bundle = await fs.readFile(path.resolve('supabase/ALL_MIGRATIONS_001_to_010.sql'), 'utf8');
     const catchup = await fs.readFile(path.resolve('supabase/MIGRATIONS_004_to_010_CATCHUP.sql'), 'utf8');
     const core = files.filter((f) => Number(f.slice(0, 3)) <= 10);
-    const feat = await fs.readFile(path.resolve('supabase/FEATURE_MIGRATIONS_011_to_015.sql'), 'utf8');
+    const feat = await fs.readFile(path.resolve('supabase/FEATURE_MIGRATIONS_011_to_016.sql'), 'utf8');
     for (const f of files.filter((x) => Number(x.slice(0, 3)) >= 11)) {
       const body = (await fs.readFile(path.join(DIR, f), 'utf8')).trim();
       assert.ok(feat.includes(body), `FEATURE bundle is stale: ${f} differs; run npm run build:migrations-bundle`);

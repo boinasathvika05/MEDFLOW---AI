@@ -85,6 +85,7 @@ const VALID_SUPER_ADMIN_TABS: ReadonlySet<string> = new Set<SuperAdminTab>([
 
 const VALID_ADMIN_TABS: ReadonlySet<string> = new Set<AdminTab>([
   'overview',
+  'diagnostics',
   'doctor-hours',
   'billing',
   'patient-requests',
@@ -130,6 +131,7 @@ const VALID_RECEPTIONIST_TABS: ReadonlySet<string> = new Set<ReceptionistTab>([
 
 const VALID_DOCTOR_TABS: ReadonlySet<string> = new Set<DoctorTab>([
   'overview',
+  'diagnostics',
   'attendance',
   'prescriptions',
   'profile',

@@ -27,6 +27,14 @@ export interface InvoiceRecord {
   seller_snapshot?: PrintSeller | null;
 }
 
+export interface DiagResult { parameter: string; value: string | number; unit?: string | null; refLow?: number | null; refHigh?: number | null; flag?: 'LOW' | 'HIGH' | 'NORMAL' | null }
+export interface DiagReport {
+  id: string; hospital_id: string; branch_id: string; patient_id: string; report_code: string; test_name: string; category: string;
+  status: 'FINAL' | 'RETRACTED'; results: DiagResult[]; conclusion: string | null; issued_by_name: string; issued_at: string;
+  retract_reason?: string | null; hospital_name?: string | null;
+}
+export interface AbhaLink { abha_number: string | null; abha_address: string | null; verified: boolean; verified_at: string | null }
+
 export const careApi = {
   clockIn: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-in`, note ? { note } : {}),
   clockOut: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-out`, note ? { note } : {}),
@@ -69,6 +77,16 @@ export const careApi = {
   myDocRequests: () => apiFetch<{ requests: DocRequest[] }>('/api/patients/me/document-requests'),
   submitMyDocRequest: (id: string) => post(`/api/patients/me/document-requests/${id}/submit`),
   myInvoices: () => apiFetch<{ invoices: InvoiceRecord[] }>('/api/patients/me/invoices'),
+  issueReport: (h: string, br: string, body: unknown) => post(`${b(h, br)}/diagnostic-reports`, body),
+  listReports: (h: string, br: string, patientId?: string) =>
+    apiFetch<{ reports: DiagReport[] }>(`${b(h, br)}/diagnostic-reports${patientId ? `?patientId=${patientId}` : ''}`),
+  retractReport: (h: string, br: string, id: string, reason: string) => post(`${b(h, br)}/diagnostic-reports/${id}/retract`, { reason }),
+  reportFhir: (h: string, br: string, id: string) => apiFetch<Record<string, unknown>>(`${b(h, br)}/diagnostic-reports/${id}/fhir`),
+  myReports: () => apiFetch<{ reports: DiagReport[] }>('/api/patients/me/diagnostic-reports'),
+  myReportFhir: (id: string) => apiFetch<Record<string, unknown>>(`/api/patients/me/diagnostic-reports/${id}/fhir`),
+  myAbha: () => apiFetch<{ abha: AbhaLink | null }>('/api/patients/me/abha'),
+  saveMyAbha: (body: { abhaNumber?: string | null; abhaAddress?: string | null }) =>
+    apiFetch<{ abha: AbhaLink }>('/api/patients/me/abha', { method: 'PUT', body: JSON.stringify(body) }),
 };
 
 export const money = (cents: number, currency = 'INR') =>

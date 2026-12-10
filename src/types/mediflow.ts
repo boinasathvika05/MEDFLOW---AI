@@ -49,6 +49,7 @@ export type PharmacistTab =
 
 export type AdminTab =
   | 'overview'
+  | 'diagnostics'
   | 'doctor-hours'
   | 'billing'
   | 'hospitals'
@@ -75,6 +76,7 @@ export type AdminTab =
 
 export type DoctorTab =
   | 'overview'
+  | 'diagnostics'
   | 'attendance'
   | 'prescriptions'
   | 'profile'

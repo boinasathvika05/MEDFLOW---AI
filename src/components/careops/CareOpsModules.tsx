@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BadgeCheck, Bell, Clock, FileText, Loader2, LogIn, LogOut, Plus, Printer, Receipt, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, BadgeCheck, Bell, Clock, Download, FileText, FlaskConical, Loader2, LogIn, LogOut, Plus, Printer, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
-import { buildInvoiceHtml, buildPrescriptionHtml, printHtml, type PrintSeller } from '../../utils/printDocs';
+import { buildInvoiceHtml, buildPrescriptionHtml, buildReportHtml, printHtml, type PrintSeller } from '../../utils/printDocs';
 import {
   careApi, hm, istDate, money,
-  type AttendanceDoctorRow, type AttendanceSession, type DocRequest, type InvoiceRecord, type RxItem, type RxRecord,
+  type AbhaLink, type AttendanceDoctorRow, type AttendanceSession, type DiagReport, type DocRequest, type InvoiceRecord, type RxItem, type RxRecord,
 } from '../../services/careApi';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5';
@@ -452,20 +452,164 @@ export const BillingModule: React.FC<{ isAdmin?: boolean }> = ({ isAdmin = false
 };
 
 // ───────────────────────── Patient: prescriptions, reminders, bills ─────────────────────────
+function downloadJson(name: string, data: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+const ReportRow: React.FC<{ r: DiagReport; patientName: string; seller?: PrintSeller | null; fhir: () => Promise<Record<string, unknown> | null>; extra?: React.ReactNode }> = ({ r, patientName, seller, fhir, extra }) => (
+  <div className="border-t border-slate-100 py-3 text-sm">
+    <p className="flex flex-wrap items-center gap-2">
+      <b>{r.test_name}</b> <span className="text-slate-500">{r.report_code} · {when(r.issued_at)}{r.hospital_name ? ` · ${r.hospital_name}` : ''}</span>
+      {r.status === 'RETRACTED' && <span className="text-rose-700 font-semibold">Retracted</span>}
+    </p>
+    {r.results.length > 0 && (
+      <table className="mt-1 w-full text-xs">
+        <tbody>
+          {r.results.map((o, k) => (
+            <tr key={k} className="border-t border-slate-50">
+              <td className="py-1 pr-2 text-slate-600">{o.parameter}</td>
+              <td className={`py-1 pr-2 font-semibold ${o.flag === 'HIGH' || o.flag === 'LOW' ? 'text-rose-700' : ''}`}>{String(o.value)} {o.unit ?? ''} {o.flag === 'HIGH' ? '▲ High' : o.flag === 'LOW' ? '▼ Low' : ''}</td>
+              <td className="py-1 text-slate-500">{o.refLow != null || o.refHigh != null ? `${o.refLow ?? ''} – ${o.refHigh ?? ''}` : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+    {r.conclusion && <p className="mt-1 text-slate-600">Conclusion: {r.conclusion}</p>}
+    <div className="mt-2 flex flex-wrap gap-2">
+      <PrintBtn onClick={() => printHtml(buildReportHtml(r, patientName, seller ?? null))} />
+      <button type="button" className={btnGhost} onClick={async () => { const f = await fhir(); if (f) downloadJson(`${r.report_code}.fhir.json`, f); }}><Download className="w-3.5 h-3.5" /> Health record (FHIR)</button>
+      {extra}
+    </div>
+  </div>
+);
+
+export const DiagnosticsModule: React.FC = () => {
+  const { live, hospitalId, branchId } = useLiveScope();
+  const { session } = useMediFlow();
+  const patients = usePatients();
+  const seller = useSeller(live, hospitalId, branchId);
+  const isAdmin = session?.role === 'admin';
+  const [reports, setReports] = useState<DiagReport[]>([]);
+  const [patientId, setPatientId] = useState('');
+  const [testName, setTestName] = useState('');
+  const [category, setCategory] = useState('PATHOLOGY');
+  const [rows, setRows] = useState([{ parameter: '', value: '', unit: '', refLow: '', refHigh: '' }]);
+  const [conclusion, setConclusion] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    const r = await careApi.listReports(hospitalId, branchId);
+    if (r.ok && r.data) setReports(r.data.reports); else setError(r.error || 'Could not load reports.');
+  }, [hospitalId, branchId]);
+  useEffect(() => { if (live) void load(); }, [live, load]);
+  if (!live) return <DemoNotice what="Diagnostic reports" />;
+  const nameOf = (id: string) => patients.find((p) => p.id === id)?.name ?? 'Patient';
+  const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!patientId) return setError('Choose a patient.');
+    const results = rows.filter((x) => x.parameter.trim() && x.value.trim()).map((x) => ({
+      parameter: x.parameter.trim(), value: x.value.trim(), ...(x.unit.trim() ? { unit: x.unit.trim() } : {}),
+      ...(num(x.refLow) !== undefined && Number.isFinite(num(x.refLow)) ? { refLow: num(x.refLow) } : {}),
+      ...(num(x.refHigh) !== undefined && Number.isFinite(num(x.refHigh)) ? { refHigh: num(x.refHigh) } : {}),
+    }));
+    setBusy(true);
+    const r = await careApi.issueReport(hospitalId, branchId, { patientId, testName, category, results, ...(conclusion.trim() ? { conclusion: conclusion.trim() } : {}) });
+    setBusy(false);
+    if (!r.ok) return setError(r.error || 'Could not issue the report.');
+    setTestName(''); setConclusion(''); setRows([{ parameter: '', value: '', unit: '', refLow: '', refHigh: '' }]);
+    await load();
+  };
+  const setRow = (i: number, k: string, v: string) => setRows((rs) => rs.map((x, n) => (n === i ? { ...x, [k]: v } : x)));
+  return (
+    <div className="space-y-4">
+      <Head icon={<FlaskConical className="w-4 h-4 text-[#2563EB]" />} title="Diagnostic reports" sub="Issue a report and it appears in the patient's profile straight away." onRefresh={() => void load()} />
+      <Err msg={error} />
+      <form onSubmit={submit} className={`${card} space-y-3`}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <select className={input} value={patientId} onChange={(e) => setPatientId(e.target.value)} aria-label="Patient">
+            <option value="">Select patient</option>
+            {patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <input className={input} placeholder="Test name, e.g. Complete blood count" value={testName} onChange={(e) => setTestName(e.target.value)} required minLength={2} maxLength={120} />
+          <select className={input} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+            {['PATHOLOGY', 'RADIOLOGY', 'CARDIOLOGY', 'OTHER'].map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </div>
+        {rows.map((x, i) => (
+          <div key={i} className="grid gap-2 grid-cols-2 sm:grid-cols-6">
+            <input className={`${input} sm:col-span-2`} placeholder="Parameter" value={x.parameter} onChange={(e) => setRow(i, 'parameter', e.target.value)} />
+            <input className={input} placeholder="Result" value={x.value} onChange={(e) => setRow(i, 'value', e.target.value)} />
+            <input className={input} placeholder="Unit" value={x.unit} onChange={(e) => setRow(i, 'unit', e.target.value)} />
+            <input className={input} placeholder="Low" inputMode="decimal" value={x.refLow} onChange={(e) => setRow(i, 'refLow', e.target.value)} />
+            <input className={input} placeholder="High" inputMode="decimal" value={x.refHigh} onChange={(e) => setRow(i, 'refHigh', e.target.value)} />
+          </div>
+        ))}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btnGhost} onClick={() => setRows((r) => (r.length < 30 ? [...r, { parameter: '', value: '', unit: '', refLow: '', refHigh: '' }] : r))}><Plus className="w-3.5 h-3.5" /> Add result</button>
+        </div>
+        <textarea className={input} rows={2} placeholder="Conclusion (optional)" maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+        <button type="submit" className={btn} disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FlaskConical className="w-4 h-4" />} Issue report</button>
+      </form>
+      <div className={card}>
+        <p className="text-sm font-semibold text-[#0F172A] mb-2">Recent reports</p>
+        {reports.length === 0 && <p className="text-sm text-slate-500">No reports yet.</p>}
+        {reports.map((r) => (
+          <ReportRow key={r.id} r={r} patientName={nameOf(r.patient_id)} seller={seller}
+            fhir={async () => { const x = await careApi.reportFhir(hospitalId, branchId, r.id); return x.ok && x.data ? x.data : null; }}
+            extra={isAdmin && r.status === 'FINAL' ? (
+              <button type="button" className={btnGhost} onClick={async () => { const why = window.prompt('Reason for retracting this report'); if (why && why.trim().length >= 3) { const x = await careApi.retractReport(hospitalId, branchId, r.id, why.trim()); if (x.ok) await load(); else setError(x.error || 'Could not retract.'); } }}><Trash2 className="w-3.5 h-3.5" /> Retract</button>
+            ) : null} />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const AbhaCard: React.FC<{ abha: AbhaLink | null; onSave: (n: string, a: string) => Promise<string> }> = ({ abha, onSave }) => {
+  const [num, setNum] = useState(abha?.abha_number ?? '');
+  const [addr, setAddr] = useState(abha?.abha_address ?? '');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { setNum(abha?.abha_number ?? ''); setAddr(abha?.abha_address ?? ''); }, [abha]);
+  return (
+    <div className={card}>
+      <p className="text-sm font-semibold text-[#0F172A]">Your ABHA (Ayushman Bharat Health Account)</p>
+      <p className="text-xs text-slate-600 mt-0.5">Add it so your reports can be linked to your national health record. {abha ? (abha.verified ? 'Verified.' : 'Saved, not yet verified with ABDM.') : ''}</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <input className={input} placeholder="ABHA number 12-3456-7890-1234" value={num} onChange={(e) => setNum(e.target.value)} />
+        <input className={input} placeholder="ABHA address name@abdm" value={addr} onChange={(e) => setAddr(e.target.value)} />
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <button type="button" className={btn} onClick={async () => setMsg(await onSave(num.trim(), addr.trim()))}>Save ABHA</button>
+        {msg && <span className="text-xs text-slate-600">{msg}</span>}
+      </div>
+    </div>
+  );
+};
+
 export const PatientCareModule: React.FC = () => {
   const { session } = useMediFlow();
   const live = session?.mode === 'firebase-auth';
   const [rx, setRx] = useState<RxRecord[]>([]);
   const [reqs, setReqs] = useState<DocRequest[]>([]);
   const [inv, setInv] = useState<InvoiceRecord[]>([]);
+  const [reports, setReports] = useState<DiagReport[]>([]);
+  const [abha, setAbha] = useState<AbhaLink | null>(null);
   const [error, setError] = useState('');
   const myName = session?.name ?? 'Patient';
   const load = useCallback(async () => {
-    const [a, b, c] = await Promise.all([careApi.myPrescriptions(), careApi.myDocRequests(), careApi.myInvoices()]);
+    const [a, b, c, d, e] = await Promise.all([careApi.myPrescriptions(), careApi.myDocRequests(), careApi.myInvoices(), careApi.myReports(), careApi.myAbha()]);
+    if (d.ok && d.data) setReports(d.data.reports);
+    if (e.ok && e.data) setAbha(e.data.abha);
     if (a.ok && a.data) setRx(a.data.prescriptions);
     if (b.ok && b.data) setReqs(b.data.requests);
     if (c.ok && c.data) setInv(c.data.invoices);
-    setError(a.ok && b.ok && c.ok ? '' : 'Some information could not be loaded.');
+    setError(a.ok && b.ok && c.ok && d.ok ? '' : 'Some information could not be loaded.');
   }, []);
   useEffect(() => { if (live) void load(); }, [live, load]);
   if (!live) return <DemoNotice what="Prescriptions and bills" />;
@@ -488,6 +632,19 @@ export const PatientCareModule: React.FC = () => {
           </ul>
         </div>
       )}
+      <div className={card}>
+        <p className="text-sm font-semibold text-[#0F172A] mb-2">Lab and diagnostic reports</p>
+        {reports.length === 0 && <p className="text-sm text-slate-500">No reports yet. New results appear here as soon as the lab issues them.</p>}
+        {reports.map((r) => (
+          <ReportRow key={r.id} r={r} patientName={myName}
+            fhir={async () => { const x = await careApi.myReportFhir(r.id); return x.ok && x.data ? x.data : null; }} />
+        ))}
+      </div>
+      <AbhaCard abha={abha} onSave={async (n, a) => {
+        const r = await careApi.saveMyAbha({ abhaNumber: n || null, abhaAddress: a || null });
+        if (r.ok && r.data) { setAbha(r.data.abha); return 'Saved.'; }
+        return r.error || 'Could not save.';
+      }} />
       <div className={card}>
         <p className="text-sm font-semibold text-[#0F172A] mb-2">Prescriptions</p>
         {rx.length === 0 && <p className="text-sm text-slate-500">No prescriptions yet.</p>}

@@ -129,6 +129,29 @@ export function buildPrescriptionHtml(rx: PrintRx, patientName: string, fallback
   </body></html>`;
 }
 
+export interface PrintReport {
+  report_code: string; test_name: string; category: string; status: string; issued_at: string; issued_by_name: string;
+  conclusion?: string | null; hospital_name?: string | null;
+  results: Array<{ parameter: string; value: string | number; unit?: string | null; refLow?: number | null; refHigh?: number | null; flag?: string | null }>;
+}
+
+export function buildReportHtml(r: PrintReport, patientName: string, fallbackSeller: PrintSeller | null): string {
+  const rows = r.results.map((o) => {
+    const range = o.refLow != null || o.refHigh != null ? `${o.refLow ?? ''} - ${o.refHigh ?? ''}` : '';
+    const bad = o.flag === 'LOW' || o.flag === 'HIGH';
+    return `<tr><td>${escapeHtml(o.parameter)}</td><td${bad ? ' style="font-weight:700;color:#b91c1c"' : ''}>${escapeHtml(String(o.value))} ${escapeHtml(o.unit ?? '')} ${bad ? escapeHtml(o.flag ?? '') : ''}</td><td>${escapeHtml(range)}</td></tr>`;
+  }).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(r.report_code)}</title><style>${STYLE}</style></head><body>
+    ${header(fallbackSeller, 'DIAGNOSTIC REPORT', `<b>${escapeHtml(r.report_code)}</b><br>${escapeHtml(dt(r.issued_at))}`)}
+    <div class="box"><b>Patient:</b> ${escapeHtml(patientName)}${r.hospital_name ? ` · ${escapeHtml(r.hospital_name)}` : ''}
+      ${r.status === 'RETRACTED' ? '<span class="badge" style="float:right;color:#b91c1c;border-color:#b91c1c">RETRACTED</span>' : ''}</div>
+    <h2>${escapeHtml(r.test_name)} <span class="muted">(${escapeHtml(r.category)})</span></h2>
+    ${rows ? `<table><thead><tr><th>Parameter</th><th>Result</th><th>Reference range</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    ${r.conclusion ? `<h2>Conclusion</h2><div>${escapeHtml(r.conclusion)}</div>` : ''}
+    <div class="box" style="margin-top:28px">Reported by ${escapeHtml(r.issued_by_name)} · ${escapeHtml(dt(r.issued_at))}</div>
+  </body></html>`;
+}
+
 /** Prints an HTML document via a hidden iframe (no pop-up needed). */
 export function printHtml(html: string): void {
   const frame = document.createElement('iframe');

@@ -12,6 +12,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createApp } from '../server';
 import { GSTIN_RE, canonicalRxPayload, computeInvoiceTotals, signRx, todayIST } from '../server/routes/careOperationsRoutes';
+import { buildDiagnosticReportBundle, flagForResult } from '../server/services/fhirService';
+import { ABHA_ADDRESS_RE, ABHA_NUMBER_RE } from '../server/routes/diagnosticsRoutes';
 import { lockedPortalForHost, roleAllowedOnLockedPortal } from '../src/utils/hostPortal';
 import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
 
@@ -98,6 +100,35 @@ async function main() {
     assert.ok(roleAllowedOnLockedPortal('admin', null));
   });
 
+  await test('result flags: low, high, normal, and non-numeric', () => {
+    assert.equal(flagForResult(9, 12, 16), 'LOW');
+    assert.equal(flagForResult('18', 12, 16), 'HIGH');
+    assert.equal(flagForResult(14, 12, 16), 'NORMAL');
+    assert.equal(flagForResult('Positive', 12, 16), null);
+    assert.equal(flagForResult(14, null, null), null);
+  });
+  await test('ABHA number and address formats', () => {
+    assert.ok(ABHA_NUMBER_RE.test('12-3456-7890-1234') && !ABHA_NUMBER_RE.test('123456789012'));
+    assert.ok(ABHA_ADDRESS_RE.test('sathvika@abdm') && ABHA_ADDRESS_RE.test('test.user@sbx') && !ABHA_ADDRESS_RE.test('x@gmail.com'));
+  });
+  await test('FHIR bundle: document with composition, patient, report and one observation per result', () => {
+    const b = buildDiagnosticReportBundle({
+      reportId: 'r1', reportCode: 'DR-1', testName: 'CBC', category: 'PATHOLOGY', issuedAt: '2026-12-09T05:00:00Z', conclusion: 'ok',
+      results: [{ parameter: 'Hemoglobin', value: 9, unit: 'g/dL', refLow: 12, refHigh: 16, flag: 'LOW' }, { parameter: 'Smear', value: 'Normal' }],
+      patient: { id: 'p1', name: 'A B', gender: 'Female', abhaNumber: '12-3456-7890-1234' },
+      practitioner: { name: 'Dr X', license: 'L1' }, organization: { id: 'h1', name: 'Rainbow' },
+    }) as { resourceType: string; type: string; entry: Array<{ resource: { resourceType: string; valueQuantity?: unknown; valueString?: string; identifier?: unknown } }> };
+    assert.equal(b.resourceType, 'Bundle');
+    assert.equal(b.type, 'document');
+    const kinds = b.entry.map((e) => e.resource.resourceType);
+    assert.equal(kinds[0], 'Composition');
+    for (const k of ['Patient', 'Practitioner', 'Organization', 'DiagnosticReport']) assert.ok(kinds.includes(k), k);
+    assert.equal(kinds.filter((k) => k === 'Observation').length, 2);
+    const obs = b.entry.filter((e) => e.resource.resourceType === 'Observation');
+    assert.ok(obs[0].resource.valueQuantity && obs[1].resource.valueString === 'Normal');
+    assert.ok(JSON.stringify(b).includes('12-3456-7890-1234'));
+  });
+
   console.log('B) database guarantees');
   const pg = new PGlite({ extensions: { pgcrypto } });
   await pg.waitReady;
@@ -109,7 +140,7 @@ async function main() {
   // Detach foreign keys to parent tables so we can test the guards in isolation.
   const fks = await pg.query<{ t: string; c: string }>(
     `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
-     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles') and confrelid::regclass::text not in ('e_prescriptions','invoices')`
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
   );
   for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
 
@@ -176,8 +207,24 @@ async function main() {
     assert.equal(r.rows[0].g, '36AABCU9603R1ZM');
   });
 
+  await test('diagnostic reports: final is immutable (retract only), never deleted; ABHA formats enforced', async () => {
+    const ins = (code: string) => pg.exec(`insert into diagnostic_reports (hospital_id, branch_id, patient_id, report_code, test_name, results, issued_by_uid, issued_by_name, issued_by_role)
+      values ('${H}','${B}','${P}','${code}','CBC','[{"parameter":"Hb","value":9}]','u','Dr X','doctor')`);
+    await ins('DR-A');
+    await rejects(pg.exec(`update diagnostic_reports set conclusion='changed' where report_code='DR-A'`), /retract|final/i);
+    await rejects(pg.exec(`update diagnostic_reports set results='[]' , status='RETRACTED', retract_reason='x' where report_code='DR-A'`), /retract|final/i);
+    await rejects(pg.exec(`update diagnostic_reports set status='RETRACTED' where report_code='DR-A'`), /check|retract/i);
+    await pg.exec(`update diagnostic_reports set status='RETRACTED', retract_reason='wrong patient' where report_code='DR-A'`);
+    await rejects(pg.exec(`update diagnostic_reports set retract_reason='again' where report_code='DR-A'`), /frozen/i);
+    await rejects(pg.exec(`delete from diagnostic_reports where report_code='DR-A'`), /cannot be deleted/i);
+    await rejects(ins('DR-A'), /unique|duplicate/i);
+    await rejects(pg.exec(`insert into patient_abha_links (patient_id, abha_number) values ('${P}','123')`), /check/i);
+    await pg.exec(`insert into patient_abha_links (patient_id, abha_number, abha_address) values ('${P}','12-3456-7890-1234','a.b@abdm')`);
+    await rejects(pg.exec(`update patient_abha_links set verified=true where patient_id='${P}'`), /check/i);
+  });
+
   await test('anon has no access; authenticated is read-only', async () => {
-    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles']) {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links']) {
       const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
         `select has_table_privilege('anon','public.${t}','select') a,
                 has_table_privilege('authenticated','public.${t}','insert') ai,
@@ -210,7 +257,7 @@ async function main() {
       ['GET', `${b}/prescriptions/${U(7)}/verify`], ['POST', `${b}/prescriptions/${U(7)}/void`],
       ['POST', `${b}/document-requests`], ['GET', `${b}/document-requests`],
       ['POST', `${b}/document-requests/${U(7)}/resolve`], ['POST', `${b}/document-requests/${U(7)}/remind`],
-      ['GET', `${b}/billing-profile`], ['PUT', `${b}/billing-profile`], ['POST', `${b}/invoices`], ['GET', `${b}/invoices`], ['POST', `${b}/invoices/${U(7)}/pay`],
+      ['GET', `${b}/billing-profile`], ['GET', `${b}/diagnostic-reports`], ['POST', `${b}/diagnostic-reports`], ['GET', `${b}/diagnostic-reports/${U(1)}/fhir`], ['GET', '/api/patients/me/diagnostic-reports'], ['PUT', '/api/patients/me/abha'], ['GET', '/api/patients/me/abha'], ['PUT', `${b}/billing-profile`], ['POST', `${b}/invoices`], ['GET', `${b}/invoices`], ['POST', `${b}/invoices/${U(7)}/pay`],
       ['POST', `${b}/invoices/${U(7)}/void`], ['GET', `${b}/billing/summary`],
       ['GET', '/api/patients/me/prescriptions'], ['GET', '/api/patients/me/document-requests'],
       ['POST', `/api/patients/me/document-requests/${U(7)}/submit`], ['GET', '/api/patients/me/invoices'],
