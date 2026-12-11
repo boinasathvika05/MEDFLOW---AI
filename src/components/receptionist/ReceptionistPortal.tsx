@@ -1,3 +1,4 @@
+import { CheckinVerifyModal } from '../careops/InviteModules';
 import { PatientAccessRequestsModule } from './PatientAccessRequestsModule';
 import { BillingModule, DocumentRequestsModule } from '../careops/CareOpsModules';
 import React, { useMemo, useState } from 'react';
@@ -172,6 +173,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
   // --- Patient Check-In State ---
   const [checkInSearch, setCheckInSearch] = useState('');
+  const [verifyAppt, setVerifyAppt] = useState<Appointment | null>(null);
   const [lastCheckedInInfo, setLastCheckedInInfo] = useState<{
     token: string;
     patientName: string;
@@ -1592,6 +1594,26 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
     return (
       <div className="space-y-6">
+        {verifyAppt && (
+          <CheckinVerifyModal
+            appointmentId={verifyAppt.id}
+            hospitalId={branchHospitalId}
+            branchId={branchId}
+            live={session.mode === 'firebase-auth'}
+            fallback={{
+              patientName: getPatient(verifyAppt.patientId)?.name ?? 'Patient',
+              doctorName: getDoctor(verifyAppt.doctorId)?.name ?? 'Doctor',
+              timeLabel: formatTimeSlot12h(verifyAppt.timeSlot),
+              bookingCode: verifyAppt.bookingCode,
+            }}
+            onClose={() => setVerifyAppt(null)}
+            onApproved={() => {
+              const appt = verifyAppt;
+              setVerifyAppt(null);
+              handleCheckIn(appt);
+            }}
+          />
+        )}
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
             Arrival Verification Desk · {assignedBranch.name}
@@ -1671,11 +1693,11 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleCheckIn(appt)}
+                      onClick={() => setVerifyAppt(appt)}
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg shrink-0"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      Confirm Arrival &amp; Issue Token
+                      Verify &amp; Issue Token
                     </button>
                   </div>
                 );

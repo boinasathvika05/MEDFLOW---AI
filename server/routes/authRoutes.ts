@@ -1131,7 +1131,13 @@ export function createAuthRouter(auth: ReturnType<typeof createAuthMiddleware>):
         res.status(502).json({ error: 'Unable to load the hospital directory.' });
         return;
       }
+      const { data: hiddenRows } = await sb
+        .from('hospital_join_settings')
+        .select('hospital_id')
+        .eq('directory_visible', false);
+      const hiddenIds = new Set((hiddenRows ?? []).map((r: { hospital_id: string }) => r.hospital_id));
       const hospitals = (data ?? [])
+        .filter((h: any) => !hiddenIds.has(h.id))
         .map((h: any) => ({
           id: h.id as string,
           name: h.display_name as string,

@@ -36,6 +36,7 @@ import {
   verifyRealPhoneOtp,
 } from '../../lib/firebaseClient';
 import { UserRole } from '../../types/mediflow';
+import { careApi } from '../../services/careApi';
 import { DEMO_ACCOUNTS, DEMO_DOCTOR_INVITE_TOKEN } from '../../data/demoAccounts';
 import { LandingPage, PortalTarget } from '../landing/LandingPage';
 import { HospitalRegistrationPage } from '../onboarding/HospitalRegistrationPage';
@@ -114,6 +115,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   const [staffPassword, setStaffPassword] = useState('');
   const [staffError, setStaffError] = useState('');
   const [staffInfo, setStaffInfo] = useState('');
+  // First-time staff: single-use invite code from the hospital (optional on later sign-ins)
+  const [inviteCode, setInviteCode] = useState('');
+  const [inviteNotice, setInviteNotice] = useState('');
 
   // Doctor Login & Invitation Activation State
   const [docTab, setDocTab] = useState<'signin' | 'activate' | 'forgot'>('signin');
@@ -173,7 +177,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
   };
 
   const renderNoticeBanner = () =>
-    authNotice ? (
+    inviteNotice ? (
+      <div className="p-3 text-xs text-[#065F46] bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl flex items-start gap-2">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>{inviteNotice}</span>
+      </div>
+    ) : authNotice ? (
       <div className="p-3 text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl flex items-start gap-2">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{authNotice}</span>
@@ -186,6 +195,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
     setErr: (msg: string) => void,
     hints?: { displayName?: string; phone?: string; age?: number; gender?: 'Female' | 'Male' | 'Non-binary' }
   ) => {
+    // First-time staff enter the single-use code their hospital sent; it grants the membership, then they sign in again.
+    if (inviteCode.trim() && role !== 'patient' && role !== 'super-admin' && idToken) {
+      const accepted = await careApi.acceptInvite(inviteCode.trim(), idToken);
+      if (!accepted.ok) {
+        setErr(accepted.error || 'That invitation code is not valid.');
+        return;
+      }
+      setInviteCode('');
+      setInviteNotice('Invitation accepted. Sign in again to open your workspace.');
+      return;
+    }
     const res = await authenticateWithFirebase({
       expectedRole: role,
       idToken,
@@ -550,6 +570,13 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   onChange={(e) => setStaffPassword(e.target.value)}
                   placeholder="Enter your password" />
 
+              {portalMeta.role !== 'patient' && (
+                <FloatingField label="Invite code (first time only)" type="text"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="XXXX-XXXX-XXXX-XXXX" />
+              )}
+
               <button
                 type="submit"
                 disabled={busy}
@@ -729,6 +756,10 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                       value={docPassword}
                       onChange={(e) => setDocPassword(e.target.value)}
                       placeholder="Enter your password" />
+                  <FloatingField label="Invite code (first time only)" type="text"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="XXXX-XXXX-XXXX-XXXX" />
                   <button
                     type="submit"
                     disabled={busy}

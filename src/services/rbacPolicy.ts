@@ -85,6 +85,7 @@ const VALID_SUPER_ADMIN_TABS: ReadonlySet<string> = new Set<SuperAdminTab>([
 
 const VALID_ADMIN_TABS: ReadonlySet<string> = new Set<AdminTab>([
   'overview',
+  'staff-invites',
   'diagnostics',
   'doctor-hours',
   'billing',

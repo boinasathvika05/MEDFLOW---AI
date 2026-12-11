@@ -96,6 +96,7 @@ import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { ReceptionistPortal } from '../receptionist/ReceptionistPortal';
 import { DoctorPortal } from '../doctor/DoctorPortal';
 import { BillingModule, DiagnosticsModule, DoctorHoursReportModule } from '../careops/CareOpsModules';
+import { StaffInvitesModule } from '../careops/InviteModules';
 import {
   PharmacyDashboardPortal,
   PharmacySectionId,
@@ -147,6 +148,7 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
       { id: 'staff', label: 'Staff Management', icon: UserCheck },
       { id: 'patients', label: 'Patients', icon: Users },
       { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
+      { id: 'staff-invites', label: 'Staff Invites & Join', icon: UserCheck },
       { id: 'diagnostics', label: 'Diagnostic Reports', icon: FlaskConical },
       { id: 'doctor-hours', label: 'Doctor Working Hours', icon: Clock },
       { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
@@ -799,6 +801,8 @@ export const AdminLayout: React.FC = () => {
         return <PatientsModule />;
       case 'patient-requests':
         return <PatientAccessRequestsModule hospitalId={session?.hospitalId ?? activeHospital.id} isAdmin />;
+      case 'staff-invites':
+        return <StaffInvitesModule />;
       case 'diagnostics':
         return <DiagnosticsModule />;
       case 'doctor-hours':

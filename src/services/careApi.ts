@@ -2,7 +2,7 @@ import { apiFetch } from './apiClient';
 import type { PrintSeller } from '../utils/printDocs';
 
 const b = (h: string, br: string) => `/api/hospitals/${h}/branches/${br}`;
-const post = (url: string, body: unknown = {}) => apiFetch(url, { method: 'POST', body: JSON.stringify(body) });
+const post = <T = unknown>(url: string, body: unknown = {}) => apiFetch<T>(url, { method: 'POST', body: JSON.stringify(body) });
 
 export interface AttendanceSession { id: string; clock_in_at: string; clock_out_at: string | null; note: string | null }
 export interface AttendanceDoctorRow { doctorId: string; name: string; specialization: string; sessions: number; minutes: number; clockedIn: boolean }
@@ -35,7 +35,37 @@ export interface DiagReport {
 }
 export interface AbhaLink { abha_number: string | null; abha_address: string | null; verified: boolean; verified_at: string | null }
 
+export interface InviteRow {
+  id: string; role: 'hospital_admin' | 'receptionist' | 'doctor' | 'pharmacist'; branchId: string | null; inviteeName: string;
+  contactLocked: boolean; status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED'; expiresAt: string; acceptedAt: string | null;
+  revokedAt: string | null; createdAt: string;
+}
+export interface CheckinSummary {
+  appointment: {
+    id: string; bookingCode: string; date: string; timeSlot: string; reason: string | null; status: string;
+    patientName: string | null; patientPhone: string | null; patientDob: string | null;
+    doctorName: string | null; doctorSpecialization: string | null;
+  };
+  paymentStatus: 'PAID' | 'UNPAID' | 'NOT_REQUIRED';
+  latest: { id: string; decision: 'APPROVED' | 'REJECTED'; created_at: string } | null;
+}
+
 export const careApi = {
+  listInvites: (h: string) => apiFetch<{ invitations: InviteRow[] }>(`/api/hospitals/${h}/invitations`),
+  createInvite: (h: string, body: { role: string; branchId?: string; inviteeName: string; inviteeContact?: string }) =>
+    post<{ invitation: { id: string }; code: string }>(`/api/hospitals/${h}/invitations`, body),
+  revokeInvite: (h: string, id: string) => post(`/api/hospitals/${h}/invitations/${id}/revoke`),
+  joinSettings: (h: string) => apiFetch<{ directoryVisible: boolean; joinCode: string | null }>(`/api/hospitals/${h}/join-settings`),
+  saveJoinSettings: (h: string, body: { directoryVisible?: boolean; regenerateCode?: boolean }) =>
+    apiFetch<{ directoryVisible: boolean; joinCode: string | null }>(`/api/hospitals/${h}/join-settings`, { method: 'PUT', body: JSON.stringify(body) }),
+  acceptInvite: (code: string, idToken?: string) =>
+    apiFetch<{ ok: boolean; role: string }>('/api/invitations/accept', { method: 'POST', body: JSON.stringify({ code }), ...(idToken ? { idTokenOverride: idToken } : {}) }),
+  lookupHospital: (code: string) =>
+    post<{ hospital: { id: string; name: string; branches: Array<{ id: string; name: string }> } }>('/api/patients/hospital-lookup', { code }),
+  checkinSummary: (h: string, br: string, appointmentId: string) =>
+    apiFetch<CheckinSummary>(`${b(h, br)}/appointments/${appointmentId}/checkin-verification`),
+  saveCheckin: (h: string, br: string, appointmentId: string, body: { idVerified: boolean; detailsVerified: boolean; decision: 'APPROVED' | 'REJECTED'; note?: string }) =>
+    post(`${b(h, br)}/appointments/${appointmentId}/checkin-verification`, body),
   clockIn: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-in`, note ? { note } : {}),
   clockOut: (h: string, br: string, note?: string) => post(`${b(h, br)}/attendance/clock-out`, note ? { note } : {}),
   myAttendance: (h: string, br: string) =>

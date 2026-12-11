@@ -29,6 +29,7 @@ import { createNavigationRouter } from './server/routes/navigationRoutes';
 import { createPharmacyRouter } from './server/routes/pharmacyRoutes';
 import { createCareOperationsRouter } from './server/routes/careOperationsRoutes';
 import { createDiagnosticsRouter } from './server/routes/diagnosticsRoutes';
+import { createInvitesRouter } from './server/routes/invitesRoutes';
 import { createPlatformRouter } from './server/routes/platformRoutes';
 import { createWorkspaceRouter } from './server/routes/workspaceRoutes';
 import { logStructured, requestIdMiddleware } from './server/utils/logger';
@@ -102,6 +103,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   app.use(createPharmacyRouter(auth));
   app.use(createCareOperationsRouter(auth));
   app.use(createDiagnosticsRouter(auth));
+  app.use(createInvitesRouter(auth));
   app.use(createMedicalRecordsRouter(auth));
   app.use(createAiRouter(auth));
 

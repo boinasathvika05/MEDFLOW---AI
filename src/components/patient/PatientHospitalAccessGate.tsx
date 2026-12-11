@@ -8,6 +8,7 @@ import {
   type MyHospitalRegistration,
 } from '../../services/apiClient';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { careApi } from '../../services/careApi';
 
 /**
  * Patient "hospital login": a new patient account can't see any hospital's data until the hospital's front desk
@@ -49,6 +50,21 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
   const [branchId, setBranchId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [code, setCode] = useState('');
+  const [looking, setLooking] = useState(false);
+
+  const findByCode = async () => {
+    setError('');
+    setLooking(true);
+    const res = await careApi.lookupHospital(code.trim());
+    setLooking(false);
+    if (!res.ok || !res.data) return setError(res.error || 'No hospital matches that code.');
+    const found = res.data.hospital;
+    setHospitals((list) => (list.some((h) => h.id === found.id) ? list : [...list, found]));
+    setHospitalId(found.id);
+    setBranchId(found.branches.length === 1 ? found.branches[0].id : '');
+    setCode('');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -89,8 +105,31 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
 
   return (
     <div className="space-y-3">
+      <div className="space-y-1">
+        <label className="block text-xs font-semibold text-[#10211B]" htmlFor="hospital-code">
+          Have a hospital code? (from the QR at the front desk)
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="hospital-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            maxLength={12}
+            placeholder="ABCD2345"
+            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-mono uppercase"
+          />
+          <button
+            type="button"
+            disabled={looking || code.trim().length < 8}
+            onClick={() => void findByCode()}
+            className="px-3 py-2 rounded-xl text-sm font-semibold border border-slate-200 bg-white disabled:opacity-50"
+          >
+            {looking ? 'Finding…' : 'Find'}
+          </button>
+        </div>
+      </div>
       {hospitals.length === 0 ? (
-        <p className="text-sm text-slate-600">No hospitals are accepting patients on MediFlow yet.</p>
+        <p className="text-sm text-slate-600">No hospitals are listed publicly. Enter your hospital's code above.</p>
       ) : (
         <>
           <label className="block text-xs font-semibold text-[#10211B]">

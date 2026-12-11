@@ -346,6 +346,24 @@ export function createClinicalRouter(auth: ReturnType<typeof createAuthMiddlewar
           });
           return;
         }
+
+        // Reception must verify photo ID + appointment details before an appointment joins the queue.
+        if (effectiveRole === 'receptionist' && entryType === 'appointment') {
+          const { data: verified } = await sb
+            .from('checkin_verifications')
+            .select('id, decision')
+            .eq('appointment_id', appointmentId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (!verified || verified.decision !== 'APPROVED') {
+            res.status(409).json({
+              error: 'Verify the patient photo ID and appointment details before check-in.',
+              code: 'CHECKIN_VERIFICATION_REQUIRED',
+            });
+            return;
+          }
+        }
       }
 
       const { data: existingQueueEntries } = await sb

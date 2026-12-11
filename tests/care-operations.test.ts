@@ -14,6 +14,7 @@ import { createApp } from '../server';
 import { GSTIN_RE, canonicalRxPayload, computeInvoiceTotals, signRx, todayIST } from '../server/routes/careOperationsRoutes';
 import { buildDiagnosticReportBundle, flagForResult } from '../server/services/fhirService';
 import { ABHA_ADDRESS_RE, ABHA_NUMBER_RE } from '../server/routes/diagnosticsRoutes';
+import { formatInviteCode, hashInviteCode, normalizeCode, normalizeContact, randomCode } from '../server/routes/invitesRoutes';
 import { lockedPortalForHost, roleAllowedOnLockedPortal } from '../src/utils/hostPortal';
 import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
 
@@ -140,7 +141,7 @@ async function main() {
   // Detach foreign keys to parent tables so we can test the guards in isolation.
   const fks = await pg.query<{ t: string; c: string }>(
     `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
-     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links','staff_invitations','hospital_join_settings','checkin_verifications') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
   );
   for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
 
@@ -223,8 +224,50 @@ async function main() {
     await rejects(pg.exec(`update patient_abha_links set verified=true where patient_id='${P}'`), /check/i);
   });
 
+
+  await test('invite codes: random, separator-insensitive, hashed; contact normalisation', async () => {
+    const c = randomCode(16);
+    assert.equal(c.length, 16);
+    assert.notEqual(c, randomCode(16));
+    assert.equal(hashInviteCode(formatInviteCode(c)), hashInviteCode(c.toLowerCase()));
+    assert.equal(hashInviteCode(c).length, 64);
+    assert.equal(normalizeCode('ab-cd 12'), 'ABCD12');
+    assert.equal(normalizeContact('  Asha@Example.com '), 'asha@example.com');
+    assert.equal(normalizeContact('+91 98765 43210'), '9876543210');
+  });
+
+  await test('staff invitations: single-use, closed rows frozen, never deleted; check-in append-only', async () => {
+    const hash = (n: string) => n.padEnd(64, '0');
+    const ins = (n: string, role = 'receptionist', branch = `'${B}'`) =>
+      pg.exec(`insert into staff_invitations (hospital_id, branch_id, role, invitee_name, token_hash, expires_at, invited_by_uid)
+        values ('${H}', ${branch}, '${role}', 'Asha', '${hash(n)}', now() + interval '7 days', 'u')`);
+    await ins('a');
+    await rejects(ins('a'), /unique|duplicate/i);
+    await rejects(ins('b', 'receptionist', 'null'), /ck_invite_branch_role|check/i);
+    await rejects(ins('c', 'patient'), /check/i);
+    await ins('d', 'hospital_admin', 'null');
+    await rejects(pg.exec(`update staff_invitations set status='ACCEPTED' where token_hash='${hash('a')}'`), /check|ck_invite_accept/i);
+    await rejects(pg.exec(`update staff_invitations set role='doctor', status='REVOKED' where token_hash='${hash('a')}'`), /immutable/i);
+    await pg.exec(`update staff_invitations set status='ACCEPTED', accepted_by_uid='x', accepted_at=now() where token_hash='${hash('a')}'`);
+    await rejects(pg.exec(`update staff_invitations set status='REVOKED' where token_hash='${hash('a')}'`), /closed/i);
+    await rejects(pg.exec(`delete from staff_invitations where token_hash='${hash('a')}'`), /never deleted/i);
+
+    await pg.exec(`insert into hospital_join_settings (hospital_id, join_code) values ('${H}','ABCD2345')`);
+    await rejects(pg.exec(`update hospital_join_settings set join_code='abc' where hospital_id='${H}'`), /check/i);
+
+    const v = (id: string, idOk: boolean, dOk: boolean, dec: string) =>
+      pg.exec(`insert into checkin_verifications (hospital_id, branch_id, appointment_id, patient_id, verified_by_uid, id_verified, details_verified, decision)
+        values ('${H}','${B}','${U(9)}','${P}','u',${idOk},${dOk},'${dec}')`);
+    await rejects(v('x', true, false, 'APPROVED'), /ck_checkin_approved|check/i);
+    await rejects(v('x', false, true, 'APPROVED'), /ck_checkin_approved|check/i);
+    await v('x', true, true, 'APPROVED');
+    await v('x', false, false, 'REJECTED');
+    await rejects(pg.exec(`update checkin_verifications set decision='REJECTED'`), /append-only/i);
+    await rejects(pg.exec(`delete from checkin_verifications`), /append-only/i);
+  });
+
   await test('anon has no access; authenticated is read-only', async () => {
-    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links']) {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links', 'staff_invitations', 'hospital_join_settings']) {
       const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
         `select has_table_privilege('anon','public.${t}','select') a,
                 has_table_privilege('authenticated','public.${t}','insert') ai,
@@ -261,6 +304,9 @@ async function main() {
       ['POST', `${b}/invoices/${U(7)}/void`], ['GET', `${b}/billing/summary`],
       ['GET', '/api/patients/me/prescriptions'], ['GET', '/api/patients/me/document-requests'],
       ['POST', `/api/patients/me/document-requests/${U(7)}/submit`], ['GET', '/api/patients/me/invoices'],
+      ['POST', `/api/hospitals/${U(1)}/invitations`], ['GET', `/api/hospitals/${U(1)}/invitations`], ['POST', `/api/hospitals/${U(1)}/invitations/${U(7)}/revoke`],
+      ['POST', '/api/invitations/accept'], ['GET', `/api/hospitals/${U(1)}/join-settings`], ['PUT', `/api/hospitals/${U(1)}/join-settings`],
+      ['POST', '/api/patients/hospital-lookup'], ['GET', `${b}/appointments/${U(7)}/checkin-verification`], ['POST', `${b}/appointments/${U(7)}/checkin-verification`],
     ];
     for (const [m, u] of routes) {
       const s = await call(m, u, m === 'POST' || m === 'PUT' ? {} : undefined);
