@@ -74,6 +74,8 @@ function createPhase3MockSupabase() {
         tokens_valid_after_sec: null,
       },
     ],
+    // CSV export is a paid add-on; this hospital has it switched on
+    hospital_features: [{ hospital_id: HOSP_A, analytics_addon: true, whatsapp_reminders: false }],
     hospital_memberships: [
       {
         id: '55555555-5555-4555-8555-555555555501',
@@ -241,6 +243,7 @@ function createPhase3MockSupabase() {
 
   return {
     ilikeCalls,
+    tables,
     client: {
       from: (table: string) => new QueryBuilder(table),
     } as unknown as SupabaseClient,
@@ -515,6 +518,12 @@ async function main(): Promise<void> {
       assert.match(exportRes.text, /"'@SUM\(A1:A2\)"/);
       assert.match(exportRes.text, /"'  =1\+2"/);
       assert.match(exportRes.text, /"'\t=cmd"/);
+
+      // Without the paid Analytics add-on the export is refused (402)
+      mock.tables.hospital_features[0].analytics_addon = false;
+      const locked = await reqRaw(`/api/hospitals/${HOSP_A}/analytics/export`, { token: 'tok-admin-a-p3-123456789012' });
+      mock.tables.hospital_features[0].analytics_addon = true;
+      assert.equal(locked.status, 402);
     });
 
     // 6. Outbound Fetch Allow-List & Private/Loopback/Metadata IP Blocking

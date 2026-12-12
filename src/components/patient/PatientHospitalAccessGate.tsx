@@ -1,3 +1,4 @@
+import { PatientHospitalHero } from '../careops/EngagementModules';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle2, Clock, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import {
@@ -150,6 +151,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
               ))}
             </select>
           </label>
+          {selected && <PatientHospitalHero hospitalId={selected.id} hospitalName={selected.name} height="h-36" />}
           {selected && (
             <label className="block text-xs font-semibold text-[#10211B]">
               Branch you will visit

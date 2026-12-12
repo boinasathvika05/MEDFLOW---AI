@@ -357,3 +357,24 @@
   animation: mf-shimmer 1.4s linear infinite;
 }
 @keyframes mf-shimmer { to { background-position: -200% 0; } }
+
+/* ───── Cinematic hospital hero: slow camera moves, cross-dissolves, light sweep ───── */
+@keyframes wt-kb-a { from { transform: scale(1.04) translate3d(-1.2%, 0.6%, 0); } to { transform: scale(1.18) translate3d(1.6%, -1.4%, 0); } }
+@keyframes wt-kb-b { from { transform: scale(1.16) translate3d(1.4%, -1%, 0); } to { transform: scale(1.04) translate3d(-1.4%, 1%, 0); } }
+@keyframes wt-kb-c { from { transform: scale(1.05) translate3d(0, 1.4%, 0); } to { transform: scale(1.17) translate3d(0, -1.6%, 0); } }
+@keyframes wt-sweep { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(260%) skewX(-18deg); } }
+@keyframes wt-rise { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes wt-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes wt-drift { 0%,100% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(3%, -2%, 0) scale(1.08); } }
+@keyframes wt-view-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.995); } to { opacity: 1; transform: none; } }
+.wt-kb-a { animation: wt-kb-a var(--wt-dur, 9s) ease-in-out both; }
+.wt-kb-b { animation: wt-kb-b var(--wt-dur, 9s) ease-in-out both; }
+.wt-kb-c { animation: wt-kb-c var(--wt-dur, 9s) ease-in-out both; }
+.wt-sweep { animation: wt-sweep 3.2s ease-in-out 0.6s 1 both; }
+.wt-rise { animation: wt-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both; }
+.wt-progress { transform-origin: left; animation: wt-progress var(--wt-slide, 6s) linear both; }
+.wt-drift { animation: wt-drift 14s ease-in-out infinite; }
+.wt-view-in { animation: wt-view-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .wt-kb-a, .wt-kb-b, .wt-kb-c, .wt-sweep, .wt-rise, .wt-progress, .wt-drift, .wt-view-in { animation: none !important; }
+}

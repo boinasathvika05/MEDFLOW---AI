@@ -1,3 +1,4 @@
+import { PatientHospitalHero } from '../careops/EngagementModules';
 import { PatientCareModule } from '../careops/CareOpsModules';
 import React, { useMemo, useState } from 'react';
 import {
@@ -234,6 +235,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
         <div className="space-y-5">
           {state.hospitals.map((h) => (
             <div key={h.id} className="bg-white border border-[#DCE5E0] rounded-xl p-5 space-y-4">
+              <PatientHospitalHero hospitalId={h.id} hospitalName={h.name} subtitle={h.tagline} />
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#10211B]">{h.name}</h2>

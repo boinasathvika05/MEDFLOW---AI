@@ -1,3 +1,4 @@
+import { scheduleAppointmentReminders } from '../services/whatsappService';
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { getSupabaseServerClient } from '../config/env';
@@ -1271,6 +1272,9 @@ export function createWorkspaceRouter(auth: ReturnType<typeof createAuthMiddlewa
         outcome: 'SUCCESS',
         requestId: req.requestId,
       });
+
+      // WhatsApp reminders (only queued when the hospital has the feature switched on); never blocks booking.
+      void scheduleAppointmentReminders(data).catch(() => undefined);
 
       res.status(201).json({ appointment: data });
     }

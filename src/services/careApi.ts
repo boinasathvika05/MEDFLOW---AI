@@ -50,7 +50,24 @@ export interface CheckinSummary {
   latest: { id: string; decision: 'APPROVED' | 'REJECTED'; created_at: string } | null;
 }
 
+export interface GalleryImage { id: string; url: string; caption: string | null }
+export interface HospitalFeatureState { analyticsAddon: boolean; whatsappReminders: boolean; whatsappConfigured?: boolean }
+export interface WhatsAppPref { consent: boolean; phone: string | null; language: 'en' | 'te' | 'hi' }
+export interface ReminderRow { id: string; kind: string; status: string; send_after: string; sent_at: string | null; attempts: number; last_error: string | null }
+
 export const careApi = {
+  gallery: (h: string) => apiFetch<{ images: GalleryImage[] }>(`/api/hospitals/${h}/gallery`),
+  uploadGalleryImage: (h: string, body: { fileName: string; mimeType: string; base64Data: string; caption?: string }) =>
+    post<{ id: string }>(`/api/hospitals/${h}/gallery`, body),
+  removeGalleryImage: (h: string, id: string) => apiFetch(`/api/hospitals/${h}/gallery/${id}`, { method: 'DELETE' }),
+  patientGallery: (h: string) => apiFetch<{ hospitalName?: string; images: GalleryImage[] }>(`/api/patients/hospital-gallery/${h}`),
+  features: (h: string) => apiFetch<HospitalFeatureState>(`/api/hospitals/${h}/features`),
+  setFeatures: (h: string, body: { analyticsAddon?: boolean; whatsappReminders?: boolean }) =>
+    apiFetch<HospitalFeatureState>(`/api/platform/hospitals/${h}/features`, { method: 'PUT', body: JSON.stringify(body) }),
+  myWhatsApp: () => apiFetch<WhatsAppPref>('/api/patients/me/whatsapp'),
+  saveMyWhatsApp: (body: { consent: boolean; phone: string; language: 'en' | 'te' | 'hi' }) =>
+    apiFetch<WhatsAppPref>('/api/patients/me/whatsapp', { method: 'PUT', body: JSON.stringify(body) }),
+  reminders: (h: string, br: string) => apiFetch<{ reminders: ReminderRow[] }>(`${b(h, br)}/reminders`),
   listInvites: (h: string) => apiFetch<{ invitations: InviteRow[] }>(`/api/hospitals/${h}/invitations`),
   createInvite: (h: string, body: { role: string; branchId?: string; inviteeName: string; inviteeContact?: string }) =>
     post<{ invitation: { id: string }; code: string }>(`/api/hospitals/${h}/invitations`, body),

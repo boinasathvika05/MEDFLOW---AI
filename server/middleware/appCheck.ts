@@ -13,7 +13,7 @@ const defaultVerify: AppCheckVerify = async (token) => {
 };
 
 /** Paths that must work without an App Check token (liveness probes, demo, CORS preflight). */
-const EXEMPT = [/^\/api\/health$/, /^\/api\/live$/, /^\/api\/demo(\/|$)/];
+const EXEMPT = [/^\/api\/health$/, /^\/api\/live$/, /^\/api\/demo(\/|$)/, /^\/api\/internal\/reminders\/process$/];
 
 /**
  * Firebase App Check enforcement for /api. Off unless APP_CHECK_ENFORCE=true, so you can enable

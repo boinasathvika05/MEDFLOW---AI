@@ -1,3 +1,4 @@
+import { HospitalFeatureToggles } from '../careops/EngagementModules';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -494,6 +495,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                         {branchCount} branch{branchCount === 1 ? '' : 'es'} · {docCount} doctors
                       </span>
                     </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-[#E2E8F0]">
+                    <p className="text-xs font-semibold text-[#64748B] mb-1.5">Paid add-ons</p>
+                    <HospitalFeatureToggles hospitalId={h.id} />
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E2E8F0]">

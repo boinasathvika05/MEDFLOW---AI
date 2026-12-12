@@ -888,6 +888,15 @@ export interface HospitalAnalyticsReport {
     consultations: number;
     revenue: number;
   }>;
+  /** 'basic' until the platform owner switches the Analytics add-on on for this hospital. */
+  tier?: 'basic' | 'advanced';
+  advancedLocked?: boolean;
+  advanced?: {
+    completionRatePct: number;
+    noShowRatePct: number;
+    cancellationRatePct: number;
+    statusBreakdown: Array<{ status: string; count: number }>;
+  } | null;
 }
 
 export async function fetchHospitalAnalyticsApi(

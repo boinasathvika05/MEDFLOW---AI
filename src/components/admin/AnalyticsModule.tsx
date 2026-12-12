@@ -559,7 +559,38 @@ export const AnalyticsModule: React.FC = () => {
             </div>
           </section>
 
+          {report.advancedLocked && (
+            <section className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-5">
+              <h2 className="text-base font-bold text-[#0F172A]">Advanced analytics is an add-on</h2>
+              <p className="text-sm text-slate-700 mt-1">
+                Trends, department performance, doctor utilisation, no-show and cancellation rates, and CSV export unlock with the Analytics add-on (₹6,000 per month). Contact the Waitless Turn team to switch it on for your hospital.
+              </p>
+            </section>
+          )}
+
+          {report.advanced && (
+            <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                ['Completion rate', report.advanced.completionRatePct],
+                ['No-show rate', report.advanced.noShowRatePct],
+                ['Cancellation rate', report.advanced.cancellationRatePct],
+              ].map(([label, v]) => (
+                <div key={String(label)} className="bg-white border border-slate-200 rounded-2xl p-4">
+                  <p className="text-xs text-slate-500">{label}</p>
+                  <p className="text-2xl font-bold text-[#0F172A] tabular-nums">{v}%</p>
+                </div>
+              ))}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                <p className="text-xs text-slate-500">Appointments by status</p>
+                <p className="text-xs text-slate-700 mt-1">
+                  {report.advanced.statusBreakdown.filter((s) => s.count > 0).map((s) => `${s.status} ${s.count}`).join(' · ') || 'None in range'}
+                </p>
+              </div>
+            </section>
+          )}
+
           {/* Charts Row 1 */}
+          {!report.advancedLocked && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <section className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-5">
               <div className="mb-4">
@@ -638,8 +669,10 @@ export const AnalyticsModule: React.FC = () => {
               </div>
             </section>
           </div>
+          )}
 
           {/* Doctor Utilization Table */}
+          {!report.advancedLocked && (
           <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
@@ -690,6 +723,7 @@ export const AnalyticsModule: React.FC = () => {
               </table>
             </div>
           </section>
+          )}
         </>
       )}
     </div>

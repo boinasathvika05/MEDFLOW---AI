@@ -14,6 +14,8 @@ import { createApp } from '../server';
 import { GSTIN_RE, canonicalRxPayload, computeInvoiceTotals, signRx, todayIST } from '../server/routes/careOperationsRoutes';
 import { buildDiagnosticReportBundle, flagForResult } from '../server/services/fhirService';
 import { ABHA_ADDRESS_RE, ABHA_NUMBER_RE } from '../server/routes/diagnosticsRoutes';
+import { appointmentInstant, parseTimeSlot, planReminders, templateNameFor } from '../server/services/whatsappService';
+import { toE164 } from '../server/routes/featuresRoutes';
 import { formatInviteCode, hashInviteCode, normalizeCode, normalizeContact, randomCode } from '../server/routes/invitesRoutes';
 import { lockedPortalForHost, roleAllowedOnLockedPortal } from '../src/utils/hostPortal';
 import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
@@ -141,7 +143,7 @@ async function main() {
   // Detach foreign keys to parent tables so we can test the guards in isolation.
   const fks = await pg.query<{ t: string; c: string }>(
     `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
-     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links','staff_invitations','hospital_join_settings','checkin_verifications') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links','staff_invitations','hospital_join_settings','checkin_verifications','hospital_gallery_images','hospital_features','whatsapp_consents','reminder_queue') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
   );
   for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
 
@@ -266,15 +268,60 @@ async function main() {
     await rejects(pg.exec(`delete from checkin_verifications`), /append-only/i);
   });
 
+
+  await test('whatsapp: slot parsing, IST instants, reminder planning, E.164, template names', async () => {
+    assert.deepEqual(parseTimeSlot('11:00'), { h: 11, m: 0 });
+    assert.deepEqual(parseTimeSlot('02:15 PM'), { h: 14, m: 15 });
+    assert.deepEqual(parseTimeSlot('12:05 AM'), { h: 0, m: 5 });
+    assert.equal(parseTimeSlot('25:00'), null);
+    assert.equal(parseTimeSlot('soon'), null);
+    // 11:00 IST == 05:30 UTC
+    assert.equal(appointmentInstant('2026-12-12', '11:00')!.toISOString(), '2026-12-12T05:30:00.000Z');
+    const start = appointmentInstant('2026-12-12', '11:00')!;
+    const early = planReminders(start, new Date('2026-12-10T00:00:00Z'));
+    assert.deepEqual(early.map((p) => p.kind), ['APPT_24H', 'APPT_2H']);
+    assert.equal(early[0].sendAfter.toISOString(), '2026-12-11T05:30:00.000Z');
+    const lastMinute = planReminders(start, new Date('2026-12-12T01:00:00Z'));
+    assert.deepEqual(lastMinute.map((p) => p.kind), ['APPT_2H']);
+    assert.equal(planReminders(start, new Date('2026-12-12T05:00:00Z')).length, 0);
+    assert.equal(toE164('98765 43210'), '+919876543210');
+    assert.equal(toE164('+91 98765-43210'), '+919876543210');
+    assert.equal(toE164('919876543210'), '+919876543210');
+    assert.equal(toE164('12345'), null);
+    assert.equal(templateNameFor('te'), 'appointment_reminder_te');
+  });
+
+  await test('gallery limit, features default off, whatsapp consent + reminder queue rules', async () => {
+    const img = (n: number) => pg.exec(`insert into hospital_gallery_images (hospital_id, storage_path, uploaded_by_uid) values ('${H}','${H}/gallery/${n}.png','u')`);
+    for (let i = 0; i < 8; i++) await img(i);
+    await rejects(img(9), /at most 8/i);
+    await rejects(pg.exec(`insert into hospital_gallery_images (hospital_id, storage_path, uploaded_by_uid) values ('${U(8)}','${H}/gallery/0.png','u')`), /unique|duplicate|at most/i);
+    await pg.exec(`insert into hospital_features (hospital_id) values ('${H}')`);
+    const f = await pg.query<{ a: boolean; w: boolean }>(`select analytics_addon a, whatsapp_reminders w from hospital_features where hospital_id='${H}'`);
+    assert.deepEqual(f.rows[0], { a: false, w: false });
+    await rejects(pg.exec(`insert into whatsapp_consents (patient_id, phone_e164, consented, consented_at) values ('${P}','98765',true,now())`), /check/i);
+    await rejects(pg.exec(`insert into whatsapp_consents (patient_id, phone_e164, consented) values ('${P}','+919876543210',true)`), /ck_wa_consent_time|check/i);
+    await rejects(pg.exec(`insert into whatsapp_consents (patient_id, phone_e164, consented, language, consented_at) values ('${P}','+919876543210',true,'fr',now())`), /check/i);
+    await pg.exec(`insert into whatsapp_consents (patient_id, phone_e164, consented, language, consented_at) values ('${P}','+919876543210',true,'te',now())`);
+    const q = (kind: string, status = 'PENDING', sent = 'null') => pg.exec(`insert into reminder_queue (hospital_id, branch_id, patient_id, appointment_id, kind, send_after, status, sent_at)
+      values ('${H}','${B}','${P}','${U(9)}','${kind}', now(), '${status}', ${sent})`);
+    await q('APPT_24H');
+    await rejects(q('APPT_24H'), /unique|duplicate/i);
+    await rejects(q('APPT_2H', 'SENT'), /ck_reminder_sent|check/i);
+    await q('APPT_2H', 'SENT', 'now()');
+    await rejects(q('APPT_3H'), /check/i);
+  });
+
   await test('anon has no access; authenticated is read-only', async () => {
-    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links', 'staff_invitations', 'hospital_join_settings']) {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links', 'staff_invitations', 'hospital_join_settings', 'hospital_gallery_images', 'hospital_features', 'whatsapp_consents', 'reminder_queue']) {
       const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
         `select has_table_privilege('anon','public.${t}','select') a,
                 has_table_privilege('authenticated','public.${t}','insert') ai,
                 has_table_privilege('authenticated','public.${t}','delete') ad,
                 has_table_privilege('service_role','public.${t}','delete') sd from (select 1) x`
       );
-      assert.deepEqual(r.rows[0], { a: false, ai: false, ad: false, sd: false }, t);
+      // the gallery is the one table where the server may delete (owner removes an image)
+      assert.deepEqual(r.rows[0], { a: false, ai: false, ad: false, sd: t === 'hospital_gallery_images' }, t);
       const rls = await pg.query<{ r: boolean }>(`select relrowsecurity r from pg_class where oid='public.${t}'::regclass`);
       assert.equal(rls.rows[0].r, true, `${t} RLS`);
     }
@@ -306,7 +353,11 @@ async function main() {
       ['POST', `/api/patients/me/document-requests/${U(7)}/submit`], ['GET', '/api/patients/me/invoices'],
       ['POST', `/api/hospitals/${U(1)}/invitations`], ['GET', `/api/hospitals/${U(1)}/invitations`], ['POST', `/api/hospitals/${U(1)}/invitations/${U(7)}/revoke`],
       ['POST', '/api/invitations/accept'], ['GET', `/api/hospitals/${U(1)}/join-settings`], ['PUT', `/api/hospitals/${U(1)}/join-settings`],
-      ['POST', '/api/patients/hospital-lookup'], ['GET', `${b}/appointments/${U(7)}/checkin-verification`], ['POST', `${b}/appointments/${U(7)}/checkin-verification`],
+      ['POST', '/api/patients/hospital-lookup'],
+      ['POST', `/api/hospitals/${U(1)}/gallery`], ['GET', `/api/hospitals/${U(1)}/gallery`], ['DELETE', `/api/hospitals/${U(1)}/gallery/${U(7)}`],
+      ['GET', `/api/patients/hospital-gallery/${U(1)}`], ['GET', `/api/hospitals/${U(1)}/features`], ['PUT', `/api/platform/hospitals/${U(1)}/features`],
+      ['GET', '/api/patients/me/whatsapp'], ['PUT', '/api/patients/me/whatsapp'], ['GET', `${b}/reminders`],
+      ['GET', '/api/internal/reminders/process'], ['POST', '/api/internal/reminders/process'], ['GET', `/api/hospitals/${U(1)}/analytics/export`], ['GET', `${b}/appointments/${U(7)}/checkin-verification`], ['POST', `${b}/appointments/${U(7)}/checkin-verification`],
     ];
     for (const [m, u] of routes) {
       const s = await call(m, u, m === 'POST' || m === 'PUT' ? {} : undefined);

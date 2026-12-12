@@ -30,6 +30,7 @@ import { createPharmacyRouter } from './server/routes/pharmacyRoutes';
 import { createCareOperationsRouter } from './server/routes/careOperationsRoutes';
 import { createDiagnosticsRouter } from './server/routes/diagnosticsRoutes';
 import { createInvitesRouter } from './server/routes/invitesRoutes';
+import { createFeaturesRouter } from './server/routes/featuresRoutes';
 import { createPlatformRouter } from './server/routes/platformRoutes';
 import { createWorkspaceRouter } from './server/routes/workspaceRoutes';
 import { logStructured, requestIdMiddleware } from './server/utils/logger';
@@ -63,7 +64,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
     '^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$'
   );
   const IMAGE_ASSET_UPLOAD_PATH = new RegExp(
-    '^/api/(hospitals/[^/]+/logo|patients/[^/]+/avatar)/?$'
+    '^/api/(hospitals/[^/]+/(logo|gallery)|patients/[^/]+/avatar)/?$'
   );
   app.use((req, res, next) => {
     if (UPLOAD_PATH.test(req.path)) return uploadJson(req, res, next);
@@ -104,6 +105,7 @@ export function createApp(authDeps?: AuthMiddlewareDeps): Express {
   app.use(createCareOperationsRouter(auth));
   app.use(createDiagnosticsRouter(auth));
   app.use(createInvitesRouter(auth));
+  app.use(createFeaturesRouter(auth));
   app.use(createMedicalRecordsRouter(auth));
   app.use(createAiRouter(auth));
 

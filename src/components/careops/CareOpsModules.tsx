@@ -1,3 +1,4 @@
+import { WhatsAppCard } from './EngagementModules';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BadgeCheck, Bell, Clock, Download, FileText, FlaskConical, Loader2, LogIn, LogOut, Plus, Printer, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
@@ -640,6 +641,7 @@ export const PatientCareModule: React.FC = () => {
             fhir={async () => { const x = await careApi.myReportFhir(r.id); return x.ok && x.data ? x.data : null; }} />
         ))}
       </div>
+      <WhatsAppCard />
       <AbhaCard abha={abha} onSave={async (n, a) => {
         const r = await careApi.saveMyAbha({ abhaNumber: n || null, abhaAddress: a || null });
         if (r.ok && r.data) { setAbha(r.data.abha); return 'Saved.'; }

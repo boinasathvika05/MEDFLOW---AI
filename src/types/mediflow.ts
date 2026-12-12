@@ -50,6 +50,7 @@ export type PharmacistTab =
 export type AdminTab =
   | 'overview'
   | 'staff-invites'
+  | 'hospital-media'
   | 'diagnostics'
   | 'doctor-hours'
   | 'billing'

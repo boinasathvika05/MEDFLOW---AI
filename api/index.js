@@ -45,7 +45,7 @@ var require_main = __commonJS({
     var fs4 = __require("fs");
     var path4 = __require("path");
     var os = __require("os");
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var TIPS = [
       "\u25C8 encrypted .env [www.dotenvx.com]",
       "\u25C8 secrets for agents [www.dotenvx.com]",
@@ -289,7 +289,7 @@ var require_main = __commonJS({
       const authTag = ciphertext.subarray(-16);
       ciphertext = ciphertext.subarray(12, -16);
       try {
-        const aesgcm = crypto20.createDecipheriv("aes-256-gcm", key, nonce);
+        const aesgcm = crypto21.createDecipheriv("aes-256-gcm", key, nonce);
         aesgcm.setAuthTag(authTag);
         return `${aesgcm.update(ciphertext)}${aesgcm.final()}`;
       } catch (error62) {
@@ -19737,14 +19737,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports, module) {
     "use strict";
     module.exports = etag;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var Stats = __require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash2 = crypto20.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash2 = crypto21.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash2 + '"';
     }
@@ -21637,7 +21637,7 @@ var require_application = __commonJS({
   "node_modules/express/lib/application.js"(exports, module) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router16 = require_router();
+    var Router17 = require_router();
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
@@ -21702,7 +21702,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router16({
+        this._router = new Router17({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -22653,11 +22653,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports) {
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     exports.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto20.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto21.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -22666,7 +22666,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac3) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto20.createHash("sha1").update(str).digest("hex");
+      return crypto21.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -23566,7 +23566,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router16 = require_router();
+    var Router17 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23589,7 +23589,7 @@ var require_express = __commonJS({
     exports.request = req;
     exports.response = res;
     exports.Route = Route;
-    exports.Router = Router16;
+    exports.Router = Router17;
     exports.json = bodyParser.json;
     exports.query = require_query();
     exports.raw = bodyParser.raw;
@@ -35202,22 +35202,22 @@ var require_crypto2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto20.createHash("sha256").update(str).digest("base64");
+        return crypto21.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto20.randomBytes(count).toString("base64");
+        return crypto21.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto20.createVerify("RSA-SHA256");
+        const verifier = crypto21.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto20.createSign("RSA-SHA256");
+        const signer = crypto21.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -35235,7 +35235,7 @@ var require_crypto2 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto20.createHash("sha256").update(str).digest("hex");
+        return crypto21.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -35247,7 +35247,7 @@ var require_crypto2 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto20.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto21.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -36128,10 +36128,10 @@ var require_oauth2client = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto20 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto20.randomBytesBase64(96);
+        const crypto21 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto21.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto20.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto21.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -36572,7 +36572,7 @@ var require_oauth2client = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto20 = (0, crypto_1.createCrypto)();
+        const crypto21 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -36585,7 +36585,7 @@ var require_oauth2client = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto20.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto21.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -36596,7 +36596,7 @@ var require_oauth2client = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto20.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto21.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -36613,7 +36613,7 @@ var require_oauth2client = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto20.verify(cert2, signed, signature);
+        const verified = await crypto21.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -36988,14 +36988,14 @@ var require_buffer_equal_constant_time = __commonJS({
 var require_jwa = __commonJS({
   "node_modules/jwa/index.js"(exports, module) {
     var Buffer4 = require_safe_buffer().Buffer;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
     var util = __require("util");
     var MSG_INVALID_ALGORITHM = '"%s" is not a valid algorithm.\n  Supported algorithms are:\n  "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512" and "none".';
     var MSG_INVALID_SECRET = "secret must be a string or buffer";
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
-    var supportsKeyObjects = typeof crypto20.createPublicKey === "function";
+    var supportsKeyObjects = typeof crypto21.createPublicKey === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -37085,17 +37085,17 @@ var require_jwa = __commonJS({
       return function sign(thing, secret) {
         checkIsSecretKey(secret);
         thing = normalizeInput(thing);
-        var hmac2 = crypto20.createHmac("sha" + bits, secret);
+        var hmac2 = crypto21.createHmac("sha" + bits, secret);
         var sig2 = (hmac2.update(thing), hmac2.digest("base64"));
         return fromBase64(sig2);
       };
     }
     var bufferEqual;
-    var timingSafeEqual2 = "timingSafeEqual" in crypto20 ? function timingSafeEqual3(a, b) {
+    var timingSafeEqual2 = "timingSafeEqual" in crypto21 ? function timingSafeEqual3(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
-      return crypto20.timingSafeEqual(a, b);
+      return crypto21.timingSafeEqual(a, b);
     } : function timingSafeEqual3(a, b) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
@@ -37112,7 +37112,7 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto20.createSign("RSA-SHA" + bits);
+        var signer = crypto21.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign(privateKey, "base64"));
         return fromBase64(sig2);
       };
@@ -37122,7 +37122,7 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto20.createVerify("RSA-SHA" + bits);
+        var verifier = crypto21.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify(publicKey, signature, "base64");
       };
@@ -37131,11 +37131,11 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto20.createSign("RSA-SHA" + bits);
+        var signer = crypto21.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign({
           key: privateKey,
-          padding: crypto20.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto20.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto21.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto21.constants.RSA_PSS_SALTLEN_DIGEST
         }, "base64"));
         return fromBase64(sig2);
       };
@@ -37145,12 +37145,12 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto20.createVerify("RSA-SHA" + bits);
+        var verifier = crypto21.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify({
           key: publicKey,
-          padding: crypto20.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto20.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto21.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto21.constants.RSA_PSS_SALTLEN_DIGEST
         }, signature, "base64");
       };
     }
@@ -39729,14 +39729,14 @@ var require_awsrequestsigner = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto20, key, msg) {
-      return await crypto20.signWithHmacSha256(key, msg);
+    async function sign(crypto21, key, msg) {
+      return await crypto21.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto20, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto20, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto20, kDate, region);
-      const kService = await sign(crypto20, kRegion, serviceName);
-      const kSigning = await sign(crypto20, kService, "aws4_request");
+    async function getSigningKey(crypto21, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto21, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto21, kDate, region);
+      const kService = await sign(crypto21, kRegion, serviceName);
+      const kSigning = await sign(crypto21, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -40706,7 +40706,7 @@ var require_gdchclient = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client();
@@ -40897,7 +40897,7 @@ var require_gdchclient = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto20.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto21.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -41779,24 +41779,24 @@ var require_googleauth = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto20 = (0, crypto_1.createCrypto)();
+        const crypto21 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto20.sign(client.key, data);
+          const sign = await crypto21.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto20, creds.client_email, data, endpoint);
+        return this.signBlob(crypto21, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto20, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto21, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto20.encodeBase64StringUtf8(data)
+            payload: crypto21.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -47216,8 +47216,8 @@ var require_crypto_signer = __commonJS({
        * @inheritDoc
        */
       sign(buffer) {
-        const crypto20 = __require("node:crypto");
-        const sign = crypto20.createSign("RSA-SHA256");
+        const crypto21 = __require("node:crypto");
+        const sign = crypto21.createSign("RSA-SHA256");
         sign.update(buffer);
         return Promise.resolve(sign.sign(this.credential.privateKey));
       }
@@ -65446,22 +65446,22 @@ var require_crypto5 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto20.createHash("sha256").update(str).digest("base64");
+        return crypto21.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto20.randomBytes(count).toString("base64");
+        return crypto21.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto20.createVerify("RSA-SHA256");
+        const verifier = crypto21.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto20.createSign("RSA-SHA256");
+        const signer = crypto21.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -65479,7 +65479,7 @@ var require_crypto5 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto20.createHash("sha256").update(str).digest("hex");
+        return crypto21.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -65491,7 +65491,7 @@ var require_crypto5 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto20.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto21.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -66182,10 +66182,10 @@ var require_oauth2client2 = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto20 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto20.randomBytesBase64(96);
+        const crypto21 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto21.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto20.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto21.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -66626,7 +66626,7 @@ var require_oauth2client2 = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto20 = (0, crypto_1.createCrypto)();
+        const crypto21 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -66639,7 +66639,7 @@ var require_oauth2client2 = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto20.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto21.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -66650,7 +66650,7 @@ var require_oauth2client2 = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto20.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto21.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -66667,7 +66667,7 @@ var require_oauth2client2 = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto20.verify(cert2, signed, signature);
+        const verified = await crypto21.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -69237,14 +69237,14 @@ var require_awsrequestsigner2 = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto20, key, msg) {
-      return await crypto20.signWithHmacSha256(key, msg);
+    async function sign(crypto21, key, msg) {
+      return await crypto21.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto20, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto20, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto20, kDate, region);
-      const kService = await sign(crypto20, kRegion, serviceName);
-      const kSigning = await sign(crypto20, kService, "aws4_request");
+    async function getSigningKey(crypto21, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto21, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto21, kDate, region);
+      const kService = await sign(crypto21, kRegion, serviceName);
+      const kSigning = await sign(crypto21, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -70210,7 +70210,7 @@ var require_gdchclient2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto20 = __require("crypto");
+    var crypto21 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client2();
@@ -70401,7 +70401,7 @@ var require_gdchclient2 = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto20.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto21.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -71264,24 +71264,24 @@ var require_googleauth2 = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto20 = (0, crypto_1.createCrypto)();
+        const crypto21 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto20.sign(client.key, data);
+          const sign = await crypto21.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto20, creds.client_email, data, endpoint);
+        return this.signBlob(crypto21, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto20, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto21, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto20.encodeBase64StringUtf8(data)
+            payload: crypto21.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -75454,7 +75454,7 @@ var require_websocket_server = __commonJS({
 })();
 
 // server.ts
-var import_express16 = __toESM(require_express2(), 1);
+var import_express17 = __toESM(require_express2(), 1);
 import fs3 from "fs";
 import http3 from "http";
 import path3 from "path";
@@ -97783,7 +97783,7 @@ var defaultVerify = async (token) => {
     return false;
   }
 };
-var EXEMPT = [/^\/api\/health$/, /^\/api\/live$/, /^\/api\/demo(\/|$)/];
+var EXEMPT = [/^\/api\/health$/, /^\/api\/live$/, /^\/api\/demo(\/|$)/, /^\/api\/internal\/reminders\/process$/];
 function createAppCheckMiddleware(verify = defaultVerify) {
   return async (req, res, next) => {
     if ((process.env.APP_CHECK_ENFORCE || "").trim().toLowerCase() !== "true") return next();
@@ -147350,6 +147350,14 @@ ${JSON.stringify(trustedContext)}`;
   return router;
 }
 
+// server/services/featureService.ts
+async function getHospitalFeatures(hospitalId) {
+  const sb = getSupabaseServerClient();
+  if (!sb) return { analyticsAddon: false, whatsappReminders: false };
+  const { data } = await sb.from("hospital_features").select("analytics_addon, whatsapp_reminders").eq("hospital_id", hospitalId).maybeSingle();
+  return { analyticsAddon: Boolean(data?.analytics_addon), whatsappReminders: Boolean(data?.whatsapp_reminders) };
+}
+
 // server/routes/analyticsRoutes.ts
 var import_express3 = __toESM(require_express2(), 1);
 function resolvePeriodRange(period, startParam, endParam) {
@@ -147415,6 +147423,7 @@ function createAnalyticsAndControlCenterRouter(auth) {
         req.query.endDate ? String(req.query.endDate) : void 0
       );
       const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      const advancedUnlocked = user.platformRole === "platform_super_admin" || (await getHospitalFeatures(hospitalId)).analyticsAddon;
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({
@@ -147628,11 +147637,25 @@ function createAnalyticsAndControlCenterRouter(auth) {
           paymentRevenueDeltaPct: pctChange(totalRevenue, prevRevenue),
           paymentTransactions: settledPayments.length
         },
-        departmentPerformance: Array.from(deptCounts.values()).sort(
-          (a, b) => b.appointments - a.appointments
-        ),
-        doctorUtilization: doctorUtilization.sort((a, b) => b.appointments - a.appointments),
-        timeline
+        tier: advancedUnlocked ? "advanced" : "basic",
+        advancedLocked: !advancedUnlocked,
+        departmentPerformance: advancedUnlocked ? Array.from(deptCounts.values()).sort((a, b) => b.appointments - a.appointments) : [],
+        doctorUtilization: advancedUnlocked ? doctorUtilization.sort((a, b) => b.appointments - a.appointments) : [],
+        timeline: advancedUnlocked ? timeline : [],
+        advanced: advancedUnlocked ? (() => {
+          const rows = apptCurr.data ?? [];
+          const n = rows.length;
+          const pct = (c) => n > 0 ? Number((c / n * 100).toFixed(1)) : 0;
+          const by = (s2) => rows.filter((r2) => String(r2.status || "").toLowerCase() === s2).length;
+          return {
+            completionRatePct: pct(by("completed")),
+            noShowRatePct: pct(by("no-show")),
+            cancellationRatePct: pct(by("cancelled")),
+            statusBreakdown: ["confirmed", "checked-in", "in-consultation", "completed", "cancelled", "no-show", "rescheduled"].map(
+              (s2) => ({ status: s2, count: by(s2) })
+            )
+          };
+        })() : null
       });
     }
   );
@@ -147648,6 +147671,13 @@ function createAnalyticsAndControlCenterRouter(auth) {
       const user = req.authUser;
       const hospitalId = String(req.params.hospitalId);
       const branchId = req.query.branchId ? String(req.query.branchId).trim() : null;
+      if (user.platformRole !== "platform_super_admin" && !(await getHospitalFeatures(hospitalId)).analyticsAddon) {
+        res.status(402).json({
+          error: "CSV export is part of the Analytics add-on. Ask the platform owner to enable it for your hospital.",
+          code: "ANALYTICS_ADDON_REQUIRED"
+        });
+        return;
+      }
       const decision = can(user, "hospital:export_analytics", {
         hospitalId,
         branchId,
@@ -156279,9 +156309,506 @@ function createInvitesRouter(auth) {
   return router;
 }
 
-// server/routes/platformRoutes.ts
+// server/routes/featuresRoutes.ts
 var import_express14 = __toESM(require_express2(), 1);
-import crypto18 from "crypto";
+import crypto18 from "node:crypto";
+
+// server/services/whatsappService.ts
+var IST_OFFSET_MS = 5.5 * 60 * 60 * 1e3;
+var REMINDER_OFFSETS_MS = {
+  APPT_24H: 24 * 60 * 60 * 1e3,
+  APPT_2H: 2 * 60 * 60 * 1e3
+};
+var MAX_ATTEMPTS = 3;
+function parseTimeSlot(slot) {
+  const match2 = /^\s*(\d{1,2}):(\d{2})\s*(AM|PM)?\s*$/i.exec(slot);
+  if (!match2) return null;
+  let h2 = Number(match2[1]);
+  const m2 = Number(match2[2]);
+  const mer = match2[3]?.toUpperCase();
+  if (m2 > 59) return null;
+  if (mer) {
+    if (h2 < 1 || h2 > 12) return null;
+    if (mer === "PM" && h2 !== 12) h2 += 12;
+    if (mer === "AM" && h2 === 12) h2 = 0;
+  } else if (h2 > 23) return null;
+  return { h: h2, m: m2 };
+}
+function appointmentInstant(dateIso, timeSlot) {
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateIso);
+  const t2 = parseTimeSlot(timeSlot);
+  if (!d || !t2) return null;
+  const asUtc = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), t2.h, t2.m);
+  return new Date(asUtc - IST_OFFSET_MS);
+}
+function planReminders(start, now = /* @__PURE__ */ new Date()) {
+  const plans = [];
+  Object.keys(REMINDER_OFFSETS_MS).forEach((kind) => {
+    const sendAfter = new Date(start.getTime() - REMINDER_OFFSETS_MS[kind]);
+    if (sendAfter.getTime() > now.getTime()) plans.push({ kind, sendAfter });
+  });
+  return plans;
+}
+function isWhatsAppConfigured() {
+  return Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim());
+}
+function templateNameFor(language) {
+  const base = (process.env.WHATSAPP_TEMPLATE_NAME || "appointment_reminder").trim();
+  return `${base}_${language}`;
+}
+async function sendWhatsAppTemplate(msg) {
+  const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
+  if (!token || !phoneId) return { ok: false, error: "WhatsApp is not configured.", retryable: false };
+  const version6 = (process.env.WHATSAPP_API_VERSION || "v21.0").trim();
+  const body = {
+    messaging_product: "whatsapp",
+    to: msg.to.replace(/^\+/, ""),
+    type: "template",
+    template: {
+      name: templateNameFor(msg.language),
+      language: { code: msg.language },
+      components: [
+        {
+          type: "body",
+          parameters: [msg.patientFirstName, msg.doctorName, msg.hospitalName, msg.dateLabel, msg.timeLabel].map((text2) => ({
+            type: "text",
+            text: String(text2).slice(0, 60)
+          }))
+        }
+      ]
+    }
+  };
+  try {
+    const res = await fetch(`https://graph.facebook.com/${version6}/${encodeURIComponent(phoneId)}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(1e4)
+    });
+    const json3 = await res.json().catch(() => ({}));
+    if (res.ok && json3.messages?.[0]?.id) return { ok: true, messageId: json3.messages[0].id };
+    return {
+      ok: false,
+      error: (json3.error?.message || `WhatsApp API returned ${res.status}`).slice(0, 280),
+      retryable: res.status >= 500 || res.status === 429
+    };
+  } catch (e2) {
+    return { ok: false, error: (e2 instanceof Error ? e2.message : "Network error").slice(0, 280), retryable: true };
+  }
+}
+async function scheduleAppointmentReminders(appt) {
+  const sb = getSupabaseServerClient();
+  if (!sb) return 0;
+  const { data: feat } = await sb.from("hospital_features").select("whatsapp_reminders").eq("hospital_id", appt.hospital_id).maybeSingle();
+  if (!feat?.whatsapp_reminders) return 0;
+  const start = appointmentInstant(appt.appointment_date, appt.time_slot);
+  if (!start) return 0;
+  const plans = planReminders(start);
+  if (plans.length === 0) return 0;
+  const { error: error62 } = await sb.from("reminder_queue").upsert(
+    plans.map((p) => ({
+      hospital_id: appt.hospital_id,
+      branch_id: appt.branch_id,
+      patient_id: appt.patient_id,
+      appointment_id: appt.id,
+      kind: p.kind,
+      send_after: p.sendAfter.toISOString()
+    })),
+    { onConflict: "appointment_id,kind", ignoreDuplicates: true }
+  );
+  return error62 ? 0 : plans.length;
+}
+function istLabels(start) {
+  const ist = new Date(start.getTime() + IST_OFFSET_MS);
+  const dd = String(ist.getUTCDate()).padStart(2, "0");
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const h24 = ist.getUTCHours();
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const min = String(ist.getUTCMinutes()).padStart(2, "0");
+  return { dateLabel: `${dd}-${mm}-${ist.getUTCFullYear()}`, timeLabel: `${h12}:${min} ${h24 >= 12 ? "PM" : "AM"}` };
+}
+async function processDueReminders(limit = 50) {
+  const summary = { configured: isWhatsAppConfigured(), due: 0, sent: 0, failed: 0, skipped: 0 };
+  const sb = getSupabaseServerClient();
+  if (!sb || !summary.configured) return summary;
+  const { data: due } = await sb.from("reminder_queue").select("id, hospital_id, patient_id, appointment_id, attempts").eq("status", "PENDING").lte("send_after", (/* @__PURE__ */ new Date()).toISOString()).order("send_after", { ascending: true }).limit(limit);
+  summary.due = due?.length ?? 0;
+  for (const r2 of due ?? []) {
+    const close = async (patch) => sb.from("reminder_queue").update(patch).eq("id", r2.id).eq("status", "PENDING");
+    const skip = async (reason) => {
+      summary.skipped++;
+      await close({ status: "SKIPPED", last_error: reason });
+    };
+    const [{ data: appt }, { data: consent }, { data: feat }] = await Promise.all([
+      sb.from("appointments").select("status, appointment_date, time_slot, doctor_id, hospital_id").eq("id", r2.appointment_id).maybeSingle(),
+      sb.from("whatsapp_consents").select("phone_e164, consented, language").eq("patient_id", r2.patient_id).maybeSingle(),
+      sb.from("hospital_features").select("whatsapp_reminders").eq("hospital_id", r2.hospital_id).maybeSingle()
+    ]);
+    if (!feat?.whatsapp_reminders) {
+      await skip("WhatsApp reminders are off for this hospital");
+      continue;
+    }
+    if (!appt || appt.status !== "confirmed") {
+      await skip("Appointment is no longer confirmed");
+      continue;
+    }
+    if (!consent?.consented) {
+      await skip("Patient has not opted in");
+      continue;
+    }
+    const start = appointmentInstant(appt.appointment_date, appt.time_slot);
+    if (!start || start.getTime() < Date.now()) {
+      await skip("Appointment time has passed");
+      continue;
+    }
+    const [{ data: patient }, { data: doctor }, { data: hospital }] = await Promise.all([
+      sb.from("patients").select("full_name").eq("id", r2.patient_id).maybeSingle(),
+      sb.from("doctors").select("full_name").eq("id", appt.doctor_id).maybeSingle(),
+      sb.from("hospitals").select("display_name").eq("id", r2.hospital_id).maybeSingle()
+    ]);
+    const result = await sendWhatsAppTemplate({
+      to: consent.phone_e164,
+      language: consent.language,
+      patientFirstName: String(patient?.full_name || "Patient").split(" ")[0],
+      doctorName: doctor?.full_name || "your doctor",
+      hospitalName: hospital?.display_name || "the hospital",
+      ...istLabels(start)
+    });
+    const attempts = (r2.attempts ?? 0) + 1;
+    if (result.ok) {
+      summary.sent++;
+      await close({ status: "SENT", attempts, provider_message_id: result.messageId, sent_at: (/* @__PURE__ */ new Date()).toISOString(), last_error: null });
+    } else if (result.retryable && attempts < MAX_ATTEMPTS) {
+      await close({ attempts, last_error: result.error });
+    } else {
+      summary.failed++;
+      await close({ status: "FAILED", attempts, last_error: result.error });
+    }
+  }
+  return summary;
+}
+
+// server/routes/featuresRoutes.ts
+var E164_RE = /^\+[1-9][0-9]{9,14}$/;
+function toE164(raw) {
+  const t2 = raw.trim().replace(/[\s\-()]/g, "");
+  if (/^\+/.test(t2)) return E164_RE.test(t2) ? t2 : null;
+  const digits = t2.replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
+  return null;
+}
+var Schemas4 = {
+  imageParams: external_exports.object({ hospitalId: uuidSchema, imageId: uuidSchema }).strict(),
+  upload: external_exports.object({
+    fileName: external_exports.string().trim().min(1).max(255),
+    mimeType: external_exports.enum(["image/jpeg", "image/png"]),
+    base64Data: external_exports.string().min(4).max(8e6),
+    caption: external_exports.string().trim().max(120).optional()
+  }).strict(),
+  features: external_exports.object({ analyticsAddon: external_exports.boolean().optional(), whatsappReminders: external_exports.boolean().optional() }).strict().refine((b) => b.analyticsAddon !== void 0 || b.whatsappReminders !== void 0, { message: "Nothing to change." }),
+  whatsapp: external_exports.object({
+    consent: external_exports.boolean(),
+    phone: external_exports.string().trim().min(10).max(20),
+    language: external_exports.enum(["en", "te", "hi"]).default("en")
+  }).strict()
+};
+function createFeaturesRouter(auth) {
+  const router = (0, import_express14.Router)();
+  const uploadLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 20, keyPrefix: "gallery-upload" });
+  const writeLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 60, keyPrefix: "features-write" });
+  const readLimiter = createRateLimiter({ windowMs: 5 * 60 * 1e3, maxRequests: 200, keyPrefix: "features-read" });
+  const noDb = (res) => res.status(503).json({ error: "PostgreSQL database is not configured." });
+  const signedList = async (rows, hospitalId, uid) => (await Promise.all(
+    rows.map(async (r2) => {
+      const s2 = await createPrivateSignedUrl({
+        bucket: "hospital-assets",
+        storagePath: r2.storage_path,
+        expectedPrefix: `${hospitalId}/`,
+        docId: r2.id,
+        audienceUid: uid,
+        ttlSeconds: 300
+      });
+      return s2.ok ? { id: r2.id, url: s2.signedUrl, caption: r2.caption } : null;
+    })
+  )).filter((x2) => x2 !== null);
+  router.post(
+    "/api/hospitals/:hospitalId/gallery",
+    auth.authenticateFirebaseUser,
+    uploadLimiter,
+    auth.requireHospitalRole(["hospital_admin"], { allowSuperAdmin: true }),
+    validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.emptyQuery, body: Schemas4.upload }),
+    async (req, res) => {
+      const user = req.authUser;
+      const hospitalId = String(req.params.hospitalId);
+      const body = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const uploaded = await uploadPrivateDocument({
+        bucket: "hospital-assets",
+        scopeSegment: hospitalId,
+        subSegment: "gallery",
+        fileName: body.fileName,
+        mimeType: body.mimeType,
+        base64Data: body.base64Data
+      });
+      if (!uploaded.ok) {
+        res.status(uploaded.status).json({ error: uploaded.error });
+        return;
+      }
+      const { data, error: error62 } = await sb.from("hospital_gallery_images").insert({
+        hospital_id: hospitalId,
+        storage_path: uploaded.data.storagePath,
+        caption: body.caption ?? null,
+        uploaded_by_uid: user.uid
+      }).select("id, caption").single();
+      if (error62 || !data) {
+        await revokePrivateDocument({ bucket: "hospital-assets", storagePath: uploaded.data.storagePath });
+        res.status(409).json({ error: /at most 8/.test(error62?.message ?? "") ? "A hospital can show at most 8 images." : "Could not save the image." });
+        return;
+      }
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: "HOSPITAL_GALLERY_IMAGE_ADDED",
+        targetType: "hospital_gallery_images",
+        targetId: data.id,
+        hospitalId,
+        outcome: "SUCCESS",
+        requestId: req.requestId
+      });
+      res.status(201).json({ id: data.id });
+    }
+  );
+  router.get(
+    "/api/hospitals/:hospitalId/gallery",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    auth.requireHospitalRole(["hospital_admin"], { allowSuperAdmin: true }),
+    validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data } = await sb.from("hospital_gallery_images").select("id, storage_path, caption").eq("hospital_id", hospitalId).order("sort_order").order("created_at");
+      res.json({ images: await signedList(data ?? [], hospitalId, req.authUser.uid) });
+    }
+  );
+  router.delete(
+    "/api/hospitals/:hospitalId/gallery/:imageId",
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    auth.requireHospitalRole(["hospital_admin"], { allowSuperAdmin: true }),
+    validateRequest({ params: Schemas4.imageParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const user = req.authUser;
+      const { hospitalId, imageId } = req.params;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data } = await sb.from("hospital_gallery_images").delete().eq("id", imageId).eq("hospital_id", hospitalId).select("storage_path").maybeSingle();
+      if (!data) {
+        res.status(404).json({ error: "Image not found." });
+        return;
+      }
+      await revokePrivateDocument({ bucket: "hospital-assets", storagePath: data.storage_path });
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: "HOSPITAL_GALLERY_IMAGE_REMOVED",
+        targetType: "hospital_gallery_images",
+        targetId: imageId,
+        hospitalId,
+        outcome: "SUCCESS",
+        requestId: req.requestId
+      });
+      res.json({ ok: true });
+    }
+  );
+  router.get(
+    "/api/patients/hospital-gallery/:hospitalId",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const user = req.authUser;
+      const hospitalId = String(req.params.hospitalId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: h2 } = await sb.from("hospitals").select("id, display_name").eq("id", hospitalId).eq("onboarding_status", "APPROVED").eq("operational_active", true).maybeSingle();
+      if (!h2) {
+        res.json({ images: [] });
+        return;
+      }
+      const { data: setting } = await sb.from("hospital_join_settings").select("directory_visible").eq("hospital_id", hospitalId).maybeSingle();
+      if (setting && setting.directory_visible === false && user.platformRole === "patient") {
+        const { data: reg } = user.patientId ? await sb.from("patient_hospital_registrations").select("id").eq("hospital_id", hospitalId).eq("patient_id", user.patientId).maybeSingle() : { data: null };
+        if (!reg) {
+          res.json({ images: [] });
+          return;
+        }
+      }
+      const { data } = await sb.from("hospital_gallery_images").select("id, storage_path, caption").eq("hospital_id", hospitalId).order("sort_order").order("created_at");
+      res.json({ hospitalName: h2.display_name, images: await signedList(data ?? [], hospitalId, user.uid) });
+    }
+  );
+  router.get(
+    "/api/hospitals/:hospitalId/features",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    auth.requireHospitalRole(["hospital_admin"], { allowSuperAdmin: true }),
+    validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const features = await getHospitalFeatures(String(req.params.hospitalId));
+      res.json({ ...features, whatsappConfigured: isWhatsAppConfigured() });
+    }
+  );
+  router.put(
+    "/api/platform/hospitals/:hospitalId/features",
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    auth.requirePlatformSuperAdmin,
+    validateRequest({ params: RouteSchemas.hospitalParam, query: RouteSchemas.emptyQuery, body: Schemas4.features }),
+    async (req, res) => {
+      const user = req.authUser;
+      const hospitalId = String(req.params.hospitalId);
+      const body = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const current = await getHospitalFeatures(hospitalId);
+      const next = {
+        analytics_addon: body.analyticsAddon ?? current.analyticsAddon,
+        whatsapp_reminders: body.whatsappReminders ?? current.whatsappReminders
+      };
+      const { error: error62 } = await sb.from("hospital_features").upsert(
+        { hospital_id: hospitalId, ...next, updated_by_uid: user.uid, updated_at: (/* @__PURE__ */ new Date()).toISOString() },
+        { onConflict: "hospital_id" }
+      );
+      if (error62) {
+        res.status(404).json({ error: "Hospital not found." });
+        return;
+      }
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: "HOSPITAL_FEATURES_UPDATED",
+        targetType: "hospital_features",
+        targetId: hospitalId,
+        hospitalId,
+        outcome: "SUCCESS",
+        requestId: req.requestId,
+        details: next
+      });
+      res.json({ analyticsAddon: next.analytics_addon, whatsappReminders: next.whatsapp_reminders });
+    }
+  );
+  router.get(
+    "/api/patients/me/whatsapp",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const patientId = req.authUser.patientId;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      if (!patientId) {
+        res.json({ consent: false, phone: null, language: "en" });
+        return;
+      }
+      const { data } = await sb.from("whatsapp_consents").select("phone_e164, consented, language").eq("patient_id", patientId).maybeSingle();
+      res.json({ consent: Boolean(data?.consented), phone: data?.phone_e164 ?? null, language: data?.language ?? "en" });
+    }
+  );
+  router.put(
+    "/api/patients/me/whatsapp",
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    validateRequest({ query: RouteSchemas.emptyQuery, body: Schemas4.whatsapp }),
+    async (req, res) => {
+      const user = req.authUser;
+      const body = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      if (!user.patientId) {
+        res.status(403).json({ error: "Only patients can manage WhatsApp reminders." });
+        return;
+      }
+      const phone = toE164(body.phone);
+      if (!phone) {
+        res.status(400).json({ error: "Enter a valid mobile number, for example 98765 43210." });
+        return;
+      }
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const { error: error62 } = await sb.from("whatsapp_consents").upsert(
+        {
+          patient_id: user.patientId,
+          phone_e164: phone,
+          consented: body.consent,
+          language: body.language,
+          consented_at: body.consent ? now : null,
+          revoked_at: body.consent ? null : now,
+          updated_at: now
+        },
+        { onConflict: "patient_id" }
+      );
+      if (error62) {
+        res.status(502).json({ error: "Could not save your preference." });
+        return;
+      }
+      await recordAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: body.consent ? "WHATSAPP_OPT_IN" : "WHATSAPP_OPT_OUT",
+        targetType: "whatsapp_consents",
+        targetId: user.patientId,
+        outcome: "SUCCESS",
+        requestId: req.requestId
+      });
+      res.json({ consent: body.consent, phone, language: body.language });
+    }
+  );
+  router.get(
+    "/api/hospitals/:hospitalId/branches/:branchId/reminders",
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    auth.requireBranchAccess(["hospital_admin", "receptionist"]),
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const { hospitalId, branchId } = req.params;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data } = await sb.from("reminder_queue").select("id, kind, status, send_after, sent_at, attempts, last_error, appointment_id").eq("hospital_id", hospitalId).eq("branch_id", branchId).order("send_after", { ascending: false }).limit(100);
+      res.json({ reminders: data ?? [] });
+    }
+  );
+  const processHandler = async (req, res) => {
+    const secret = process.env.CRON_SECRET?.trim();
+    if (!secret) {
+      console.warn(JSON.stringify({ level: "warn", event: "reminders_cron_secret_missing" }));
+      res.status(401).json({ error: "Unauthorized." });
+      return;
+    }
+    const given = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const a = crypto18.createHash("sha256").update(given).digest();
+    const b = crypto18.createHash("sha256").update(secret).digest();
+    if (!crypto18.timingSafeEqual(a, b)) {
+      res.status(401).json({ error: "Unauthorized." });
+      return;
+    }
+    res.json(await processDueReminders());
+  };
+  router.get("/api/internal/reminders/process", validateRequest({ query: RouteSchemas.emptyQuery }), processHandler);
+  router.post("/api/internal/reminders/process", validateRequest({ query: RouteSchemas.emptyQuery }), processHandler);
+  return router;
+}
+
+// server/routes/platformRoutes.ts
+var import_express15 = __toESM(require_express2(), 1);
+import crypto19 from "crypto";
 var SECURITY_FEED_ACTIONS = [
   "AUTH_NEW_DEVICE_LOGIN",
   "AUTH_LOGIN_FAILURE_RECORDED",
@@ -156300,7 +156827,7 @@ var SECURITY_FEED_ACTIONS = [
   "AUDIT_CHAIN_VERIFIED"
 ];
 function createPlatformRouter(auth) {
-  const router = (0, import_express14.Router)();
+  const router = (0, import_express15.Router)();
   const onboardingAppLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 15,
@@ -156363,8 +156890,8 @@ function createPlatformRouter(auth) {
         return;
       }
       const mediflowRegNumber = data;
-      const hospitalUuid = crypto18.randomUUID();
-      const branchUuid = crypto18.randomUUID();
+      const hospitalUuid = crypto19.randomUUID();
+      const branchUuid = crypto19.randomUUID();
       const branchCode = `BR-${mediflowRegNumber.slice(-4)}-01`;
       await recordAuditLog({
         actorUid: user.uid,
@@ -157140,8 +157667,8 @@ function createPlatformRouter(auth) {
 }
 
 // server/routes/workspaceRoutes.ts
-var import_express15 = __toESM(require_express2(), 1);
-import crypto19 from "crypto";
+var import_express16 = __toESM(require_express2(), 1);
+import crypto20 from "crypto";
 var PHARMACY_TERMINAL_STATUSES = /* @__PURE__ */ new Set(["DISPENSED", "COMPLETED", "CANCELLED", "REJECTED"]);
 var PHARMACY_ORDER_TRANSITIONS = {
   REQUESTED: ["IN_REVIEW", "CLARIFICATION_REQUIRED", "READY_FOR_PAYMENT", "CANCELLED", "REJECTED"],
@@ -157619,7 +158146,7 @@ async function fetchScopedWorkspaceTables(user, requestedTables) {
   return result;
 }
 function createWorkspaceRouter(auth) {
-  const router = (0, import_express15.Router)();
+  const router = (0, import_express16.Router)();
   const appointmentCreateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 25,
@@ -157900,7 +158427,7 @@ function createWorkspaceRouter(auth) {
         email: String(email3).trim().toLowerCase(),
         phone: typeof phone === "string" ? phone.trim() : null,
         specialization: typeof specialization === "string" ? specialization.trim() : "General Medicine",
-        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto19.randomBytes(3).toString("hex").toUpperCase()}`,
+        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
         consultation_fee_cents: feeCents,
         room_number: typeof roomNumber === "string" ? roomNumber.trim() : "OPD-1",
         availability_status: "Available",
@@ -158008,7 +158535,7 @@ function createWorkspaceRouter(auth) {
         });
         return;
       }
-      const bookingCode = `APT-${crypto19.randomBytes(3).toString("hex").toUpperCase()}`;
+      const bookingCode = `APT-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`;
       const { data, error: error62 } = await sb.from("appointments").insert({
         hospital_id: hospitalId,
         branch_id: branchId,
@@ -158038,6 +158565,7 @@ function createWorkspaceRouter(auth) {
         outcome: "SUCCESS",
         requestId: req.requestId
       });
+      void scheduleAppointmentReminders(data).catch(() => void 0);
       res.status(201).json({ appointment: data });
     }
   );
@@ -158457,7 +158985,7 @@ function createWorkspaceRouter(auth) {
         branch_id: branchId,
         pharmacy_store_id: pharmacyStoreId,
         patient_id: effectivePatientId,
-        order_code: `RX-${crypto19.randomBytes(3).toString("hex").toUpperCase()}`,
+        order_code: `RX-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
         fulfilment_mode: normalizedMode,
         delivery_address: deliveryAddress?.trim() || null,
         status: "REQUESTED",
@@ -158564,7 +159092,7 @@ function createWorkspaceRouter(auth) {
         hospital_id: hospitalId,
         branch_id: branchId,
         pharmacy_store_id: String(pharmacyStoreId),
-        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto19.randomBytes(3).toString("hex").toUpperCase()}`,
+        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
         medicine_name: String(medicineName).trim(),
         generic_name: typeof genericName === "string" ? genericName.trim() : null,
         dosage_form: typeof dosageForm === "string" && dosageForm.trim() ? dosageForm.trim() : "Tablet",
@@ -158711,20 +159239,20 @@ var __filename = fileURLToPath(import.meta.url);
 var __dirname = path3.dirname(__filename);
 function createApp(authDeps) {
   ensureFirebaseAdminInitialized();
-  const app2 = (0, import_express16.default)();
+  const app2 = (0, import_express17.default)();
   app2.disable("x-powered-by");
   app2.set("trust proxy", 1);
   app2.use(requestIdMiddleware);
   app2.use(securityHeadersMiddleware);
   app2.use(corsMiddleware);
-  const smallJson = import_express16.default.json({ limit: "100kb" });
-  const imageUploadJson = import_express16.default.json({ limit: "8mb" });
-  const uploadJson = import_express16.default.json({ limit: "15mb" });
+  const smallJson = import_express17.default.json({ limit: "100kb" });
+  const imageUploadJson = import_express17.default.json({ limit: "8mb" });
+  const uploadJson = import_express17.default.json({ limit: "15mb" });
   const UPLOAD_PATH = new RegExp(
     "^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$"
   );
   const IMAGE_ASSET_UPLOAD_PATH = new RegExp(
-    "^/api/(hospitals/[^/]+/logo|patients/[^/]+/avatar)/?$"
+    "^/api/(hospitals/[^/]+/(logo|gallery)|patients/[^/]+/avatar)/?$"
   );
   app2.use((req, res, next) => {
     if (UPLOAD_PATH.test(req.path)) return uploadJson(req, res, next);
@@ -158758,6 +159286,7 @@ function createApp(authDeps) {
   app2.use(createCareOperationsRouter(auth));
   app2.use(createDiagnosticsRouter(auth));
   app2.use(createInvitesRouter(auth));
+  app2.use(createFeaturesRouter(auth));
   app2.use(createMedicalRecordsRouter(auth));
   app2.use(createAiRouter(auth));
   app2.use("/api", (_req, res) => {
@@ -158779,7 +159308,7 @@ function attachProductionStatic(app2) {
     res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     next();
   });
-  app2.use(import_express16.default.static(distPath, { index: false, maxAge: "1h" }));
+  app2.use(import_express17.default.static(distPath, { index: false, maxAge: "1h" }));
   app2.get(["/control-center", "/control-center/*"], createControlCenterGate(), (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.sendFile(path3.join(distPath, "control-center.html"));

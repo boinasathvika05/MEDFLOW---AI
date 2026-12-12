@@ -1,3 +1,4 @@
+import { getHospitalFeatures } from '../services/featureService';
 import { Router, type Request, type Response } from 'express';
 import {
   ENV,
@@ -109,6 +110,8 @@ export function createAnalyticsAndControlCenterRouter(
       );
 
       const generatedAt = new Date().toISOString();
+      const advancedUnlocked =
+        user.platformRole === 'platform_super_admin' || (await getHospitalFeatures(hospitalId)).analyticsAddon;
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({
@@ -463,11 +466,31 @@ export function createAnalyticsAndControlCenterRouter(
           paymentRevenueDeltaPct: pctChange(totalRevenue, prevRevenue),
           paymentTransactions: settledPayments.length,
         },
-        departmentPerformance: Array.from(deptCounts.values()).sort(
-          (a, b) => b.appointments - a.appointments
-        ),
-        doctorUtilization: doctorUtilization.sort((a, b) => b.appointments - a.appointments),
-        timeline,
+        tier: advancedUnlocked ? 'advanced' : 'basic',
+        advancedLocked: !advancedUnlocked,
+        departmentPerformance: advancedUnlocked
+          ? Array.from(deptCounts.values()).sort((a, b) => b.appointments - a.appointments)
+          : [],
+        doctorUtilization: advancedUnlocked
+          ? doctorUtilization.sort((a, b) => b.appointments - a.appointments)
+          : [],
+        timeline: advancedUnlocked ? timeline : [],
+        advanced: advancedUnlocked
+          ? (() => {
+              const rows = (apptCurr.data ?? []) as Array<{ status?: string }>;
+              const n = rows.length;
+              const pct = (c: number) => (n > 0 ? Number(((c / n) * 100).toFixed(1)) : 0);
+              const by = (s: string) => rows.filter((r) => String(r.status || '').toLowerCase() === s).length;
+              return {
+                completionRatePct: pct(by('completed')),
+                noShowRatePct: pct(by('no-show')),
+                cancellationRatePct: pct(by('cancelled')),
+                statusBreakdown: ['confirmed', 'checked-in', 'in-consultation', 'completed', 'cancelled', 'no-show', 'rescheduled'].map(
+                  (s) => ({ status: s, count: by(s) })
+                ),
+              };
+            })()
+          : null,
       });
     }
   );
@@ -485,6 +508,13 @@ export function createAnalyticsAndControlCenterRouter(
       const user = req.authUser!;
       const hospitalId = String(req.params.hospitalId);
       const branchId = req.query.branchId ? String(req.query.branchId).trim() : null;
+      if (user.platformRole !== 'platform_super_admin' && !(await getHospitalFeatures(hospitalId)).analyticsAddon) {
+        res.status(402).json({
+          error: 'CSV export is part of the Analytics add-on. Ask the platform owner to enable it for your hospital.',
+          code: 'ANALYTICS_ADDON_REQUIRED',
+        });
+        return;
+      }
       const decision = can(user, 'hospital:export_analytics', {
         hospitalId,
         branchId,

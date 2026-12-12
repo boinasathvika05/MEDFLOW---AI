@@ -20,6 +20,7 @@ import {
   FileCheck2,
   FileText,
   FlaskConical,
+  ImagePlus,
   GitBranch,
   History,
   Home,
@@ -97,6 +98,7 @@ import { ReceptionistPortal } from '../receptionist/ReceptionistPortal';
 import { DoctorPortal } from '../doctor/DoctorPortal';
 import { BillingModule, DiagnosticsModule, DoctorHoursReportModule } from '../careops/CareOpsModules';
 import { StaffInvitesModule } from '../careops/InviteModules';
+import { HospitalMediaModule } from '../careops/EngagementModules';
 import {
   PharmacyDashboardPortal,
   PharmacySectionId,
@@ -149,6 +151,7 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
       { id: 'patients', label: 'Patients', icon: Users },
       { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
       { id: 'staff-invites', label: 'Staff Invites & Join', icon: UserCheck },
+      { id: 'hospital-media', label: 'Images & Add-ons', icon: ImagePlus },
       { id: 'diagnostics', label: 'Diagnostic Reports', icon: FlaskConical },
       { id: 'doctor-hours', label: 'Doctor Working Hours', icon: Clock },
       { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
@@ -672,9 +675,9 @@ function PortalShell<T extends string>({
         >
           <motion.div
             key={activeTab}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.996 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.38, ease: [0.2, 0.7, 0.2, 1] }}
           >
             {children}
           </motion.div>
@@ -803,6 +806,8 @@ export const AdminLayout: React.FC = () => {
         return <PatientAccessRequestsModule hospitalId={session?.hospitalId ?? activeHospital.id} isAdmin />;
       case 'staff-invites':
         return <StaffInvitesModule />;
+      case 'hospital-media':
+        return <HospitalMediaModule />;
       case 'diagnostics':
         return <DiagnosticsModule />;
       case 'doctor-hours':
