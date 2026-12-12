@@ -33,6 +33,7 @@ import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { PatientLiveQueueTracker } from './PatientLiveQueueTracker';
 import { PatientPromotionsSection } from './PatientPromotionsSection';
 import { WeekStrip } from '../ui/WeekStrip';
+import { t } from '../../i18n';
 
 interface PatientPortalProps {
   activeTab: PatientTab;
@@ -138,7 +139,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
   if (!patient) {
     return (
       <div className="bg-white border border-[#DCE5E0] rounded-xl p-8 text-center text-sm text-[#546860]">
-        No patient profile found for this session.
+        {t("No patient profile found for this session.")}
       </div>
     );
   }
@@ -226,10 +227,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Hospital Network Directory
+            {t("Hospital Network Directory")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Find Hospital &amp; Campus Branches
+            {t("Find Hospital & Campus Branches")}
           </h1>
         </div>
         <div className="space-y-5">
@@ -243,7 +244,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                     {h.address} · {h.phone} · {h.accreditation}
                   </p>
                   <p className="text-xs text-[#0F7655] font-medium mt-1">
-                    OPD: {h.opdHours} · Emergency: {h.emergencyHours}
+                    {t("OPD:")}{' '} {h.opdHours} {t("· Emergency:")}{' '} {h.emergencyHours}
                   </p>
                 </div>
                 <button
@@ -252,7 +253,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F7655] text-white text-xs font-semibold"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  Campus Directions
+                  {t("Campus Directions")}
                 </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -260,8 +261,8 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                   <div key={b.id} className="p-3.5 rounded-lg bg-[#F6F9F7] border border-[#E5ECE8] text-xs space-y-1">
                     <p className="font-bold text-[#10211B]">{b.name}</p>
                     <p className="text-[#546860]">{b.address}</p>
-                    <p className="text-[#546860]">Parking: {b.parkingInfo}</p>
-                    <p className="text-[#0F7655]">Entrances: {b.entrances.join(', ')}</p>
+                    <p className="text-[#546860]">{t("Parking:")}{' '} {b.parkingInfo}</p>
+                    <p className="text-[#0F7655]">{t("Entrances:")}{' '} {b.entrances.join(', ')}</p>
                   </div>
                 ))}
               </div>
@@ -277,10 +278,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Outpatient Specialists
+            {t("Outpatient Specialists")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Find Doctor &amp; Live Queue Wait
+            {t("Find Doctor & Live Queue Wait")}
           </h1>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -313,7 +314,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                   </div>
                   <div className="flex items-center justify-between pt-3 border-t border-[#E5ECE8] text-xs">
                     <span className="text-[#546860] tabular-nums">
-                      Queue: <strong className="text-[#10211B]">{snap?.waitingEntries.length ?? 0} waiting</strong> · Est. wait ~{snap?.estimatedNewWaitMinutes ?? 0} min (approximate)
+                      {t("Queue:")}{' '} <strong className="text-[#10211B]">{snap?.waitingEntries.length ?? 0} {t("waiting")}</strong> {t("· Est. wait ~")}{snap?.estimatedNewWaitMinutes ?? 0} {t("min (approximate)")}
                     </span>
                     <button
                       type="button"
@@ -324,7 +325,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                       }}
                       className="px-3 py-1.5 rounded-lg bg-[#0F7655] text-white font-semibold"
                     >
-                      Book Visit
+                      {t("Book Visit")}
                     </button>
                   </div>
                 </div>
@@ -340,10 +341,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Specialty Units
+            {t("Specialty Units")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Hospital Departments
+            {t("Hospital Departments")}
           </h1>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -359,7 +360,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                   <h3 className="text-lg font-bold text-[#10211B] mt-0.5">{dept.name}</h3>
                   <p className="text-xs text-[#546860] mt-1.5">{dept.description}</p>
                   <p className="text-xs text-[#10211B] font-medium mt-3">
-                    {docs.length} active specialist(s)
+                    {docs.length} {t("active specialist(s)")}
                   </p>
                 </div>
                 <div className="flex items-center justify-between pt-3 border-t border-[#E5ECE8]">
@@ -370,7 +371,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                       className="text-xs font-semibold text-[#0F7655] hover:underline inline-flex items-center gap-1"
                     >
                       <MapPin className="w-3.5 h-3.5" />
-                      Directions
+                      {t("Directions")}
                     </button>
                   )}
                   <button
@@ -382,7 +383,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                     }}
                     className="text-xs font-semibold text-[#10211B] hover:text-[#0F7655]"
                   >
-                    Book Slot →
+                    {t("Book Slot →")}
                   </button>
                 </div>
               </div>
@@ -414,10 +415,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6 max-w-4xl">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Outpatient Appointment Booking
+            {t("Outpatient Appointment Booking")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Book an Appointment
+            {t("Book an Appointment")}
           </h1>
         </div>
 
@@ -427,14 +428,14 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold">
-                  Appointment Confirmed ({newlyBookedAppt?.bookingCode ?? newlyBookedVisit.visitCode})
+                  {t("Appointment Confirmed (")}{newlyBookedAppt?.bookingCode ?? newlyBookedVisit.visitCode})
                 </p>
                 <p className="text-xs text-[#3C5048] mt-1">
                   {newlyBookedDoc?.name} · {newlyBookedDept?.name} ({newlyBookedDoc?.roomNumber})
                   {newlyBookedAppt ? ` · ${newlyBookedAppt.date} at ${newlyBookedAppt.timeSlot}` : ''}
                 </p>
                 <p className="text-xs text-[#0B5D43] mt-1">
-                  Please check in at the hospital reception desk upon arrival so your live queue token and wait estimate are activated automatically.
+                  {t("Please check in at the hospital reception desk upon arrival so your live queue token and wait estimate are activated automatically.")}
                 </p>
               </div>
             </div>
@@ -444,7 +445,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 onClick={() => onNavigateTab('appointments')}
                 className="px-3 py-1.5 rounded-lg bg-[#0F7655] text-white text-xs font-semibold"
               >
-                View My Appointments
+                {t("View My Appointments")}
               </button>
               {newlyBookedLoc && (
                 <button
@@ -453,7 +454,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#CFE5DA] text-[#0F7655] text-xs font-semibold"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  Directions to {newlyBookedDept?.name}
+                  {t("Directions to")}{' '} {newlyBookedDept?.name}
                 </button>
               )}
             </div>
@@ -469,7 +470,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">1. Hospital</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("1. Hospital")}</label>
               <select
                 value={bookHospitalId}
                 onChange={(e) => setBookHospitalId(e.target.value)}
@@ -483,7 +484,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">2. Department</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("2. Department")}</label>
               <select
                 value={bookDeptId}
                 onChange={(e) => {
@@ -504,7 +505,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">3. Doctor</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("3. Doctor")}</label>
               <select
                 value={chosenBookDoctor?.id ?? ''}
                 onChange={(e) => {
@@ -521,7 +522,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">4. Date</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("4. Date")}</label>
               <WeekStrip min={getTodayISO()} value={bookDate} onChange={(iso) => {
                   setBookDate(iso);
                   setBookSlot('');
@@ -531,7 +532,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
 
           <div>
             <label className="block text-xs font-semibold text-[#10211B] mb-2">
-              5. Available Time Slots (Duplicates Blocked)
+              {t("5. Available Time Slots (Duplicates Blocked)")}
             </label>
             <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
               {availableSlots.map((slot) => (
@@ -556,13 +557,13 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
 
           <div>
             <label className="block text-xs font-semibold text-[#10211B] mb-1">
-              6. Reason for Consultation
+              {t("6. Reason for Consultation")}
             </label>
             <input
               type="text"
               value={bookReason}
               onChange={(e) => setBookReason(e.target.value)}
-              placeholder="e.g. Routine checkup, lab follow-up..."
+              placeholder={t("e.g. Routine checkup, lab follow-up...")}
               className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
             />
           </div>
@@ -572,7 +573,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
           >
             <CalendarCheck className="w-4 h-4" />
-            Confirm Appointment
+            {t("Confirm Appointment")}
           </button>
         </form>
       </div>
@@ -585,10 +586,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              My Outpatient Bookings
+              {t("My Outpatient Bookings")}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              My Appointments ({myAppointments.length})
+              {t("My Appointments (")}{myAppointments.length})
             </h1>
           </div>
           <button
@@ -596,7 +597,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             onClick={() => onNavigateTab('booking')}
             className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold"
           >
-            Book New Appointment
+            {t("Book New Appointment")}
           </button>
         </div>
 
@@ -612,7 +613,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               >
                 <div>
                   <p className="text-xs font-mono font-bold text-[#0F7655]">
-                    {apt.bookingCode} · {apt.date} at {apt.timeSlot}
+                    {apt.bookingCode} · {apt.date} {t("at")}{' '} {apt.timeSlot}
                   </p>
                   <h3 className="text-base font-bold text-[#10211B] mt-0.5">
                     {doc?.name} · {dept?.name}
@@ -630,7 +631,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#0F7655] hover:bg-[#F6F9F7]"
                     >
                       <MapPin className="w-3.5 h-3.5" />
-                      Get Directions
+                      {t("Get Directions")}
                     </button>
                   )}
                   {(apt.status === 'checked-in' || apt.status === 'in-consultation') && (
@@ -640,18 +641,18 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#ECF6F2] text-xs font-semibold text-[#0F7655]"
                     >
                       <Clock className="w-3.5 h-3.5" />
-                      View Live Queue
+                      {t("View Live Queue")}
                     </button>
                   )}
                   {apt.status === 'confirmed' && (
                     <>
-                      <span className="text-xs text-[#546860]">Check in at Reception on arrival</span>
+                      <span className="text-xs text-[#546860]">{t("Check in at Reception on arrival")}</span>
                       <button
                         type="button"
                         onClick={() => cancelAppointment(apt.id)}
                         className="text-xs font-semibold text-[#B91C1C] hover:underline"
                       >
-                        Cancel
+                        {t("Cancel")}
                       </button>
                     </>
                   )}
@@ -678,15 +679,15 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Inpatient Companion
+            {t("Inpatient Companion")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            My Admissions &amp; Discharge Progress
+            {t("My Admissions & Discharge Progress")}
           </h1>
         </div>
         {myAdmissions.length === 0 ? (
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-8 text-center text-sm text-[#546860]">
-            No inpatient admissions on file for {patient.name}.
+            {t("No inpatient admissions on file for")}{' '} {patient.name}.
           </div>
         ) : (
           <div className="space-y-4">
@@ -699,14 +700,14 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                       <p className="text-xs font-mono font-bold text-[#0F7655]">{adm.admissionCode}</p>
                       <h3 className="text-base font-bold text-[#10211B]">{adm.reason}</h3>
                       <p className="text-xs text-[#546860]">
-                        Attending: {doc?.name} · Room: {adm.roomNumber ?? 'Pending'} ({adm.floor ?? 'TBD'})
+                        {t("Attending:")}{' '} {doc?.name} {t("· Room:")}{' '} {adm.roomNumber ?? 'Pending'} ({adm.floor ?? 'TBD'})
                       </p>
                     </div>
                     <StatusLabel status={adm.status} className="text-sm" />
                   </div>
                   {adm.dischargeSummaryText && (
                     <div className="p-3 rounded-lg bg-[#F0F7F4] border border-[#CFE5DA] text-xs text-[#0B5D43]">
-                      <strong>Discharge Summary:</strong> {adm.dischargeSummaryText}
+                      <strong>{t("Discharge Summary:")}</strong> {adm.dischargeSummaryText}
                     </div>
                   )}
                   <button
@@ -715,7 +716,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F7655] hover:underline"
                   >
                     <MapPin className="w-3.5 h-3.5" />
-                    Get Directions to Inpatient Ward
+                    {t("Get Directions to Inpatient Ward")}
                   </button>
                 </div>
               );
@@ -731,10 +732,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Visit Archive
+            {t("Visit Archive")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Hospital Visit History ({myVisits.length})
+            {t("Hospital Visit History (")}{myVisits.length})
           </h1>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden divide-y divide-[#EDF2EF]">
@@ -773,10 +774,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="space-y-6 max-w-2xl">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Account &amp; Consent Controls
+            {t("Account & Consent Controls")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            My Patient Profile
+            {t("My Patient Profile")}
           </h1>
         </div>
         <form
@@ -792,15 +793,15 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
         >
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-xs text-[#546860]">Full Name</p>
+              <p className="text-xs text-[#546860]">{t("Full Name")}</p>
               <p className="font-semibold text-[#10211B]">{patient.name}</p>
             </div>
             <div>
-              <p className="text-xs text-[#546860]">Medical Record Number</p>
+              <p className="text-xs text-[#546860]">{t("Medical Record Number")}</p>
               <p className="font-mono font-semibold text-[#0F7655]">{patient.mrn}</p>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Phone</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Phone")}</label>
               <input
                 type="text"
                 value={profilePhone}
@@ -810,7 +811,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Preferred Language
+                {t("Preferred Language")}
               </label>
               <select
                 value={profileLang}
@@ -819,15 +820,15 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 }
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="English">English</option>
-                <option value="Spanish">Spanish</option>
-                <option value="Hindi">Hindi</option>
-                <option value="French">French</option>
+                <option value="English">{t("English")}</option>
+                <option value="Spanish">{t("Spanish")}</option>
+                <option value="Hindi">{t("Hindi")}</option>
+                <option value="French">{t("French")}</option>
               </select>
             </div>
             <div className="col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Emergency Contact
+                {t("Emergency Contact")}
               </label>
               <input
                 type="text"
@@ -848,7 +849,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 }
                 className="accent-[#0F7655]"
               />
-              Allow simulated queue, lab, and pharmacy alerts
+              {t("Allow simulated queue, lab, and pharmacy alerts")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -859,7 +860,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 }
                 className="accent-[#0F7655]"
               />
-              Consent to care coordination across branches of {activeHospital.name}
+              {t("Consent to care coordination across branches of")}{' '} {activeHospital.name}
             </label>
           </div>
 
@@ -867,7 +868,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             type="submit"
             className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold"
           >
-            Save Profile Preferences
+            {t("Save Profile Preferences")}
           </button>
         </form>
       </div>
@@ -893,13 +894,13 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            Waitless Turn Patient Companion · {activeHospital.name}
+            {t("Waitless Turn Patient Companion ·")}{' '} {activeHospital.name}
           </p>
           <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
-            Welcome back, {patient.name}
+            {t("Welcome back,")}{' '} {patient.name}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            MRN <span className="font-mono font-semibold text-[#0F172A]">{patient.mrn}</span> · Track your live department queue, book visits, navigate hospital floors, and view reports.
+            {t("MRN")}{' '} <span className="font-mono font-semibold text-[#0F172A]">{patient.mrn}</span> {t("· Track your live department queue, book visits, navigate hospital floors, and view reports.")}
           </p>
         </div>
 
@@ -909,7 +910,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             onClick={() => onNavigateTab('booking')}
             className="px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold shadow-xs transition-colors"
           >
-            Book Appointment
+            {t("Book Appointment")}
           </button>
           <button
             type="button"
@@ -917,7 +918,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-[#0F172A] text-xs font-semibold hover:bg-slate-50 transition-colors"
           >
             <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />
-            Hospital Map
+            {t("Hospital Map")}
           </button>
         </div>
       </div>
@@ -945,7 +946,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               · {myQueuePosition.department?.name}
             </p>
             <h2 className="text-xl sm:text-2xl font-display font-bold">
-              Token {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
+              {t("Token")}{' '} {myActiveQueueEntry.tokenNumber} · {myQueuePosition.doctor.name}
             </h2>
             <p
               className={`text-sm tabular-nums ${
@@ -966,7 +967,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 : 'px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-bold transition-colors'
             }
           >
-            Open Live Queue
+            {t("Open Live Queue")}
           </button>
         </div>
       )}
@@ -974,14 +975,14 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
       {/* Quick Patient Services Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {[
-          { tab: 'appointments' as PatientTab, icon: CalendarCheck, label: 'My Appointments', value: `${myAppointments.length} booked` },
-          { tab: 'queue' as PatientTab, icon: Clock, label: 'My Live Queue', value: myActiveQueueEntry ? `Token ${myActiveQueueEntry.tokenNumber}` : 'Not checked in' },
-          { tab: 'pharmacy' as PatientTab, icon: Building2, label: 'Pharmacy Orders', value: `${state.smartPharmacyOrders.filter((o) => o.patientId === patient.id).length} order(s)` },
-          { tab: 'lab-reports' as PatientTab, icon: Stethoscope, label: 'Lab Reports', value: `${state.labOrders.filter((l) => l.patientId === patient.id).length} order(s)` },
-          { tab: 'packages' as PatientTab, icon: Users, label: 'Care Packages', value: `${state.packages.filter((p) => p.active).length} available` },
-          { tab: 'admissions' as PatientTab, icon: BedDouble, label: 'My Admissions', value: `${myAdmissions.length} record(s)` },
-          { tab: 'documents' as PatientTab, icon: FileText, label: 'Medical Records', value: `${myDocuments.length} files` },
-          { tab: 'navigation' as PatientTab, icon: MapPin, label: 'Indoor Map', value: 'Floors G–4' },
+          { tab: 'appointments' as PatientTab, icon: CalendarCheck, label: t("My Appointments"), value: `${myAppointments.length} booked` },
+          { tab: 'queue' as PatientTab, icon: Clock, label: t("My Live Queue"), value: myActiveQueueEntry ? `Token ${myActiveQueueEntry.tokenNumber}` : 'Not checked in' },
+          { tab: 'pharmacy' as PatientTab, icon: Building2, label: t("Pharmacy Orders"), value: `${state.smartPharmacyOrders.filter((o) => o.patientId === patient.id).length} order(s)` },
+          { tab: 'lab-reports' as PatientTab, icon: Stethoscope, label: t("Lab Reports"), value: `${state.labOrders.filter((l) => l.patientId === patient.id).length} order(s)` },
+          { tab: 'packages' as PatientTab, icon: Users, label: t("Care Packages"), value: `${state.packages.filter((p) => p.active).length} available` },
+          { tab: 'admissions' as PatientTab, icon: BedDouble, label: t("My Admissions"), value: `${myAdmissions.length} record(s)` },
+          { tab: 'documents' as PatientTab, icon: FileText, label: t("Medical Records"), value: `${myDocuments.length} files` },
+          { tab: 'navigation' as PatientTab, icon: MapPin, label: t("Indoor Map"), value: 'Floors G–4' },
         ].map((item) => (
           <button
             key={item.tab}
@@ -1003,13 +1004,13 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
         <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-              Next Scheduled Visit · {upcomingAppointment.bookingCode}
+              {t("Next Scheduled Visit ·")}{' '} {upcomingAppointment.bookingCode}
             </p>
             <h3 className="text-base font-display font-bold text-[#0F172A] mt-1">
               {upcomingDoc?.name} · {upcomingDept?.name}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              {upcomingAppointment.date} at {upcomingAppointment.timeSlot} · {upcomingDoc?.roomNumber} ·{' '}
+              {upcomingAppointment.date} {t("at")}{' '} {upcomingAppointment.timeSlot} · {upcomingDoc?.roomNumber} ·{' '}
               <StatusLabel status={upcomingAppointment.status} />
             </p>
           </div>
@@ -1021,7 +1022,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-[#2563EB] hover:bg-[#EFF6FF] transition-colors"
               >
                 <MapPin className="w-3.5 h-3.5" />
-                Get Directions
+                {t("Get Directions")}
               </button>
             )}
             <button
@@ -1029,7 +1030,7 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
               onClick={() => onNavigateTab('appointments')}
               className="px-3.5 py-2 rounded-xl bg-[#EFF6FF] text-xs font-semibold text-[#2563EB] hover:bg-[#DBEAFE] transition-colors"
             >
-              Manage Appointments
+              {t("Manage Appointments")}
             </button>
           </div>
         </div>

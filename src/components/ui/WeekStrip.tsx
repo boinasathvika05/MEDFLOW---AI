@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
+import { t } from '../../i18n';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -59,7 +60,7 @@ export const WeekStrip: React.FC<{
             type="button"
             onClick={() => shift(-1)}
             disabled={Boolean(minMonth && curMonthKey <= minMonth)}
-            aria-label="Previous month"
+            aria-label={t("Previous month")}
             className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -68,7 +69,7 @@ export const WeekStrip: React.FC<{
             type="button"
             onClick={() => shift(1)}
             disabled={Boolean(maxMonth && curMonthKey >= maxMonth)}
-            aria-label="Next month"
+            aria-label={t("Next month")}
             className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
           >
             <ChevronRight className="w-4 h-4" />

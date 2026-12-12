@@ -10,6 +10,7 @@ import {
 } from '../../services/apiClient';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { careApi } from '../../services/careApi';
+import { t } from '../../i18n';
 
 /**
  * Patient "hospital login": a new patient account can't see any hospital's data until the hospital's front desk
@@ -18,11 +19,11 @@ import { careApi } from '../../services/careApi';
  */
 
 const STATUS_STYLE: Record<MyHospitalRegistration['registration_status'], { label: string; cls: string }> = {
-  PENDING: { label: 'Waiting for front-desk verification', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-  APPROVED: { label: 'Approved', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  REJECTED: { label: 'Not approved', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
-  SUSPENDED: { label: 'Suspended', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
-  REVOKED: { label: 'Access revoked', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
+  PENDING: { label: t("Waiting for front-desk verification"), cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  APPROVED: { label: t("Approved"), cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  REJECTED: { label: t("Not approved"), cls: 'bg-rose-50 text-rose-800 border-rose-200' },
+  SUSPENDED: { label: t("Suspended"), cls: 'bg-rose-50 text-rose-800 border-rose-200' },
+  REVOKED: { label: t("Access revoked"), cls: 'bg-rose-50 text-rose-800 border-rose-200' },
 };
 
 export function usePatientHospitalAccess() {
@@ -99,7 +100,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-sm text-slate-600">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading hospitals…
+        <Loader2 className="w-4 h-4 animate-spin" /> {t("Loading hospitals…")}
       </div>
     );
   }
@@ -108,7 +109,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
     <div className="space-y-3">
       <div className="space-y-1">
         <label className="block text-xs font-semibold text-[#10211B]" htmlFor="hospital-code">
-          Have a hospital code? (from the QR at the front desk)
+          {t("Have a hospital code? (from the QR at the front desk)")}
         </label>
         <div className="flex gap-2">
           <input
@@ -116,7 +117,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
             value={code}
             onChange={(e) => setCode(e.target.value)}
             maxLength={12}
-            placeholder="ABCD2345"
+            placeholder={t("ABCD2345")}
             className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-mono uppercase"
           />
           <button
@@ -130,11 +131,11 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
         </div>
       </div>
       {hospitals.length === 0 ? (
-        <p className="text-sm text-slate-600">No hospitals are listed publicly. Enter your hospital's code above.</p>
+        <p className="text-sm text-slate-600">{t("No hospitals are listed publicly. Enter your hospital's code above.")}</p>
       ) : (
         <>
           <label className="block text-xs font-semibold text-[#10211B]">
-            Hospital
+            {t("Hospital")}
             <select
               value={hospitalId}
               onChange={(e) => {
@@ -143,7 +144,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
               }}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
             >
-              <option value="">Select a hospital…</option>
+              <option value="">{t("Select a hospital…")}</option>
               {hospitals.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.name}
@@ -154,13 +155,13 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
           {selected && <PatientHospitalHero hospitalId={selected.id} hospitalName={selected.name} height="h-36" />}
           {selected && (
             <label className="block text-xs font-semibold text-[#10211B]">
-              Branch you will visit
+              {t("Branch you will visit")}
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
               >
-                <option value="">Select a branch…</option>
+                <option value="">{t("Select a branch…")}</option>
                 {selected.branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -169,7 +170,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
               </select>
             </label>
           )}
-          {alreadyHere && <p className="text-xs text-amber-700">You already have a request or access at this hospital.</p>}
+          {alreadyHere && <p className="text-xs text-amber-700">{t("You already have a request or access at this hospital.")}</p>}
           {error && (
             <p className="text-xs text-rose-700 flex items-start gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {error}
@@ -184,8 +185,7 @@ const RequestForm: React.FC<{ onRequested: () => void; existing: MyHospitalRegis
             {busy ? 'Sending…' : 'Request access'}
           </button>
           <p className="text-[11px] text-slate-500">
-            Hospital staff will check that you are a genuine patient. Please keep your phone and a photo ID handy for the
-            front desk.
+            {t("Hospital staff will check that you are a genuine patient. Please keep your phone and a photo ID handy for the front desk.")}
           </p>
         </>
       )}
@@ -204,7 +204,7 @@ const RequestList: React.FC<{ registrations: MyHospitalRegistration[] }> = ({ re
             <span className="text-[11px] font-semibold">{st.label}</span>
           </div>
           {r.registration_status === 'REJECTED' && r.decision_reason && (
-            <p className="text-xs mt-1">Reason: {r.decision_reason}</p>
+            <p className="text-xs mt-1">{t("Reason:")}{' '} {r.decision_reason}</p>
           )}
         </li>
       );
@@ -226,7 +226,7 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
   if (registrations === null) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
-        <Loader2 className="w-4 h-4 animate-spin mr-2" /> Checking your hospital access…
+        <Loader2 className="w-4 h-4 animate-spin mr-2" /> {t("Checking your hospital access…")}
       </div>
     );
   }
@@ -249,13 +249,13 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="max-w-md w-full rounded-2xl border border-emerald-200 bg-white p-6 text-center space-y-3">
           <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-          <h1 className="text-lg font-display font-bold text-[#0F172A]">You're approved</h1>
+          <h1 className="text-lg font-display font-bold text-[#0F172A]">{t("You're approved")}</h1>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="px-4 py-2 rounded-xl text-sm font-semibold text-white mf-btn-primary"
           >
-            Enter hospital portal
+            {t("Enter hospital portal")}
           </button>
         </div>
       </div>
@@ -270,10 +270,9 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
             <Building2 className="w-5 h-5 text-[#2563EB]" />
           </div>
           <div>
-            <h1 className="text-lg font-display font-bold text-[#0F172A]">Choose your hospital</h1>
+            <h1 className="text-lg font-display font-bold text-[#0F172A]">{t("Choose your hospital")}</h1>
             <p className="text-xs text-slate-600 mt-0.5">
-              Your account is ready. Pick the hospital you want to use; its front desk will verify you before you can sign in
-              to that hospital.
+              {t("Your account is ready. Pick the hospital you want to use; its front desk will verify you before you can sign in to that hospital.")}
             </p>
           </div>
         </div>
@@ -281,7 +280,7 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
         {registrations.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[#10211B] flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" /> Your requests
+              <Clock className="w-3.5 h-3.5" /> {t("Your requests")}
             </p>
             <RequestList registrations={registrations} />
             {pending.length > 0 && (
@@ -291,7 +290,7 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
                 disabled={checking}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} /> Check status
+                <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} /> {t("Check status")}
               </button>
             )}
           </div>
@@ -299,14 +298,13 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
 
         {registrations.some((r) => r.registration_status === 'REJECTED' || r.registration_status === 'REVOKED') && (
           <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
-            <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> If a request was not approved, contact that hospital's front desk
-            or choose a different hospital.
+            <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {t("If a request was not approved, contact that hospital's front desk or choose a different hospital.")}
           </p>
         )}
 
         <div className="border-t border-slate-100 pt-4">
           <p className="text-xs font-semibold text-[#10211B] flex items-center gap-1.5 mb-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" /> Request access to a hospital
+            <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" /> {t("Request access to a hospital")}
           </p>
           <RequestForm existing={registrations} onRequested={() => void refresh()} />
         </div>
@@ -314,7 +312,7 @@ export const PatientHospitalAccessGate: React.FC<{ children: React.ReactNode }> 
         {error && <p className="text-xs text-rose-700">{error}</p>}
 
         <button type="button" onClick={() => void logout()} className="text-xs text-slate-500 hover:text-slate-800">
-          Sign out
+          {t("Sign out")}
         </button>
       </div>
     </div>

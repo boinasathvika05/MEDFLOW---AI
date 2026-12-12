@@ -8,6 +8,7 @@ import {
   validateMedicalUploadFile,
 } from '../../services/cryptoUtils';
 import { EmptyState, Modal, StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 interface PatientFormState {
   name: string;
@@ -127,10 +128,10 @@ export const PatientsModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#546860]">
-            Fictional Patient Registry · {state.patients.length} profiles
+            {t("Fictional Patient Registry ·")}{' '} {state.patients.length} {t("profiles")}
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-            Patient Management
+            {t("Patient Management")}
           </h1>
         </div>
         <button
@@ -139,7 +140,7 @@ export const PatientsModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Add Patient
+          {t("Add Patient")}
         </button>
       </div>
 
@@ -150,7 +151,7 @@ export const PatientsModule: React.FC = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by patient name, MRN, phone, or email..."
+            placeholder={t("Search by patient name, MRN, phone, or email...")}
             className="w-full pl-9 pr-3 py-2 text-sm bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
           />
         </div>
@@ -158,8 +159,8 @@ export const PatientsModule: React.FC = () => {
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No patients found"
-          description="No fictional patient records match your search query."
+          title={t("No patients found")}
+          description={t("No fictional patient records match your search query.")}
           actionLabel="Add Patient"
           onAction={openAdd}
         />
@@ -169,11 +170,11 @@ export const PatientsModule: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E8EFEA] text-xs font-semibold text-[#546860] bg-[#FAFDFB]">
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">MRN / Demographics</th>
-                  <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Active Queue</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">{t("Patient")}</th>
+                  <th className="py-3 px-4">{t("MRN / Demographics")}</th>
+                  <th className="py-3 px-4">{t("Contact")}</th>
+                  <th className="py-3 px-4">{t("Active Queue")}</th>
+                  <th className="py-3 px-4 text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -202,7 +203,7 @@ export const PatientsModule: React.FC = () => {
                           {p.mrn}
                         </div>
                         <div className="text-xs text-[#647870] tabular-nums">
-                          {p.age} yrs · {p.gender} · {p.bloodGroup}
+                          {p.age} {t("yrs ·")}{' '} {p.gender} · {p.bloodGroup}
                         </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -213,14 +214,14 @@ export const PatientsModule: React.FC = () => {
                         {activeToken ? (
                           <div>
                             <span className="font-mono text-xs font-semibold text-[#0F7655]">
-                              Token #{activeToken.tokenNumber}
+                              {t("Token #")}{activeToken.tokenNumber}
                             </span>
                             <div className="text-xs text-[#647870]">
                               {activeDoc?.name} · <StatusLabel status={activeToken.status} />
                             </div>
                           </div>
                         ) : (
-                          <span className="text-xs text-[#7A8E86]">Not queued</span>
+                          <span className="text-xs text-[#7A8E86]">{t("Not queued")}</span>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -228,7 +229,7 @@ export const PatientsModule: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setViewing(p)}
-                            title="View profile"
+                            title={t("View profile")}
                             aria-label={`View ${p.name}`}
                             className="p-2 rounded-lg text-[#546860] hover:text-[#10211B] hover:bg-[#ECF3EF]"
                           >
@@ -237,7 +238,7 @@ export const PatientsModule: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
-                            title="Edit patient"
+                            title={t("Edit patient")}
                             aria-label={`Edit ${p.name}`}
                             className="p-2 rounded-lg text-[#546860] hover:text-[#0F7655] hover:bg-[#ECF3EF]"
                           >
@@ -249,11 +250,11 @@ export const PatientsModule: React.FC = () => {
                               setWalkInPatient(p);
                               setWalkInDoctorId(state.doctors.find((d) => d.active)?.id ?? '');
                             }}
-                            title="Register walk-in"
+                            title={t("Register walk-in")}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg ml-1"
                           >
                             <Ticket className="w-3.5 h-3.5" />
-                            Walk-in
+                            {t("Walk-in")}
                           </button>
                         </div>
                       </td>
@@ -276,7 +277,7 @@ export const PatientsModule: React.FC = () => {
         <form onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Full Name *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Full Name *")}</label>
               <input
                 type="text"
                 required
@@ -286,7 +287,7 @@ export const PatientsModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Phone *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Phone *")}</label>
               <input
                 type="text"
                 required
@@ -297,18 +298,18 @@ export const PatientsModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Email</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Email")}</label>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="patient@demo-mail.org"
+                placeholder={t("patient@demo-mail.org")}
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">Age</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Age")}</label>
                 <input
                   type="number"
                   min={0}
@@ -319,7 +320,7 @@ export const PatientsModule: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">Gender</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Gender")}</label>
                 <select
                   value={form.gender}
                   onChange={(e) =>
@@ -327,13 +328,13 @@ export const PatientsModule: React.FC = () => {
                   }
                   className="w-full px-2 py-2 text-sm border border-[#D4DFD9] rounded-lg bg-white"
                 >
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                  <option value="Non-binary">Non-binary</option>
+                  <option value="Female">{t("Female")}</option>
+                  <option value="Male">{t("Male")}</option>
+                  <option value="Non-binary">{t("Non-binary")}</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">Blood</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Blood")}</label>
                 <select
                   value={form.bloodGroup}
                   onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })}
@@ -348,7 +349,7 @@ export const PatientsModule: React.FC = () => {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Date of Birth</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Date of Birth")}</label>
               <input
                 type="date"
                 value={form.dateOfBirth}
@@ -358,18 +359,18 @@ export const PatientsModule: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Emergency Contact
+                {t("Emergency Contact")}
               </label>
               <input
                 type="text"
                 value={form.emergencyContact}
                 onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })}
-                placeholder="Name · Phone"
+                placeholder={t("Name · Phone")}
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Address</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Address")}</label>
               <input
                 type="text"
                 value={form.address}
@@ -385,7 +386,7 @@ export const PatientsModule: React.FC = () => {
               onClick={() => setFormOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -416,19 +417,19 @@ export const PatientsModule: React.FC = () => {
             <div className="space-y-4 text-sm">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4 border-b border-[#E8EFEA]">
                 <div>
-                  <span className="text-xs text-[#647870] block">Phone</span>
+                  <span className="text-xs text-[#647870] block">{t("Phone")}</span>
                   <span className="font-mono text-[#10211B]">{viewing.phone}</span>
                 </div>
                 <div>
-                  <span className="text-xs text-[#647870] block">Email</span>
+                  <span className="text-xs text-[#647870] block">{t("Email")}</span>
                   <span className="text-[#10211B]">{viewing.email}</span>
                 </div>
                 <div>
-                  <span className="text-xs text-[#647870] block">Address</span>
+                  <span className="text-xs text-[#647870] block">{t("Address")}</span>
                   <span className="text-[#10211B]">{viewing.address || '—'}</span>
                 </div>
                 <div>
-                  <span className="text-xs text-[#647870] block">Emergency Contact</span>
+                  <span className="text-xs text-[#647870] block">{t("Emergency Contact")}</span>
                   <span className="text-[#10211B]">{viewing.emergencyContact || '—'}</span>
                 </div>
               </div>
@@ -438,14 +439,14 @@ export const PatientsModule: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F7655]">
-                      Upload Medical Document to Patient Record
+                      {t("Upload Medical Document to Patient Record")}
                     </h3>
                     <p className="text-[11px] text-[#546860]">
-                      PDF, JPG, or PNG · Saved to patient’s private vault with uploader identity &amp; timestamp.
+                      {t("PDF, JPG, or PNG · Saved to patient’s private vault with uploader identity & timestamp.")}
                     </p>
                   </div>
                   <span className="text-[11px] font-mono text-[#546860]">
-                    {patientDocs.length} file(s) on record
+                    {patientDocs.length} {t("file(s) on record")}
                   </span>
                 </div>
 
@@ -515,7 +516,7 @@ export const PatientsModule: React.FC = () => {
                     required
                     value={adminDocTitle}
                     onChange={(e) => setAdminDocTitle(e.target.value)}
-                    placeholder="Document title (e.g., Pathology Report)"
+                    placeholder={t("Document title (e.g., Pathology Report)")}
                     className="px-2.5 py-2 border border-[#D4DFD9] rounded-lg bg-white"
                   />
                   <select
@@ -523,8 +524,8 @@ export const PatientsModule: React.FC = () => {
                     onChange={(e) => setAdminDocRole(e.target.value as 'admin' | 'receptionist')}
                     className="px-2.5 py-2 border border-[#D4DFD9] rounded-lg bg-white"
                   >
-                    <option value="admin">Uploaded as Hospital Admin</option>
-                    <option value="receptionist">Uploaded as Front Desk Receptionist</option>
+                    <option value="admin">{t("Uploaded as Hospital Admin")}</option>
+                    <option value="receptionist">{t("Uploaded as Front Desk Receptionist")}</option>
                   </select>
                   <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2">
                     <input
@@ -576,7 +577,7 @@ export const PatientsModule: React.FC = () => {
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      Save Document
+                      {t("Save Document")}
                     </button>
                   </div>
                 </form>
@@ -593,7 +594,7 @@ export const PatientsModule: React.FC = () => {
                           </span>
                         </div>
                         <span className="text-[11px] text-[#546860] whitespace-nowrap">
-                          By {d.uploadedByRole ?? 'hospital'}
+                          {t("By")}{' '} {d.uploadedByRole ?? 'hospital'}
                         </span>
                       </div>
                     ))}
@@ -603,10 +604,10 @@ export const PatientsModule: React.FC = () => {
 
               <div>
                 <h3 className="text-xs font-semibold text-[#546860] mb-2">
-                  Appointments ({appts.length})
+                  {t("Appointments (")}{appts.length})
                 </h3>
                 {appts.length === 0 ? (
-                  <p className="text-xs text-[#7A8E86]">No appointments on file.</p>
+                  <p className="text-xs text-[#7A8E86]">{t("No appointments on file.")}</p>
                 ) : (
                   <div className="divide-y divide-[#ECF2EE] border border-[#E8EFEA] rounded-lg">
                     {appts.map((a) => {
@@ -615,7 +616,7 @@ export const PatientsModule: React.FC = () => {
                         <div key={a.id} className="px-3 py-2 flex items-center justify-between gap-2">
                           <div>
                             <div className="font-medium text-[#10211B]">
-                              {doc?.name} · {a.date} at {a.timeSlot}
+                              {doc?.name} · {a.date} {t("at")}{' '} {a.timeSlot}
                             </div>
                             <div className="text-xs text-[#647870]">{a.reason}</div>
                           </div>
@@ -629,10 +630,10 @@ export const PatientsModule: React.FC = () => {
 
               <div>
                 <h3 className="text-xs font-semibold text-[#546860] mb-2">
-                  Queue Token History ({queues.length})
+                  {t("Queue Token History (")}{queues.length})
                 </h3>
                 {queues.length === 0 ? (
-                  <p className="text-xs text-[#7A8E86]">No queue visits recorded today.</p>
+                  <p className="text-xs text-[#7A8E86]">{t("No queue visits recorded today.")}</p>
                 ) : (
                   <div className="divide-y divide-[#ECF2EE] border border-[#E8EFEA] rounded-lg">
                     {queues.map((q) => {
@@ -641,7 +642,7 @@ export const PatientsModule: React.FC = () => {
                         <div key={q.id} className="px-3 py-2 flex items-center justify-between gap-2">
                           <div>
                             <span className="font-mono font-semibold text-[#0F7655]">
-                              Token #{q.tokenNumber}
+                              {t("Token #")}{q.tokenNumber}
                             </span>{' '}
                             · {doc?.name} ({q.type})
                           </div>
@@ -662,13 +663,13 @@ export const PatientsModule: React.FC = () => {
         open={Boolean(walkInPatient)}
         onClose={() => setWalkInPatient(null)}
         title={`Register Walk-in — ${walkInPatient?.name ?? ''}`}
-        subtitle="Generates an immediate queue token for the selected doctor"
+        subtitle={t("Generates an immediate queue token for the selected doctor")}
         maxWidth="md"
       >
         <form onSubmit={handleQuickWalkIn} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Assign to Doctor *
+              {t("Assign to Doctor *")}
             </label>
             <select
               value={walkInDoctorId}
@@ -688,7 +689,7 @@ export const PatientsModule: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#3C5048] mb-1">Visit Reason</label>
+            <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Visit Reason")}</label>
             <input
               type="text"
               value={walkInReason}
@@ -702,13 +703,13 @@ export const PatientsModule: React.FC = () => {
               onClick={() => setWalkInPatient(null)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Generate Queue Token
+              {t("Generate Queue Token")}
             </button>
           </div>
         </form>

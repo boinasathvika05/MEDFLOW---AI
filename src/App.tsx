@@ -21,6 +21,8 @@ import {
   PortalLoginTarget,
   ROLE_TO_LOGIN_TARGET,
 } from './services/rbacPolicy';
+import { t } from './i18n';
+import { LanguageSwitcher } from './i18n/LanguageSwitcher';
 
 const MediFlowRouter: React.FC = () => {
   const { session, authInitializing, demoDashboardOpen, logout } = useMediFlow();
@@ -94,7 +96,7 @@ const MediFlowRouter: React.FC = () => {
         <AuroraBackground />
         <div className="relative z-10 text-center space-y-3">
           <div className="w-10 h-10 border-2 border-sky-200 border-t-[#2584F0] rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-medium text-slate-700">Verifying your secure session…</p>
+          <p className="text-xs font-medium text-slate-700">{t("Verifying your secure session…")}</p>
         </div>
       </div>
     );
@@ -137,6 +139,9 @@ export default function App() {
     <MediFlowProvider>
       <MediFlowRouter />
       <DemoWorkflowBar />
+      <div style={{ position: 'fixed', top: 8, right: 8, zIndex: 70, opacity: 0.92 }}>
+        <LanguageSwitcher className="mf-input text-xs" />
+      </div>
       <ToastStack />
     </MediFlowProvider>
   );

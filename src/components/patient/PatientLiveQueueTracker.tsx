@@ -24,6 +24,7 @@ import {
 import { formatRelativeTime, formatTimeShort } from '../../utils/queueCalculations';
 import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
 import { Confetti } from '../ui/Confetti';
+import { t } from '../../i18n';
 
 interface PatientLiveQueueTrackerProps {
   onNavigateTab: (tab: PatientTab) => void;
@@ -38,14 +39,14 @@ function getTokenStateBadge(item: AnonymizedQueueTokenItem): {
   if (item.isCurrentPatient) {
     if (item.status === 'in-consultation') {
       return {
-        label: 'In Consultation (You)',
+        label: t("In Consultation (You)"),
         textClass: 'text-[#15803D] font-bold',
         rowClass: 'bg-[#F0FDF4] border-[#86EFAC]',
       };
     }
     if (item.status === 'called') {
       return {
-        label: 'Called Now (You)',
+        label: t("Called Now (You)"),
         textClass: 'text-[#1D4ED8] font-bold',
         rowClass: 'bg-[#EFF6FF] border-[#60A5FA]',
       };
@@ -60,25 +61,25 @@ function getTokenStateBadge(item: AnonymizedQueueTokenItem): {
   switch (item.status) {
     case 'in-consultation':
       return {
-        label: 'In Consultation',
+        label: t("In Consultation"),
         textClass: 'text-[#16A34A] font-semibold',
         rowClass: 'bg-white border-slate-200',
       };
     case 'called':
       return {
-        label: 'Called',
+        label: t("Called"),
         textClass: 'text-[#2563EB] font-semibold',
         rowClass: 'bg-white border-slate-200',
       };
     case 'next':
       return {
-        label: 'Next',
+        label: t("Next"),
         textClass: 'text-[#D97706] font-semibold',
         rowClass: 'bg-white border-slate-200',
       };
     default:
       return {
-        label: 'Waiting',
+        label: t("Waiting"),
         textClass: 'text-slate-500 font-medium',
         rowClass: 'bg-white border-slate-200',
       };
@@ -151,7 +152,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
     return (
       <div className="bg-white border border-red-200 rounded-2xl p-8 text-center space-y-3 shadow-xs">
         <AlertCircle className="w-8 h-8 text-[#DC2626] mx-auto" />
-        <h2 className="text-base font-bold text-[#0F172A]">Queue Access Restricted</h2>
+        <h2 className="text-base font-bold text-[#0F172A]">{t("Queue Access Restricted")}</h2>
         <p className="text-sm text-slate-600 max-w-md mx-auto">
           {authResult.error ?? 'Sign in with your Patient account to track your live queue status.'}
         </p>
@@ -165,13 +166,13 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            My Live Department Queue · Privacy Protected
+            {t("My Live Department Queue · Privacy Protected")}
           </p>
           <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
-            Live Queue Tracker
+            {t("Live Queue Tracker")}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Syncs automatically whenever reception checks patients in or your doctor advances the consultation queue.
+            {t("Syncs automatically whenever reception checks patients in or your doctor advances the consultation queue.")}
           </p>
         </div>
         <button
@@ -218,13 +219,13 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                 </div>
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-100">
-                    It&apos;s Your Turn! · Proceed to {view.roomNumber}
+                    {t("It's Your Turn! · Proceed to")}{' '} {view.roomNumber}
                   </p>
                   <p className="text-lg font-display font-bold mt-0.5">
                     {view.calloutMessage ?? QUEUE_CALLED_MESSAGE}
                   </p>
                   <p className="text-xs text-emerald-50 mt-1">
-                    Token {view.queueNumber} · {view.doctorName} · {view.departmentName} ({view.branchName})
+                    {t("Token")}{' '} {view.queueNumber} · {view.doctorName} · {view.departmentName} ({view.branchName})
                   </p>
                 </div>
               </div>
@@ -235,7 +236,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[#15803D] text-xs font-bold shrink-0 self-start sm:self-center shadow-xs hover:bg-emerald-50 transition-colors"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  Directions to {view.roomNumber}
+                  {t("Directions to")}{' '} {view.roomNumber}
                 </button>
               )}
             </motion.div>
@@ -252,7 +253,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               <Bell className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
-                  Approaching Your Turn
+                  {t("Approaching Your Turn")}
                 </p>
                 <p className="text-sm font-semibold text-[#78350F] mt-0.5">
                   {view.calloutMessage ?? QUEUE_APPROACHING_MESSAGE}
@@ -269,7 +270,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               <PauseCircle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#B45309]">
-                  Queue Temporarily Paused
+                  {t("Queue Temporarily Paused")}
                 </p>
                 <p className="text-sm font-medium text-[#78350F] mt-0.5">{view.calloutMessage}</p>
               </div>
@@ -284,7 +285,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               <Stethoscope className="w-5 h-5 text-[#2563EB] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                  In Consultation
+                  {t("In Consultation")}
                 </p>
                 <p className="text-sm font-semibold mt-0.5">{view.calloutMessage}</p>
               </div>
@@ -299,7 +300,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               <CheckCircle2 className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#16A34A]">
-                  Consultation Completed
+                  {t("Consultation Completed")}
                 </p>
                 <p className="text-sm font-semibold mt-0.5">{view.calloutMessage}</p>
               </div>
@@ -325,7 +326,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                 <span className="font-mono text-[#2563EB] font-medium">{view.sessionLabel}</span>
               </div>
               <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                Updated {formatTimeShort(view.lastUpdated)} ({formatRelativeTime(view.lastUpdated)})
+                {t("Updated")}{' '} {formatTimeShort(view.lastUpdated)} ({formatRelativeTime(view.lastUpdated)})
               </div>
             </div>
 
@@ -364,18 +365,18 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                     </span>
                     {view.delayMinutes > 0 && (
                       <span className="font-semibold text-[#D97706]">
-                        · Doctor delay +{view.delayMinutes} min ({view.delayReason ?? 'Schedule variance'})
+                        {t("· Doctor delay +")}{view.delayMinutes} {t("min (")}{view.delayReason ?? 'Schedule variance'})
                       </span>
                     )}
                     {view.delayMinutes === 0 && !view.isPaused && view.status !== 'completed' && (
-                      <span className="font-semibold text-[#16A34A]">· Running on schedule</span>
+                      <span className="font-semibold text-[#16A34A]">{t("· Running on schedule")}</span>
                     )}
                   </div>
 
                   {/* Queue Progress Bar */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-500">Queue Progress</span>
+                      <span className="font-medium text-slate-500">{t("Queue Progress")}</span>
                       <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
                         {view.progressPercent}%
                       </span>
@@ -398,39 +399,39 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   <div className="p-4 rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1D4ED8]">
-                        Your Queue Token
+                        {t("Your Queue Token")}
                       </p>
                       <p className="text-4xl sm:text-5xl font-mono font-bold text-[#0F172A] tracking-tight tabular-nums mt-0.5">
                         {view.queueNumber}
                       </p>
                     </div>
                     <div className="text-left sm:text-right">
-                      <p className="text-[11px] font-medium text-slate-500">Live Status</p>
+                      <p className="text-[11px] font-medium text-slate-500">{t("Live Status")}</p>
                       <StatusLabel
                         status={view.extendedStatus}
                         className="text-sm uppercase tracking-wide mt-0.5 block"
                       />
                       <p className="text-[11px] font-mono text-slate-500 mt-1 tabular-nums">
-                        Now Serving: <strong className="text-[#0F172A]">{view.nowServingQueueNumber ?? 'Open'}</strong>
+                        {t("Now Serving:")}{' '} <strong className="text-[#0F172A]">{view.nowServingQueueNumber ?? 'Open'}</strong>
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80">
-                      <p className="text-[11px] font-medium text-slate-500">Position</p>
+                      <p className="text-[11px] font-medium text-slate-500">{t("Position")}</p>
                       <p className="text-xl font-mono font-bold text-[#0F172A] tabular-nums mt-0.5">
                         {view.queuePosition > 0 ? `#${view.queuePosition}` : 'Active'}
                       </p>
                     </div>
                     <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80">
-                      <p className="text-[11px] font-medium text-slate-500">Ahead of You</p>
+                      <p className="text-[11px] font-medium text-slate-500">{t("Ahead of You")}</p>
                       <p className="text-xl font-mono font-bold text-[#2563EB] tabular-nums mt-0.5">
                         {view.patientsAhead}
                       </p>
                     </div>
                     <div className="p-3 rounded-xl bg-[#F8FAFC] border border-slate-200/80">
-                      <p className="text-[11px] font-medium text-slate-500">Est. Wait</p>
+                      <p className="text-[11px] font-medium text-slate-500">{t("Est. Wait")}</p>
                       <p className="text-xl font-mono font-bold text-[#0F172A] tabular-nums mt-0.5">
                         {view.status === 'completed'
                           ? 'Done'
@@ -450,16 +451,16 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-display font-bold text-[#0F172A] flex items-center gap-2">
                     <ListOrdered className="w-4 h-4 text-[#2563EB]" />
-                    Live Department Queue Sequence ({view.activeQueueTokens.length} active)
+                    {t("Live Department Queue Sequence (")}{view.activeQueueTokens.length} {t("active)")}
                   </h3>
                   <span className="text-[11px] text-slate-500">
-                    Token numbers only · Completed &amp; cancelled patients removed automatically
+                    {t("Token numbers only · Completed & cancelled patients removed automatically")}
                   </span>
                 </div>
 
                 {view.activeQueueTokens.length === 0 ? (
                   <div className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs text-slate-500">
-                    No active tokens remain in this session.
+                    {t("No active tokens remain in this session.")}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -476,10 +477,10 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                             </span>
                             <div className="min-w-0">
                               <p className="text-sm font-mono font-bold text-[#0F172A] tabular-nums">
-                                Token {item.tokenNumber}
+                                {t("Token")}{' '} {item.tokenNumber}
                                 {item.isCurrentPatient && (
                                   <span className="ml-2 font-sans text-xs font-bold text-[#2563EB]">
-                                    (Your Token)
+                                    {t("(Your Token)")}
                                   </span>
                                 )}
                               </p>
@@ -510,11 +511,11 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                   <div className="text-xs text-slate-600 flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
                     <span>
-                      Privacy Protected: Only anonymized queue tokens are shown — no other patient names or medical details are exposed.
+                      {t("Privacy Protected: Only anonymized queue tokens are shown — no other patient names or medical details are exposed.")}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 pl-5.5">
-                    Dynamic consultation pace (~{view.effectiveConsultationMinutes} min/patient) recalculates automatically as consultations finish or delays occur.
+                    {t("Dynamic consultation pace (~")}{view.effectiveConsultationMinutes} {t("min/patient) recalculates automatically as consultations finish or delays occur.")}
                   </p>
                 </div>
 
@@ -525,7 +526,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold shrink-0 self-start sm:self-auto shadow-xs transition-colors"
                   >
                     <MapPin className="w-3.5 h-3.5" />
-                    Directions to {view.roomNumber}
+                    {t("Directions to")}{' '} {view.roomNumber}
                   </button>
                 )}
               </div>
@@ -538,14 +539,14 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
                 <h3 className="text-sm font-display font-bold text-[#0F172A] flex items-center gap-2">
                   <Bell className="w-4 h-4 text-[#2563EB]" />
-                  Live Queue Alerts
+                  {t("Live Queue Alerts")}
                 </h3>
                 <button
                   type="button"
                   onClick={() => onNavigateTab('notifications')}
                   className="text-xs font-semibold text-[#2563EB] hover:underline"
                 >
-                  All Notifications →
+                  {t("All Notifications →")}
                 </button>
               </div>
               <div className="divide-y divide-slate-100">
@@ -562,7 +563,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                         <span>{notif.title}</span>
                         {!notif.read && (
                           <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-                            · New
+                            {t("· New")}
                           </span>
                         )}
                       </p>
@@ -582,7 +583,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
                           <>
                             <span>·</span>
                             <span className="font-mono text-[#2563EB] font-semibold">
-                              Token {notif.tokenNumber}
+                              {t("Token")}{' '} {notif.tokenNumber}
                             </span>
                           </>
                         )}
@@ -604,7 +605,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
             <Clock className="w-6 h-6" />
           </div>
           <h2 className="text-base font-display font-bold text-[#0F172A]">
-            No Active Queue Entry Yet
+            {t("No Active Queue Entry Yet")}
           </h2>
           <p className="text-sm text-slate-500 max-w-md mx-auto">
             {authResult.pendingBookedCount > 0
@@ -617,14 +618,14 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
               onClick={() => onNavigateTab('appointments')}
               className="px-4 py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold transition-colors"
             >
-              View My Appointments
+              {t("View My Appointments")}
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('booking')}
               className="px-4 py-2.5 rounded-xl border border-slate-200 text-[#0F172A] text-xs font-semibold hover:bg-slate-50 transition-colors"
             >
-              Book Appointment
+              {t("Book Appointment")}
             </button>
           </div>
         </div>

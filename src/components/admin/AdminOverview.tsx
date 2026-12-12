@@ -28,6 +28,7 @@ import {
 } from '../../utils/queueCalculations';
 import { DoctorAvatar, StatusLabel } from '../shared/UIPrimitives';
 import { LiveWaitingListDashboard } from './LiveQueuesModule';
+import { t } from '../../i18n';
 
 interface AdminOverviewProps {
   onNavigate: (tab: AdminTab) => void;
@@ -98,13 +99,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Hospital Command Center · {activeHospital.name}
+            {t("Hospital Command Center ·")}{' '} {activeHospital.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Live Hospital Operations Overview
+            {t("Live Hospital Operations Overview")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Real-time queue throughput, appointment check-ins, walk-ins, bed capacity, surgeries, and diagnostics across {activeBranch.name}.
+            {t("Real-time queue throughput, appointment check-ins, walk-ins, bed capacity, surgeries, and diagnostics across")}{' '} {activeBranch.name}.
           </p>
         </div>
 
@@ -115,7 +116,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold transition-colors"
           >
             <Ticket className="w-3.5 h-3.5" />
-            Live Queue Board
+            {t("Live Queue Board")}
           </button>
           <button
             type="button"
@@ -123,7 +124,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DCE5E0] bg-white hover:bg-[#F6F9F7] text-[#10211B] text-xs font-semibold"
           >
             <UserPlus className="w-3.5 h-3.5 text-[#0F7655]" />
-            Register Walk-in
+            {t("Register Walk-in")}
           </button>
         </div>
       </div>
@@ -131,14 +132,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
       {/* Interactive Scope Filter Bar */}
       <div className="bg-white border border-[#DCE5E0] rounded-xl p-3.5 flex flex-wrap items-center gap-3 text-xs">
         <span className="font-semibold text-[#546860] uppercase tracking-wider text-[11px]">
-          Command Filters:
+          {t("Command Filters:")}
         </span>
         <select
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value)}
           className="px-3 py-1.5 rounded-lg border border-[#DCE5E0] bg-[#F6F9F7] font-medium text-[#10211B]"
         >
-          <option value="all">All Branches ({allBranches.length})</option>
+          <option value="all">{t("All Branches (")}{allBranches.length})</option>
           {allBranches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.hospitalName} — {b.name}
@@ -151,7 +152,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           onChange={(e) => setDeptFilter(e.target.value)}
           className="px-3 py-1.5 rounded-lg border border-[#DCE5E0] bg-[#F6F9F7] font-medium text-[#10211B]"
         >
-          <option value="all">All Departments ({state.departments.length})</option>
+          <option value="all">{t("All Departments (")}{state.departments.length})</option>
           {state.departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -164,7 +165,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           onChange={(e) => setDoctorFilter(e.target.value)}
           className="px-3 py-1.5 rounded-lg border border-[#DCE5E0] bg-[#F6F9F7] font-medium text-[#10211B]"
         >
-          <option value="all">All Doctors ({state.doctors.length})</option>
+          <option value="all">{t("All Doctors (")}{state.doctors.length})</option>
           {state.doctors.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -182,7 +183,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
             }}
             className="text-xs font-semibold text-[#0F7655] hover:underline ml-auto"
           >
-            Reset Filters
+            {t("Reset Filters")}
           </button>
         )}
       </div>
@@ -205,9 +206,9 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 flex items-center justify-between transition-colors"
         >
           <div>
-            <p className="text-xs text-[#546860]">Bed Occupancy</p>
+            <p className="text-xs text-[#546860]">{t("Bed Occupancy")}</p>
             <p className="text-lg font-bold text-[#10211B] tabular-nums mt-0.5">
-              {scopedMetrics.availableBeds} available
+              {scopedMetrics.availableBeds} {t("available")}
               <span className="text-xs font-normal text-[#546860]"> / {scopedMetrics.totalBeds}</span>
             </p>
           </div>
@@ -220,9 +221,9 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 flex items-center justify-between transition-colors"
         >
           <div>
-            <p className="text-xs text-[#546860]">Admissions &amp; Surgeries</p>
+            <p className="text-xs text-[#546860]">{t("Admissions & Surgeries")}</p>
             <p className="text-lg font-bold text-[#10211B] tabular-nums mt-0.5">
-              {scopedMetrics.activeAdmissions} inpatient · {scopedMetrics.surgeriesToday} OT
+              {scopedMetrics.activeAdmissions} {t("inpatient ·")}{' '} {scopedMetrics.surgeriesToday} {t("OT")}
             </p>
           </div>
           <Activity className="w-5 h-5 text-[#0F7655]" />
@@ -234,9 +235,9 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 flex items-center justify-between transition-colors"
         >
           <div>
-            <p className="text-xs text-[#546860]">Pending Lab Tests</p>
+            <p className="text-xs text-[#546860]">{t("Pending Lab Tests")}</p>
             <p className="text-lg font-bold text-[#10211B] tabular-nums mt-0.5">
-              {scopedMetrics.pendingLabOrders} active
+              {scopedMetrics.pendingLabOrders} {t("active")}
             </p>
           </div>
           <FlaskConical className="w-5 h-5 text-[#0F7655]" />
@@ -248,9 +249,9 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           className="text-left bg-white border border-[#DCE5E0] hover:border-[#0F7655] rounded-xl p-4 flex items-center justify-between transition-colors"
         >
           <div>
-            <p className="text-xs text-[#546860]">Pharmacy Queue</p>
+            <p className="text-xs text-[#546860]">{t("Pharmacy Queue")}</p>
             <p className="text-lg font-bold text-[#10211B] tabular-nums mt-0.5">
-              {scopedMetrics.pendingPharmacyOrders} orders
+              {scopedMetrics.pendingPharmacyOrders} {t("orders")}
             </p>
           </div>
           <Pill className="w-5 h-5 text-[#0F7655]" />
@@ -265,21 +266,21 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-[#92400E] flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4" />
-                  Queue Congestion &amp; Delay Alerts ({congestionAlerts.length})
+                  {t("Queue Congestion & Delay Alerts (")}{congestionAlerts.length})
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate('queues')}
                   className="text-xs font-semibold text-[#92400E] hover:underline"
                 >
-                  Manage Queues →
+                  {t("Manage Queues →")}
                 </button>
               </div>
               <div className="space-y-1.5">
                 {congestionAlerts.map((snap) => (
                   <p key={snap.doctor.id} className="text-xs text-[#78350F]">
                     <strong>{snap.doctor.name}</strong> ({snap.doctor.roomNumber}):{' '}
-                    {snap.waitingEntries.length} waiting
+                    {snap.waitingEntries.length} {t("waiting")}
                     {snap.meta.delayMinutes > 0
                       ? ` · Delayed +${snap.meta.delayMinutes}m (${snap.meta.delayReason ?? 'Schedule variance'})`
                       : ' · High queue volume'}
@@ -294,14 +295,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-[#0B5D43] flex items-center gap-1.5">
                   <CalendarCheck className="w-4 h-4" />
-                  Scheduled Appointments Awaiting Reception Check-in ({pendingCheckIns.length})
+                  {t("Scheduled Appointments Awaiting Reception Check-in (")}{pendingCheckIns.length})
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate('appointments')}
                   className="text-xs font-semibold text-[#0F7655] hover:underline"
                 >
-                  Open Reception Desk →
+                  {t("Open Reception Desk →")}
                 </button>
               </div>
               <div className="space-y-1">
@@ -310,7 +311,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
                   const doc = state.doctors.find((d) => d.id === apt.doctorId);
                   return (
                     <p key={apt.id} className="text-xs text-[#0B5D43]">
-                      <strong>{pat?.name}</strong> ({apt.bookingCode} · {apt.timeSlot}) — {doc?.name} · Ready for manual check-in.
+                      <strong>{pat?.name}</strong> ({apt.bookingCode} · {apt.timeSlot}) — {doc?.name} {t("· Ready for manual check-in.")}
                     </p>
                   );
                 })}
@@ -327,16 +328,16 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold text-[#10211B]">
-                Department-Wise Live Patient Volume
+                {t("Department-Wise Live Patient Volume")}
               </h2>
-              <p className="text-xs text-[#546860]">Waiting vs. In Consultation vs. Completed today</p>
+              <p className="text-xs text-[#546860]">{t("Waiting vs. In Consultation vs. Completed today")}</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('analytics')}
               className="text-xs font-semibold text-[#0F7655] hover:underline inline-flex items-center gap-1"
             >
-              Full Analytics <ArrowRight className="w-3.5 h-3.5" />
+              {t("Full Analytics")}{' '} <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
           <div className="h-64 w-full">
@@ -364,13 +365,13 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
         <div className="xl:col-span-5 bg-white border border-[#DCE5E0] rounded-xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-semibold text-[#10211B]">Live Doctor Queues</h2>
+              <h2 className="text-base font-semibold text-[#10211B]">{t("Live Doctor Queues")}</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('queues')}
                 className="text-xs font-semibold text-[#0F7655] hover:underline"
               >
-                Control All
+                {t("Control All")}
               </button>
             </div>
             <div className="divide-y divide-[#EDF2EF]">
@@ -399,7 +400,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
                         {snap.currentEntry ? `Serving ${snap.currentEntry.tokenNumber}` : 'Room Idle'}
                       </p>
                       <p className="text-[11px] text-[#546860] tabular-nums">
-                        {snap.waitingEntries.length} waiting · ~{snap.estimatedNewWaitMinutes}m
+                        {snap.waitingEntries.length} {t("waiting · ~")}{snap.estimatedNewWaitMinutes}m
                       </p>
                     </div>
                   </div>
@@ -414,14 +415,14 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate }) => {
       <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[#10211B]">
-            Recent Multi-Department Activity &amp; Simulated Alerts
+            {t("Recent Multi-Department Activity & Simulated Alerts")}
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('notifications')}
             className="text-xs font-semibold text-[#0F7655] hover:underline"
           >
-            View Notification Centre
+            {t("View Notification Centre")}
           </button>
         </div>
         <div className="divide-y divide-[#EDF2EF]">

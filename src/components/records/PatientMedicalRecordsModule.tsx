@@ -31,6 +31,7 @@ import {
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 import { Paginated } from '../ui/Pagination';
 import { FileReadProgress } from '../ui/FileReadProgress';
+import { t } from '../../i18n';
 
 interface EphemeralCodeBanner {
   requestId: string;
@@ -272,9 +273,9 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
   const handleCopyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      notifyToast('Authorization code copied to clipboard', 'info');
+      notifyToast(t("Authorization code copied to clipboard"), 'info');
     } catch {
-      notifyToast('Select and copy the authorization code manually', 'info');
+      notifyToast(t("Select and copy the authorization code manually"), 'info');
     }
   };
 
@@ -300,13 +301,13 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Patient-Controlled Private Health Vault
+            {t("Patient-Controlled Private Health Vault")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            My Medical Records &amp; Document Access Control
+            {t("My Medical Records & Document Access Control")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Your medical documents are private by default. Doctors can view approved categories only after you approve a request and share a one-time authorization code.
+            {t("Your medical documents are private by default. Doctors can view approved categories only after you approve a request and share a one-time authorization code.")}
           </p>
         </div>
         <button
@@ -318,7 +319,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap"
         >
           <Upload className="w-4 h-4" />
-          Upload Medical Document
+          {t("Upload Medical Document")}
         </button>
       </div>
 
@@ -358,13 +359,13 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[11px] uppercase tracking-wider font-semibold text-[#A7E6CE]">
-                One-Time Patient Authorization Code Generated
+                {t("One-Time Patient Authorization Code Generated")}
               </p>
               <h2 className="text-base font-bold mt-0.5">
-                Share this authorization code with your doctor to retrieve the documents you approved.
+                {t("Share this authorization code with your doctor to retrieve the documents you approved.")}
               </h2>
               <p className="text-xs text-[#D3F1E5] mt-1">
-                Authorized for <strong>{ephemeralCode.doctorName}</strong> · Categories:{' '}
+                {t("Authorized for")}{' '} <strong>{ephemeralCode.doctorName}</strong> {t("· Categories:")}{' '}
                 <strong>{ephemeralCode.approvedCategories.join(', ')}</strong>
               </p>
             </div>
@@ -374,7 +375,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                   ? `Expires in ${Math.floor(remainingCodeSeconds / 60)}m ${String(remainingCodeSeconds % 60).padStart(2, '0')}s`
                   : 'EXPIRED'}
               </div>
-              <div className="text-[11px] text-[#D3F1E5]">Single-use · Stored as SHA-256 hash only</div>
+              <div className="text-[11px] text-[#D3F1E5]">{t("Single-use · Stored as SHA-256 hash only")}</div>
             </div>
           </div>
 
@@ -389,7 +390,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white text-[#0B4F39] hover:bg-[#ECF6F2] rounded-lg"
               >
                 <Copy className="w-3.5 h-3.5" />
-                Copy Code
+                {t("Copy Code")}
               </button>
               <button
                 type="button"
@@ -400,14 +401,14 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#7F1D1D] text-white hover:bg-[#991B1B] rounded-lg"
               >
                 <XCircle className="w-3.5 h-3.5" />
-                Cancel Authorization
+                {t("Cancel Authorization")}
               </button>
               <button
                 type="button"
                 onClick={() => setEphemeralCode(null)}
                 className="px-2.5 py-1.5 text-xs font-medium text-[#D3F1E5] hover:text-white"
               >
-                Hide
+                {t("Hide")}
               </button>
             </div>
           </div>
@@ -421,12 +422,12 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="bg-[#0F7655] text-white rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-[#CBEFE1] font-semibold">
-                Waitless Turn Digital Patient ID
+                {t("Waitless Turn Digital Patient ID")}
               </p>
               <h2 className="text-xl font-bold mt-1">{patient.name}</h2>
               <p className="text-xs text-[#D9F2E7] mt-0.5">
-                MRN: <span className="font-mono font-bold">{patient.mrn}</span> · Blood{' '}
-                {patient.bloodGroup} · DOB {patient.dateOfBirth}
+                {t("MRN:")}{' '} <span className="font-mono font-bold">{patient.mrn}</span> {t("· Blood")}{' '}
+                {patient.bloodGroup} {t("· DOB")}{' '} {patient.dateOfBirth}
               </p>
             </div>
             <div className="text-right text-xs text-[#D9F2E7]">
@@ -446,7 +447,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                   : 'bg-white border border-[#DCE5E0] text-[#4C6058] hover:bg-[#F1F6F3]'
               }`}
             >
-              All Categories ({myDocuments.length})
+              {t("All Categories (")}{myDocuments.length})
             </button>
             {ALL_MEDICAL_DOCUMENT_CATEGORIES.map((cat) => {
               const count = myDocuments.filter(
@@ -474,17 +475,17 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#10211B] flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[#0F7655]" />
-                Private Medical Records ({filteredDocuments.length})
+                {t("Private Medical Records (")}{filteredDocuments.length})
               </h3>
               <span className="text-[11px] text-[#546860] flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-[#0F7655]" />
-                Private by default · Patient-only unless authorized
+                {t("Private by default · Patient-only unless authorized")}
               </span>
             </div>
             <div className="divide-y divide-[#EDF2EF]">
               {filteredDocuments.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#546860]">
-                  No medical documents found in this category. Upload PDF, JPG, or PNG records using the button above.
+                  {t("No medical documents found in this category. Upload PDF, JPG, or PNG records using the button above.")}
                 </div>
               ) : (
                 <Paginated items={filteredDocuments} pageSize={8}>{(pageItems) => pageItems.map((doc) => {
@@ -500,14 +501,14 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                           <span className="text-[11px] font-mono text-[#546860]">{doc.id}</span>
                         </div>
                         <div className="text-xs text-[#0F7655] font-medium">
-                          {normCat} · Document Date: {doc.date}
+                          {normCat} {t("· Document Date:")}{' '} {doc.date}
                           {doc.uploadedAt &&
                             ` · Uploaded: ${new Date(doc.uploadedAt).toLocaleDateString()}`}
                         </div>
                         <p className="text-xs text-[#546860]">{doc.summary}</p>
                         <div className="text-[11px] text-[#647870] flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
                           <span>
-                            Uploaded by: <strong>{doc.uploadedByName ?? doc.issuedBy}</strong> (
+                            {t("Uploaded by:")}{' '} <strong>{doc.uploadedByName ?? doc.issuedBy}</strong> (
                             {doc.uploadedByRole ?? 'hospital'})
                           </span>
                           {doc.fileName && (
@@ -524,7 +525,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          Preview
+                          {t("Preview")}
                         </button>
                         <button
                           type="button"
@@ -532,7 +533,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#3C5048] bg-[#F1F6F3] hover:bg-[#E2ECE7] rounded-lg"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          Download
+                          {t("Download")}
                         </button>
                       </div>
                     </div>
@@ -546,7 +547,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-5 space-y-4">
             <h3 className="text-sm font-semibold text-[#10211B] flex items-center gap-2">
               <Users className="w-4 h-4 text-[#0F7655]" />
-              Authorized Family &amp; Caregivers ({patient.caregivers.length})
+              {t("Authorized Family & Caregivers (")}{patient.caregivers.length})
             </h3>
             <div className="divide-y divide-[#EDF2EF]">
               {patient.caregivers.map((cg) => (
@@ -556,7 +557,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                       {cg.name} ({cg.relation})
                     </p>
                     <p className="text-[#546860]">
-                      {cg.phone} · Queue Updates: {cg.canViewQueue ? 'Allowed' : 'Off'} · Documents:{' '}
+                      {cg.phone} {t("· Queue Updates:")}{' '} {cg.canViewQueue ? 'Allowed' : 'Off'} {t("· Documents:")}{' '}
                       {cg.canViewDocuments ? 'Allowed' : 'Off'}
                     </p>
                   </div>
@@ -565,7 +566,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                     onClick={() => removeCaregiver(patient.id, cg.id)}
                     className="text-xs font-semibold text-[#B91C1C] hover:underline"
                   >
-                    Revoke
+                    {t("Revoke")}
                   </button>
                 </div>
               ))}
@@ -590,28 +591,28 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 type="text"
                 value={cgName}
                 onChange={(e) => setCgName(e.target.value)}
-                placeholder="Caregiver Name"
+                placeholder={t("Caregiver Name")}
                 className="px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg"
               />
               <input
                 type="text"
                 value={cgRelation}
                 onChange={(e) => setCgRelation(e.target.value)}
-                placeholder="Relation"
+                placeholder={t("Relation")}
                 className="px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg"
               />
               <input
                 type="text"
                 value={cgPhone}
                 onChange={(e) => setCgPhone(e.target.value)}
-                placeholder="Phone"
+                placeholder={t("Phone")}
                 className="px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg"
               />
               <button
                 type="submit"
                 className="px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
-                Authorize Caregiver
+                {t("Authorize Caregiver")}
               </button>
             </form>
           </div>
@@ -625,21 +626,21 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-[#10211B] uppercase tracking-wide">
-                  Document Access Requests
+                  {t("Document Access Requests")}
                 </h2>
                 <p className="text-xs text-[#546860] mt-0.5">
-                  Review doctor requests, choose specific categories to share, or reject access.
+                  {t("Review doctor requests, choose specific categories to share, or reject access.")}
                 </p>
               </div>
               <span className="text-xs font-semibold text-[#0F7655]">
-                {pendingCount} pending approval
+                {pendingCount} {t("pending approval")}
               </span>
             </div>
 
             <div className="divide-y divide-[#EDF2EF]">
               {myRequests.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#546860]">
-                  No doctors have requested access to your medical documents yet.
+                  {t("No doctors have requested access to your medical documents yet.")}
                 </div>
               ) : (
                 <Paginated items={myRequests} pageSize={6}>{(pageItems) => pageItems.map((req) => {
@@ -659,7 +660,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             </span>
                           </div>
                           <div className="text-xs text-[#647870] mt-0.5 font-mono">
-                            Request ID: {req.id} · Requested:{' '}
+                            {t("Request ID:")}{' '} {req.id} {t("· Requested:")}{' '}
                             {new Date(req.createdAt).toLocaleString()}
                           </div>
                         </div>
@@ -668,24 +669,24 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
 
                       <div className="bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg p-3 text-xs space-y-1.5">
                         <div>
-                          <span className="font-semibold text-[#3C5048]">Requested Categories: </span>
+                          <span className="font-semibold text-[#3C5048]">{t("Requested Categories:")}{' '} </span>
                           <span className="text-[#10211B]">{req.requestedCategories.join(', ')}</span>
                         </div>
                         {req.approvedCategories.length > 0 && (
                           <div>
-                            <span className="font-semibold text-[#0F7655]">Approved Categories: </span>
+                            <span className="font-semibold text-[#0F7655]">{t("Approved Categories:")}{' '} </span>
                             <span className="text-[#0B5D43] font-medium">
                               {req.approvedCategories.join(', ')}
                             </span>
                           </div>
                         )}
                         <div>
-                          <span className="font-semibold text-[#3C5048]">Clinical Reason: </span>
+                          <span className="font-semibold text-[#3C5048]">{t("Clinical Reason:")}{' '} </span>
                           <span className="text-[#546860]">{req.reason}</span>
                         </div>
                         {req.rejectionReason && (
                           <div className="text-[#B91C1C]">
-                            <strong>Rejection Note:</strong> {req.rejectionReason}
+                            <strong>{t("Rejection Note:")}</strong> {req.rejectionReason}
                           </div>
                         )}
                       </div>
@@ -699,7 +700,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            APPROVE ALL
+                            {t("APPROVE ALL")}
                           </button>
                           <button
                             type="button"
@@ -707,7 +708,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                           >
                             <KeyRound className="w-3.5 h-3.5" />
-                            REVIEW REQUEST (Select Categories)
+                            {t("REVIEW REQUEST (Select Categories)")}
                           </button>
                           <button
                             type="button"
@@ -715,7 +716,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg"
                           >
                             <XCircle className="w-3.5 h-3.5" />
-                            REJECT
+                            {t("REJECT")}
                           </button>
                         </div>
                       )}
@@ -723,12 +724,12 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                       {req.status === 'CODE_GENERATED' && activeCode && (
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-[#ECF6F2] border border-[#CDE6DA] rounded-lg px-3.5 py-2.5">
                           <div className="text-[#0B5D43]">
-                            One-time code <span className="font-mono font-bold">{activeCode.codeHint}</span> is active until{' '}
+                            {t("One-time code")}{' '} <span className="font-mono font-bold">{activeCode.codeHint}</span> {t("is active until")}{' '}
                             {new Date(activeCode.expiresAt).toLocaleTimeString([], {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}
-                            . Waiting for {req.doctorName} to verify.
+                            {t(". Waiting for")}{' '} {req.doctorName} {t("to verify.")}
                           </div>
                           <button
                             type="button"
@@ -738,7 +739,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             }}
                             className="text-xs font-semibold text-[#B91C1C] hover:underline"
                           >
-                            Cancel Before Retrieval
+                            {t("Cancel Before Retrieval")}
                           </button>
                         </div>
                       )}
@@ -759,10 +760,10 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-[#10211B] uppercase tracking-wide">
-                  Who Accessed My Documents?
+                  {t("Who Accessed My Documents?")}
                 </h2>
                 <p className="text-xs text-[#546860] mt-0.5">
-                  Active and past authorized doctor sessions. You can revoke active access immediately.
+                  {t("Active and past authorized doctor sessions. You can revoke active access immediately.")}
                 </p>
               </div>
               <ShieldCheck className="w-5 h-5 text-[#0F7655]" />
@@ -771,7 +772,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             <div className="divide-y divide-[#EDF2EF]">
               {mySessions.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#546860]">
-                  No doctor has retrieved your medical documents yet.
+                  {t("No doctor has retrieved your medical documents yet.")}
                 </div>
               ) : (
                 mySessions.map((sess) => (
@@ -779,7 +780,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F7655]">
-                          DOCUMENT RETRIEVAL RECORD
+                          {t("DOCUMENT RETRIEVAL RECORD")}
                         </p>
                         <h3 className="text-sm font-bold text-[#10211B] mt-0.5">
                           {sess.doctorName} · {sess.departmentName}
@@ -799,7 +800,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg"
                           >
                             <ShieldAlert className="w-3.5 h-3.5" />
-                            Revoke Access Now
+                            {t("Revoke Access Now")}
                           </button>
                         )}
                       </div>
@@ -807,19 +808,19 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg p-3">
                       <div>
-                        <span className="text-[#647870] block">Approved Categories</span>
+                        <span className="text-[#647870] block">{t("Approved Categories")}</span>
                         <span className="font-semibold text-[#10211B]">
                           {sess.approvedCategories.join(', ')}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#647870] block">Documents Retrieved</span>
+                        <span className="text-[#647870] block">{t("Documents Retrieved")}</span>
                         <span className="font-mono font-semibold text-[#10211B]">
-                          {sess.retrievedDocumentIds.length} document(s)
+                          {sess.retrievedDocumentIds.length} {t("document(s)")}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#647870] block">Retrieved At</span>
+                        <span className="text-[#647870] block">{t("Retrieved At")}</span>
                         <span className="font-mono text-[#10211B]">
                           {new Date(sess.retrievedAt).toLocaleString()}
                         </span>
@@ -835,8 +836,8 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                     </div>
 
                     <p className="text-[11px] text-[#647870]">
-                      Audit Note: This is an auditable system record confirming authorized retrieval under session{' '}
-                      <span className="font-mono">{sess.id}</span> (Authorization: PATIENT APPROVED). It does not constitute proof of physical reading or a legally certified signature.
+                      {t("Audit Note: This is an auditable system record confirming authorized retrieval under session")}{' '}
+                      <span className="font-mono">{sess.id}</span> {t("(Authorization: PATIENT APPROVED). It does not constitute proof of physical reading or a legally certified signature.")}
                     </p>
                   </div>
                 ))
@@ -849,9 +850,9 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#10211B] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#0F7655]" />
-                Append-Only Document Access Audit Trail ({myAuditEvents.length} events)
+                {t("Append-Only Document Access Audit Trail (")}{myAuditEvents.length} {t("events)")}
               </h3>
-              <span className="text-[11px] text-[#546860]">Read-only · Tamper-resistant history</span>
+              <span className="text-[11px] text-[#546860]">{t("Read-only · Tamper-resistant history")}</span>
             </div>
             <div className="divide-y divide-[#EDF2EF] max-h-96 overflow-y-auto">
               {<Paginated items={myAuditEvents} pageSize={10}>{(pageItems) => pageItems.map((ev) => (
@@ -866,7 +867,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                     </div>
                     <p className="text-[#546860]">{ev.details}</p>
                     <p className="text-[11px] text-[#7A8E86] font-mono">
-                      Actor: {ev.actorName} ({ev.actorRole}) · Event ID: {ev.id}
+                      {t("Actor:")}{' '} {ev.actorName} ({ev.actorRole}{t(") · Event ID:")}{' '} {ev.id}
                       {ev.requestId ? ` · Req: ${ev.requestId}` : ''}
                     </p>
                   </div>
@@ -884,8 +885,8 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
       <Modal
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        title="Upload Medical Document"
-        subtitle="Supported formats: PDF, JPG, PNG (max 10 MB). Stored privately in your patient vault."
+        title={t("Upload Medical Document")}
+        subtitle={t("Supported formats: PDF, JPG, PNG (max 10 MB). Stored privately in your patient vault.")}
         maxWidth="lg"
       >
         <form onSubmit={handleUploadSubmit} className="space-y-4">
@@ -897,7 +898,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Document Category *
+                {t("Document Category *")}
               </label>
               <select
                 value={docCategory}
@@ -913,7 +914,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Document Date *
+                {t("Document Date *")}
               </label>
               <input
                 type="date"
@@ -925,20 +926,20 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Document Title *
+                {t("Document Title *")}
               </label>
               <input
                 type="text"
                 required
                 value={docTitle}
                 onChange={(e) => setDocTitle(e.target.value)}
-                placeholder="e.g., Fasting Blood Sugar Report — March 2026"
+                placeholder={t("e.g., Fasting Blood Sugar Report — March 2026")}
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
               />
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Select File (PDF, JPG, or PNG)
+                {t("Select File (PDF, JPG, or PNG)")}
               </label>
               <input
                 type="file"
@@ -949,23 +950,23 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 <FileReadProgress pct={readPct} fileName={readName} />
               {selectedFile ? (
                 <p className="text-[11px] text-[#0F7655] mt-1 font-mono">
-                  Ready: {selectedFile.fileName} ({Math.round(selectedFile.fileSizeBytes / 1024)} KB)
+                  {t("Ready:")}{' '} {selectedFile.fileName} ({Math.round(selectedFile.fileSizeBytes / 1024)} {t("KB)")}
                 </p>
               ) : (
                 <p className="text-[11px] text-[#647870] mt-1">
-                  If no local file is attached, a valid demo PDF document will be generated for testing.
+                  {t("If no local file is attached, a valid demo PDF document will be generated for testing.")}
                 </p>
               )}
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Notes / Clinical Summary (Optional)
+                {t("Notes / Clinical Summary (Optional)")}
               </label>
               <textarea
                 rows={2}
                 value={docSummary}
                 onChange={(e) => setDocSummary(e.target.value)}
-                placeholder="Brief context for your future reference..."
+                placeholder={t("Brief context for your future reference...")}
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
               />
             </div>
@@ -976,13 +977,13 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
               onClick={() => setUploadOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Save to Private Records
+              {t("Save to Private Records")}
             </button>
           </div>
         </form>
@@ -992,7 +993,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
       <Modal
         open={Boolean(reviewingReq)}
         onClose={() => setReviewingReq(null)}
-        title="Review Document Access Request"
+        title={t("Review Document Access Request")}
         subtitle={
           reviewingReq
             ? `${reviewingReq.doctorName} (${reviewingReq.departmentName}) · ${reviewingReq.branchName}`
@@ -1003,13 +1004,13 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
         {reviewingReq && (
           <div className="space-y-4 text-sm">
             <div className="p-3 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-xs">
-              <span className="font-semibold text-[#3C5048] block mb-1">Doctor’s Reason:</span>
+              <span className="font-semibold text-[#3C5048] block mb-1">{t("Doctor’s Reason:")}</span>
               <span className="text-[#10211B]">{reviewingReq.reason}</span>
             </div>
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#3C5048]">
-                Select exact document categories you approve sharing:
+                {t("Select exact document categories you approve sharing:")}
               </p>
               {reviewingReq.requestedCategories.map((cat) => {
                 const checked = selectedApprovedCats.includes(cat);
@@ -1037,7 +1038,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                       <span className="text-xs font-semibold text-[#10211B]">{cat}</span>
                     </div>
                     <span className="text-[11px] font-mono text-[#647870]">
-                      {docCount} file(s)
+                      {docCount} {t("file(s)")}
                     </span>
                   </label>
                 );
@@ -1046,13 +1047,13 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
 
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Optional Rejection Note (if declining)
+                {t("Optional Rejection Note (if declining)")}
               </label>
               <input
                 type="text"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Reason for rejecting request..."
+                placeholder={t("Reason for rejecting request...")}
                 className="w-full px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg"
               />
             </div>
@@ -1066,7 +1067,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 }}
                 className="px-3.5 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg"
               >
-                Reject Request
+                {t("Reject Request")}
               </button>
               <button
                 type="button"
@@ -1074,7 +1075,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 onClick={() => handleApproveRequest(reviewingReq, selectedApprovedCats)}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-50 rounded-lg"
               >
-                Approve Selected &amp; Generate One-Time Code
+                {t("Approve Selected & Generate One-Time Code")}
               </button>
             </div>
           </div>
@@ -1097,10 +1098,10 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
           <div className="space-y-4">
             <div className="text-xs text-[#546860] bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg p-3 flex flex-wrap justify-between gap-2">
               <span>
-                <strong>Uploaded By:</strong> {previewDoc.uploadedByName ?? previewDoc.issuedBy} (
+                <strong>{t("Uploaded By:")}</strong> {previewDoc.uploadedByName ?? previewDoc.issuedBy} (
                 {previewDoc.uploadedByRole ?? 'hospital'})
               </span>
-              <span className="font-mono">Private Path: {previewDoc.storagePath ?? 'private-vault'}</span>
+              <span className="font-mono">{t("Private Path:")}{' '} {previewDoc.storagePath ?? 'private-vault'}</span>
             </div>
             {(() => {
               const safePreviewUrl = sanitizeDisplayUrl(previewDoc.previewDataUrl, {
@@ -1138,7 +1139,7 @@ export const PatientMedicalRecordsModule: React.FC<PatientMedicalRecordsModulePr
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download Copy
+                {t("Download Copy")}
               </button>
             </div>
           </div>

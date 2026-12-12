@@ -36,6 +36,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { PRIMARY_DEMO_ACCOUNTS_BY_ROLE } from '../../data/demoAccounts';
 import { useDemoAccountLogin } from '../demo/DemoWorkflowBar';
 import { UserRole } from '../../types/mediflow';
+import { t } from '../../i18n';
 
 export type PortalTarget =
   | 'super-admin-login'
@@ -53,75 +54,75 @@ interface LandingPageProps {
 const CAPABILITIES = [
   {
     icon: CalendarCheck,
-    title: 'Smart Appointment Management',
-    description: 'Schedule slots, prevent booking conflicts and check patients in seamlessly at reception.',
+    title: t("Smart Appointment Management"),
+    description: t("Schedule slots, prevent booking conflicts and check patients in seamlessly at reception."),
   },
   {
     icon: Clock,
-    title: 'Live Dynamic Doctor Queues',
-    description: 'Operate independent department doctor queues with live anonymized token progression and dynamic wait estimates.',
+    title: t("Live Dynamic Doctor Queues"),
+    description: t("Operate independent department doctor queues with live anonymized token progression and dynamic wait estimates."),
   },
   {
     icon: Bell,
-    title: 'Real-Time Patient Notifications',
-    description: 'Notify patients automatically as their turn approaches, when called, or when clinic timings change.',
+    title: t("Real-Time Patient Notifications"),
+    description: t("Notify patients automatically as their turn approaches, when called, or when clinic timings change."),
   },
   {
     icon: MapPin,
-    title: 'Indoor and Outdoor Navigation',
-    description: 'Guide patients and visitors directly to departments, labs, pharmacies and hospital exits.',
+    title: t("Indoor and Outdoor Navigation"),
+    description: t("Guide patients and visitors directly to departments, labs, pharmacies and hospital exits."),
   },
   {
     icon: Package,
-    title: 'Hospital Services & Campaigns',
-    description: 'Organize preventive checkups, diagnostic bundles and hospital-scoped care announcements cleanly.',
+    title: t("Hospital Services & Campaigns"),
+    description: t("Organize preventive checkups, diagnostic bundles and hospital-scoped care announcements cleanly."),
   },
   {
     icon: Activity,
-    title: 'Multi-Hospital SaaS Governance',
-    description: 'Onboard verified hospitals, assign Hospital Admins, isolate branches and maintain complete audit trails.',
+    title: t("Multi-Hospital SaaS Governance"),
+    description: t("Onboard verified hospitals, assign Hospital Admins, isolate branches and maintain complete audit trails."),
   },
 ];
 
 const JOURNEY_STEPS = [
   {
     step: '01',
-    title: 'Book Appointment',
-    caption: 'Choose an approved hospital, specialist and open time slot.',
+    title: t("Book Appointment"),
+    caption: t("Choose an approved hospital, specialist and open time slot."),
   },
   {
     step: '02',
-    title: 'Check In',
-    caption: 'Reception confirms arrival and activates the live queue token.',
+    title: t("Check In"),
+    caption: t("Reception confirms arrival and activates the live queue token."),
   },
   {
     step: '03',
-    title: 'Track Live Queue',
-    caption: 'Follow live position, anonymized waiting sequence and turn alerts.',
+    title: t("Track Live Queue"),
+    caption: t("Follow live position, anonymized waiting sequence and turn alerts."),
   },
   {
     step: '04',
-    title: 'Meet Doctor',
-    caption: 'Enter the consultation room right when explicitly called.',
+    title: t("Meet Doctor"),
+    caption: t("Enter the consultation room right when explicitly called."),
   },
 ];
 
 const HEALTHCARE_ENVIRONMENTS = [
   {
     icon: Building2,
-    title: 'Hospitals',
+    title: t("Hospitals"),
     summary: 'Unify outpatient clinics, reception desks, inpatient beds, diagnostics and pharmacy.',
     scope: 'Multi-department coordination',
   },
   {
     icon: Layers,
-    title: 'Specialty Clinics',
+    title: t("Specialty Clinics"),
     summary: 'Streamline daily appointments, walk-in queues and clinician schedules without delays.',
     scope: 'Outpatient flow optimization',
   },
   {
     icon: Network,
-    title: 'Multi-Branch Networks',
+    title: t("Multi-Branch Networks"),
     summary: 'Standardize queue policies, doctor directories and real-time visibility across campuses.',
     scope: 'Enterprise branch visibility',
   },
@@ -169,7 +170,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             <span className="w-8 h-8 rounded-xl mf-btn-primary text-white flex items-center justify-center">
               <WaitlessMark className="w-4 h-4" />
             </span>
-            Waitless Turn
+            {t("Waitless Turn")}
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
@@ -177,26 +178,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               href="#product"
               className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
-              Product
+              {t("Product")}
             </a>
             <a
               href="#solutions"
               className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
-              Solutions
+              {t("Solutions")}
             </a>
             <a
               href="#features"
               className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
-              Features
+              {t("Features")}
             </a>
             <button
               type="button"
               onClick={() => openPortal('hospital-register')}
               className="hover:text-[#2563EB] transition-colors whitespace-nowrap shrink-0"
             >
-              Hospital Onboarding
+              {t("Hospital Onboarding")}
             </button>
           </nav>
 
@@ -207,28 +208,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-amber-900 bg-amber-100/85 hover:bg-amber-200/85 border border-amber-300/80 rounded-xl whitespace-nowrap shrink-0"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              Explore Live Demo
+              {t("Explore Live Demo")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('hospital-register')}
               className="px-3.5 py-2 text-sm font-semibold mf-btn-chase rounded-xl whitespace-nowrap shrink-0"
             >
-              Register Hospital
+              {t("Register Hospital")}
             </button>
             <button
               type="button"
               onClick={() => setPortalModalOpen(true)}
               className="px-4 py-2 text-sm font-semibold text-white mf-btn-primary rounded-xl whitespace-nowrap shrink-0"
             >
-              Portal Login
+              {t("Portal Login")}
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label="Toggle navigation menu"
+            aria-label={t("Toggle navigation menu")}
             className="md:hidden p-2 rounded-xl text-[#0F172A] hover:bg-sky-100/70"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -247,13 +248,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
             >
               <div className="flex flex-col space-y-2.5 text-sm font-medium text-slate-600">
                 <a href="#product" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
-                  Product
+                  {t("Product")}
                 </a>
                 <a href="#solutions" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
-                  Solutions
+                  {t("Solutions")}
                 </a>
                 <a href="#features" onClick={() => setMobileMenuOpen(false)} className="py-1 text-[#0F172A]">
-                  Features
+                  {t("Features")}
                 </a>
               </div>
               <div className="pt-3 border-t border-slate-200 flex items-center gap-3">
@@ -262,7 +263,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   onClick={() => openPortal('hospital-register')}
                   className="flex-1 py-2.5 text-sm font-semibold mf-btn-ghost-dark rounded-xl"
                 >
-                  Register Hospital
+                  {t("Register Hospital")}
                 </button>
                 <button
                   type="button"
@@ -272,7 +273,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   }}
                   className="flex-1 py-2.5 text-sm font-semibold text-white mf-btn-primary rounded-xl"
                 >
-                  Portal Login
+                  {t("Portal Login")}
                 </button>
               </div>
             </motion.div>
@@ -294,15 +295,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               >
                 <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full mf-glass text-xs font-semibold text-[#1D6FE0]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#2584F0]" />
-                  Multi-Hospital SaaS Healthcare Platform
+                  {t("Multi-Hospital SaaS Healthcare Platform")}
                 </p>
 
                 <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-display font-bold tracking-tight text-[#0F172A] leading-[1.08]">
-                  A Smarter Way to <span className="mf-text-gradient">Run Hospitals.</span>
+                  {t("A Smarter Way to")}{' '} <span className="mf-text-gradient">{t("Run Hospitals.")}</span>
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-md">
-                  Connect hospital operations, automate live doctor queues and deliver transparent patient journeys across every department and branch.
+                  {t("Connect hospital operations, automate live doctor queues and deliver transparent patient journeys across every department and branch.")}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -312,14 +313,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold mf-btn-ghost-dark rounded-xl whitespace-nowrap"
                   >
                     <Play className="w-4 h-4 fill-amber-500 text-amber-500" />
-                    Explore Live Demo
+                    {t("Explore Live Demo")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPortalModalOpen(true)}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white mf-btn-primary rounded-xl whitespace-nowrap"
                   >
-                    Access Your Portal
+                    {t("Access Your Portal")}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
@@ -328,19 +329,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold mf-btn-ghost-dark rounded-xl whitespace-nowrap"
                   >
                     <Building2 className="w-4 h-4" />
-                    Register Your Hospital
+                    {t("Register Your Hospital")}
                   </button>
                 </div>
 
                 {/* Quiet Direct Role Access */}
                 <div className="pt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                  <span>Direct sign-in:</span>
+                  <span>{t("Direct sign-in:")}</span>
                   <button
                     type="button"
                     onClick={() => openPortal('admin-login')}
                     className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
-                    Hospital Admin
+                    {t("Hospital Admin")}
                   </button>
                   <span aria-hidden="true">·</span>
                   <button
@@ -348,7 +349,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => openPortal('receptionist-login')}
                     className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
-                    Receptionist
+                    {t("Receptionist")}
                   </button>
                   <span aria-hidden="true">·</span>
                   <button
@@ -356,7 +357,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => openPortal('doctor-login')}
                     className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
-                    Doctor
+                    {t("Doctor")}
                   </button>
                   <span aria-hidden="true">·</span>
                   <button
@@ -364,7 +365,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => openPortal('pharmacist-login')}
                     className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
-                    Pharmacist
+                    {t("Pharmacist")}
                   </button>
                   <span aria-hidden="true">·</span>
                   <button
@@ -372,7 +373,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => openPortal('patient-login')}
                     className="font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                   >
-                    Patient
+                    {t("Patient")}
                   </button>
                 </div>
 
@@ -381,10 +382,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     <div>
                       <p className="text-xs font-display font-bold text-[#0F172A] flex items-center gap-1.5">
                         <Play className="w-3.5 h-3.5 text-[#1D6FE0] fill-[#1D6FE0]" />
-                        WaitLessTurn Live Demo · Sunrise Multispeciality Hospital
+                        {t("WaitLessTurn Live Demo · Sunrise Multispeciality Hospital")}
                       </p>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        One-click portal access across all 6 accounts &amp; 9 live workflows
+                        {t("One-click portal access across all 6 accounts & 9 live workflows")}
                       </p>
                     </div>
                     <button
@@ -392,18 +393,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                       onClick={() => void openDemoDashboard()}
                       className="px-3 py-1.5 text-[11px] font-semibold text-white mf-btn-primary rounded-lg whitespace-nowrap shrink-0"
                     >
-                      Demo Dashboard →
+                      {t("Demo Dashboard →")}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {(
                       [
-                        { role: 'super-admin' as UserRole, label: 'Super Admin', actor: 'Demo Platform Owner' },
-                        { role: 'admin' as UserRole, label: 'Hospital Admin', actor: 'Dr. Arjun Rao' },
-                        { role: 'receptionist' as UserRole, label: 'Receptionist', actor: 'Priya Sharma' },
-                        { role: 'doctor' as UserRole, label: 'Doctor', actor: 'Dr. Ananya Reddy' },
-                        { role: 'pharmacist' as UserRole, label: 'Pharmacist', actor: 'Rahul Verma' },
-                        { role: 'patient' as UserRole, label: 'Patient', actor: 'Kiran Kumar' },
+                        { role: 'super-admin' as UserRole, label: t("Super Admin"), actor: 'Demo Platform Owner' },
+                        { role: 'admin' as UserRole, label: t("Hospital Admin"), actor: 'Dr. Arjun Rao' },
+                        { role: 'receptionist' as UserRole, label: t("Receptionist"), actor: 'Priya Sharma' },
+                        { role: 'doctor' as UserRole, label: t("Doctor"), actor: 'Dr. Ananya Reddy' },
+                        { role: 'pharmacist' as UserRole, label: t("Pharmacist"), actor: 'Rahul Verma' },
+                        { role: 'patient' as UserRole, label: t("Patient"), actor: 'Kiran Kumar' },
                       ] as const
                     )
                       .filter((item) => showOwnerLinks || item.role !== 'super-admin')
@@ -444,9 +445,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         <section id="product" className="py-20 sm:py-24 bg-white border-y border-slate-200/70">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
             <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-semibold text-[#2563EB]">Role-Separated Workspaces</p>
+              <p className="text-sm font-semibold text-[#2563EB]">{t("Role-Separated Workspaces")}</p>
               <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
-                Six dedicated healthcare portals, synchronized in real time.
+                {t("Six dedicated healthcare portals, synchronized in real time.")}
               </h2>
             </div>
 
@@ -455,12 +456,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-display font-bold text-[#0F172A]">
-                      Hospital Admin Command
+                      {t("Hospital Admin Command")}
                     </h3>
                     <ShieldCheck className="w-5 h-5 text-[#2563EB] shrink-0" />
                   </div>
                   <p className="text-sm text-slate-600">
-                    Oversee queues, check-ins, beds, diagnostics, campaigns and branch operations from one hub.
+                    {t("Oversee queues, check-ins, beds, diagnostics, campaigns and branch operations from one hub.")}
                   </p>
                   <AdminPreviewCard />
                 </div>
@@ -470,7 +471,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   onClick={() => openPortal('admin-login')}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                 >
-                  Open Hospital Admin Login
+                  {t("Open Hospital Admin Login")}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </article>
@@ -479,12 +480,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-display font-bold text-[#0F172A]">
-                      Doctor Workspace
+                      {t("Doctor Workspace")}
                     </h3>
                     <Stethoscope className="w-5 h-5 text-[#2563EB] shrink-0" />
                   </div>
                   <p className="text-sm text-slate-600">
-                    Manage independent queues, advance consultations and adjust session timing effortlessly.
+                    {t("Manage independent queues, advance consultations and adjust session timing effortlessly.")}
                   </p>
                   <DoctorPreviewCard />
                 </div>
@@ -494,7 +495,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   onClick={() => openPortal('doctor-login')}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                 >
-                  Open Doctor Login
+                  {t("Open Doctor Login")}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </article>
@@ -503,12 +504,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-display font-bold text-[#0F172A]">
-                      Patient Companion
+                      {t("Patient Companion")}
                     </h3>
                     <UserCheck className="w-5 h-5 text-[#2563EB] shrink-0" />
                   </div>
                   <p className="text-sm text-slate-600">
-                    Book appointments, track live anonymized token queues and navigate every hospital floor.
+                    {t("Book appointments, track live anonymized token queues and navigate every hospital floor.")}
                   </p>
                   <PatientPreviewCard />
                 </div>
@@ -518,7 +519,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   onClick={() => openPortal('patient-login')}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A] hover:text-[#2563EB] transition-colors"
                 >
-                  Open Patient Login
+                  {t("Open Patient Login")}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </article>
@@ -530,9 +531,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         <section id="features" className="py-20 sm:py-24 bg-[#F8FAFC]">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
             <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-semibold text-[#2563EB]">Core Capabilities</p>
+              <p className="text-sm font-semibold text-[#2563EB]">{t("Core Capabilities")}</p>
               <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
-                Purpose-built modules for connected care delivery.
+                {t("Purpose-built modules for connected care delivery.")}
               </h2>
             </div>
 
@@ -566,9 +567,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         <section className="py-20 sm:py-24 bg-white border-y border-slate-200/70">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
             <div className="max-w-xl space-y-3">
-              <p className="text-sm font-semibold text-[#2563EB]">How It Works</p>
+              <p className="text-sm font-semibold text-[#2563EB]">{t("How It Works")}</p>
               <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
-                A clear patient flow from booking to consultation.
+                {t("A clear patient flow from booking to consultation.")}
               </h2>
             </div>
 
@@ -604,9 +605,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         <section id="solutions" className="py-20 sm:py-24 bg-[#F8FAFC]">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
             <div className="max-w-2xl space-y-3">
-              <p className="text-sm font-semibold text-[#2563EB]">Solutions</p>
+              <p className="text-sm font-semibold text-[#2563EB]">{t("Solutions")}</p>
               <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
-                Built for Modern Healthcare Organizations.
+                {t("Built for Modern Healthcare Organizations.")}
               </h2>
             </div>
 
@@ -647,10 +648,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               />
               <div className="relative z-10 max-w-2xl mx-auto space-y-6">
                 <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-[#0F172A]">
-                  Make Every Hospital Visit More Connected.
+                  {t("Make Every Hospital Visit More Connected.")}
                 </h2>
                 <p className="text-sm sm:text-base text-slate-600">
-                  Onboard your hospital network with verified governance or sign in directly to your dedicated role portal.
+                  {t("Onboard your hospital network with verified governance or sign in directly to your dedicated role portal.")}
                 </p>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                   <button
@@ -658,7 +659,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     onClick={() => setPortalModalOpen(true)}
                     className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-white mf-btn-primary rounded-xl transition-colors"
                   >
-                    Choose Portal
+                    {t("Choose Portal")}
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
@@ -667,7 +668,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold mf-btn-ghost-dark rounded-xl transition-colors"
                   >
                     <Building2 className="w-4 h-4" />
-                    Register Your Hospital
+                    {t("Register Your Hospital")}
                   </button>
                 </div>
               </div>
@@ -684,10 +685,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               <span className="w-7 h-7 rounded-lg bg-[#2563EB] text-white flex items-center justify-center">
                 <WaitlessMark className="w-3.5 h-3.5" />
               </span>
-              Waitless Turn
+              {t("Waitless Turn")}
             </div>
             <p className="text-xs text-slate-500">
-              Multi-hospital queue management, outpatient coordination, pharmacy operations and campus navigation platform.
+              {t("Multi-hospital queue management, outpatient coordination, pharmacy operations and campus navigation platform.")}
             </p>
           </div>
 
@@ -697,42 +698,42 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
               onClick={() => openPortal('hospital-register')}
               className="text-[#2563EB] font-semibold hover:underline"
             >
-              Register Hospital
+              {t("Register Hospital")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('admin-login')}
               className="hover:text-[#0F172A] transition-colors"
             >
-              Hospital Admin
+              {t("Hospital Admin")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('receptionist-login')}
               className="hover:text-[#0F172A] transition-colors"
             >
-              Receptionist
+              {t("Receptionist")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('doctor-login')}
               className="hover:text-[#0F172A] transition-colors"
             >
-              Doctor
+              {t("Doctor")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('pharmacist-login')}
               className="hover:text-[#0F172A] transition-colors"
             >
-              Pharmacist
+              {t("Pharmacist")}
             </button>
             <button
               type="button"
               onClick={() => openPortal('patient-login')}
               className="hover:text-[#0F172A] transition-colors"
             >
-              Patient
+              {t("Patient")}
             </button>
             {showOwnerLinks && (
               <button
@@ -741,14 +742,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                 className="inline-flex items-center gap-1 text-slate-400 hover:text-[#0F172A] transition-colors"
               >
                 <Lock className="w-3 h-3" />
-                Platform Owner
+                {t("Platform Owner")}
               </button>
             )}
           </div>
         </div>
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 pb-6 text-xs text-slate-500 flex gap-4">
-          <a href="/privacy.html" className="hover:text-[#2563EB]">Privacy Policy</a>
-          <a href="/terms.html" className="hover:text-[#2563EB]">Terms of Service</a>
+          <a href="/privacy.html" className="hover:text-[#2563EB]">{t("Privacy Policy")}</a>
+          <a href="/terms.html" className="hover:text-[#2563EB]">{t("Terms of Service")}</a>
         </div>
       </footer>
 
@@ -781,16 +782,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     id="portal-modal-title"
                     className="text-lg font-display font-bold text-[#0F172A]"
                   >
-                    Choose Your Waitless Turn Portal
+                    {t("Choose Your Waitless Turn Portal")}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Each role uses its own isolated sign-in screen and strict workspace scope.
+                    {t("Each role uses its own isolated sign-in screen and strict workspace scope.")}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPortalModalOpen(false)}
-                  aria-label="Close portal selector"
+                  aria-label={t("Close portal selector")}
                   className="p-1.5 rounded-lg text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -803,36 +804,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     target: 'admin-login' as PortalTarget,
                     role: 'admin' as UserRole,
                     icon: ShieldCheck,
-                    title: 'Hospital Administrator Login',
-                    subtitle: 'Hospital command center, branches, queues, staff & campaigns',
+                    title: t("Hospital Administrator Login"),
+                    subtitle: t("Hospital command center, branches, queues, staff & campaigns"),
                   },
                   {
                     target: 'receptionist-login' as PortalTarget,
                     role: 'receptionist' as UserRole,
                     icon: ClipboardList,
-                    title: 'Receptionist Portal Login',
-                    subtitle: 'Front desk registration, appointments, walk-ins & check-in',
+                    title: t("Receptionist Portal Login"),
+                    subtitle: t("Front desk registration, appointments, walk-ins & check-in"),
                   },
                   {
                     target: 'doctor-login' as PortalTarget,
                     role: 'doctor' as UserRole,
                     icon: Stethoscope,
-                    title: 'Doctor Portal Login',
-                    subtitle: 'Clinician workspace, live queue & schedule control',
+                    title: t("Doctor Portal Login"),
+                    subtitle: t("Clinician workspace, live queue & schedule control"),
                   },
                   {
                     target: 'pharmacist-login' as PortalTarget,
                     role: 'pharmacist' as UserRole,
                     icon: Pill,
-                    title: 'Pharmacist Portal Login',
-                    subtitle: 'Branch-isolated prescriptions, orders, inventory & billing',
+                    title: t("Pharmacist Portal Login"),
+                    subtitle: t("Branch-isolated prescriptions, orders, inventory & billing"),
                   },
                   {
                     target: 'patient-login' as PortalTarget,
                     role: 'patient' as UserRole,
                     icon: UserCheck,
-                    title: 'Patient Portal Login',
-                    subtitle: 'Appointments, live queue tracking, pharmacy & navigation',
+                    title: t("Patient Portal Login"),
+                    subtitle: t("Appointments, live queue tracking, pharmacy & navigation"),
                   },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -863,7 +864,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                             onClick={() => launchDemoRole(item.role)}
                             className="px-2.5 py-1.5 text-[11px] font-semibold text-[#1D4ED8] bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg transition-colors whitespace-nowrap"
                           >
-                            1-Click Demo
+                            {t("1-Click Demo")}
                           </button>
                         )}
                         <button
@@ -887,10 +888,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                   >
                     <p className="text-xs font-display font-bold text-[#1D4ED8] flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5" />
-                      Register a Hospital
+                      {t("Register a Hospital")}
                     </p>
                     <p className="text-[11px] text-slate-600 mt-0.5">
-                      Submit verification documents for onboarding
+                      {t("Submit verification documents for onboarding")}
                     </p>
                   </button>
                   {showOwnerLinks && (
@@ -902,10 +903,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                     >
                       <p className="text-xs font-display font-bold text-[#0F172A] flex items-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 text-[#1D6FE0] shrink-0" />
-                        Platform Super Admin
+                        {t("Platform Super Admin")}
                       </p>
                       <p className="text-[11px] text-slate-600 mt-0.5 truncate">
-                        Application owner governance
+                        {t("Application owner governance")}
                       </p>
                     </button>
                     {isDemoMode && (
@@ -914,7 +915,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
                         onClick={() => launchDemoRole('super-admin')}
                         className="px-2.5 py-1.5 text-[11px] font-semibold text-white mf-btn-primary rounded-lg transition-colors shrink-0"
                       >
-                        Demo
+                        {t("Demo")}
                       </button>
                     )}
                   </div>

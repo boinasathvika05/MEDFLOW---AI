@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
+import { t } from '../../i18n';
 
 function pageWindow(page: number, total: number): Array<number | '…'> {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
@@ -25,12 +26,12 @@ export const Pagination: React.FC<{
   if (totalPages <= 1) return null;
   const go = (p: number) => onChange(Math.min(totalPages, Math.max(1, p)));
   return (
-    <nav aria-label="Pagination" className={`inline-flex items-center gap-1 ${className}`}>
+    <nav aria-label={t("Pagination")} className={`inline-flex items-center gap-1 ${className}`}>
       <button
         type="button"
         onClick={() => go(page - 1)}
         disabled={page <= 1}
-        aria-label="Previous page"
+        aria-label={t("Previous page")}
         className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center disabled:opacity-40 hover:border-[#2563EB]"
       >
         <ChevronLeft className="w-4 h-4" />
@@ -63,7 +64,7 @@ export const Pagination: React.FC<{
         type="button"
         onClick={() => go(page + 1)}
         disabled={page >= totalPages}
-        aria-label="Next page"
+        aria-label={t("Next page")}
         className="w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center disabled:opacity-40 hover:border-[#2563EB]"
       >
         <ChevronRight className="w-4 h-4" />
@@ -99,7 +100,7 @@ export function Paginated<T>({
     totalPages > 1 ? (
       <div className="flex items-center justify-between gap-3 px-3 py-3 flex-wrap">
         <p className="text-[11px] text-slate-500 tabular-nums">
-          Showing {start + 1}–{Math.min(start + pageSize, items.length)} of {items.length}
+          {t("Showing")}{' '} {start + 1}–{Math.min(start + pageSize, items.length)} {t("of")}{' '} {items.length}
         </p>
         <Pagination page={current} totalPages={totalPages} onChange={setPage} />
       </div>

@@ -4,6 +4,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { NotificationCategory, NotificationType } from '../../types/mediflow';
 import { formatRelativeTime, formatTimeShort } from '../../utils/queueCalculations';
 import { StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 const TYPE_LABELS: Record<NotificationType, string> = {
   'appointment-confirmation': 'Appointment Confirmation',
@@ -35,20 +36,20 @@ const TYPE_LABELS: Record<NotificationType, string> = {
 };
 
 const CATEGORIES: Array<{ id: 'all' | NotificationCategory; label: string }> = [
-  { id: 'all', label: 'All Categories' },
-  { id: 'appointment', label: 'Appointments' },
-  { id: 'checkin', label: 'Check-in' },
-  { id: 'queue', label: 'Queue' },
-  { id: 'delay', label: 'Delays' },
-  { id: 'consultation', label: 'Consultation' },
-  { id: 'admission', label: 'Admissions' },
-  { id: 'discharge', label: 'Discharge' },
-  { id: 'laboratory', label: 'Laboratory' },
-  { id: 'pharmacy', label: 'Pharmacy' },
-  { id: 'package', label: 'Packages' },
-  { id: 'medical-records', label: 'Medical Records' },
-  { id: 'promotion', label: 'Promotions' },
-  { id: 'announcement', label: 'Announcements' },
+  { id: 'all', label: t("All Categories") },
+  { id: 'appointment', label: t("Appointments") },
+  { id: 'checkin', label: t("Check-in") },
+  { id: 'queue', label: t("Queue") },
+  { id: 'delay', label: t("Delays") },
+  { id: 'consultation', label: t("Consultation") },
+  { id: 'admission', label: t("Admissions") },
+  { id: 'discharge', label: t("Discharge") },
+  { id: 'laboratory', label: t("Laboratory") },
+  { id: 'pharmacy', label: t("Pharmacy") },
+  { id: 'package', label: t("Packages") },
+  { id: 'medical-records', label: t("Medical Records") },
+  { id: 'promotion', label: t("Promotions") },
+  { id: 'announcement', label: t("Announcements") },
 ];
 
 type PatientFilterGroup = 'all' | 'queue-updates' | 'appointments' | 'promotions' | 'records-orders';
@@ -58,21 +59,21 @@ const PATIENT_GROUP_TABS: Array<{
   label: string;
   categories?: NotificationCategory[];
 }> = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: t("All") },
   {
     id: 'queue-updates',
-    label: 'Queue Updates',
+    label: t("Queue Updates"),
     categories: ['queue', 'checkin', 'delay', 'consultation'],
   },
-  { id: 'appointments', label: 'Appointments', categories: ['appointment'] },
+  { id: 'appointments', label: t("Appointments"), categories: ['appointment'] },
   {
     id: 'promotions',
-    label: 'Promotions & Announcements',
+    label: t("Promotions & Announcements"),
     categories: ['promotion', 'announcement', 'package'],
   },
   {
     id: 'records-orders',
-    label: 'Records & Orders',
+    label: t("Records & Orders"),
     categories: ['laboratory', 'pharmacy', 'medical-records', 'admission', 'discharge'],
   },
 ];
@@ -180,13 +181,13 @@ export const NotificationsModule: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            Real-Time In-App Notification Stream · Automatically Deduplicated
+            {t("Real-Time In-App Notification Stream · Automatically Deduplicated")}
           </p>
           <h1 className="text-2xl font-display font-bold tracking-tight text-[#0F172A] mt-0.5">
             {titleOverride ?? (compactHeader ? 'Notifications' : 'Notification Centre')}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Clinical queue alerts and appointment updates stay strictly separated from promotional hospital announcements.
+            {t("Clinical queue alerts and appointment updates stay strictly separated from promotional hospital announcements.")}
           </p>
         </div>
 
@@ -206,7 +207,7 @@ export const NotificationsModule: React.FC<{
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2563EB] bg-[#EFF6FF] hover:bg-[#DBEAFE] disabled:opacity-45 rounded-xl whitespace-nowrap shrink-0 transition-colors"
         >
           <CheckCheck className="w-4 h-4" />
-          Mark All Read ({unreadCount})
+          {t("Mark All Read (")}{unreadCount})
         </button>
       </div>
 
@@ -253,11 +254,11 @@ export const NotificationsModule: React.FC<{
 
           {!filterPatientId && !hideSimulator && (
             <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
-              <span className="text-xs font-semibold text-slate-600">Test Alert Trigger:</span>
+              <span className="text-xs font-semibold text-slate-600">{t("Test Alert Trigger:")}</span>
               <select
                 value={simType}
                 onChange={(e) => setSimType(e.target.value as NotificationType)}
-                aria-label="Notification type to simulate"
+                aria-label={t("Notification type to simulate")}
                 className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-[#0F172A]"
               >
                 {Object.entries(TYPE_LABELS).map(([k, label]) => (
@@ -272,7 +273,7 @@ export const NotificationsModule: React.FC<{
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white mf-btn-primary rounded-xl whitespace-nowrap transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
-                Simulate Alert
+                {t("Simulate Alert")}
               </button>
             </div>
           )}
@@ -283,7 +284,7 @@ export const NotificationsModule: React.FC<{
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 shadow-xs">
         {items.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No notifications in this category yet.
+            {t("No notifications in this category yet.")}
           </div>
         ) : (
           items.map((n) => {
@@ -344,7 +345,7 @@ export const NotificationsModule: React.FC<{
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono font-semibold text-[#2563EB]">
-                              Token {n.tokenNumber}
+                              {t("Token")}{' '} {n.tokenNumber}
                             </span>
                           </>
                         )}
@@ -352,7 +353,7 @@ export const NotificationsModule: React.FC<{
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono">
-                              Ref {n.appointmentId ?? n.visitId}
+                              {t("Ref")}{' '} {n.appointmentId ?? n.visitId}
                             </span>
                           </>
                         )}

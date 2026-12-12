@@ -27,6 +27,7 @@ import {
   getPatientQueuePosition,
 } from '../../utils/queueCalculations';
 import { DoctorAvatar, Modal, StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 export function formatWaitingDuration(checkedInAt: string, nowMs: number): string {
   const diffMin = Math.max(0, Math.round((nowMs - new Date(checkedInAt).getTime()) / 60_000));
@@ -397,10 +398,10 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
         <AlertCircle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
         <div>
           <h3 className="text-sm font-semibold text-[#991B1B]">
-            Unauthorized Queue View
+            {t("Unauthorized Queue View")}
           </h3>
           <p className="text-xs text-[#7F1D1D] mt-1">
-            Live waiting lists are restricted to authorized hospital administrators and assigned doctors.
+            {t("Live waiting lists are restricted to authorized hospital administrators and assigned doctors.")}
           </p>
         </div>
       </div>
@@ -414,58 +415,58 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Total Appointments Today</span>
+              <span className="text-xs font-medium">{t("Total Appointments Today")}</span>
               <CalendarCheck className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               {summaryStats.totalAppointmentsToday}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Scheduled active visits</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Scheduled active visits")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Waiting Patients</span>
+              <span className="text-xs font-medium">{t("Waiting Patients")}</span>
               <Users className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1.5">
               {summaryStats.waitingPatients}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Checked-in in live queue</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Checked-in in live queue")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Currently Consulting</span>
+              <span className="text-xs font-medium">{t("Currently Consulting")}</span>
               <Stethoscope className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               {summaryStats.currentlyConsulting}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Active in room now</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Active in room now")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Completed Appointments</span>
+              <span className="text-xs font-medium">{t("Completed Appointments")}</span>
               <CheckCircle2 className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               {summaryStats.completedAppointments}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Finished today</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Finished today")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4 col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Average Waiting Time</span>
+              <span className="text-xs font-medium">{t("Average Waiting Time")}</span>
               <Clock className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               ~{summaryStats.averageWaitingTimeMinutes}{' '}
-              <span className="text-sm font-normal text-[#546860]">min</span>
+              <span className="text-sm font-normal text-[#546860]">{t("min")}</span>
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Live queue average</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Live queue average")}</p>
           </div>
         </div>
       )}
@@ -476,10 +477,10 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-[#10211B]">
-                Live Waiting List ({waitingRows.length})
+                {t("Live Waiting List (")}{waitingRows.length})
               </h2>
               <span className="text-xs font-mono text-[#0F7655] tabular-nums">
-                · Queue Order
+                {t("· Queue Order")}
               </span>
             </div>
             <p className="text-xs text-[#546860] mt-0.5">
@@ -491,7 +492,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
           <div className="flex items-center gap-2 text-xs text-[#546860]">
             <span className="font-mono tabular-nums">
-              Updated {formatTimeShort(state.lastUpdated)}
+              {t("Updated")}{' '} {formatTimeShort(state.lastUpdated)}
             </span>
             <button
               type="button"
@@ -499,7 +500,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE5E0] bg-white hover:bg-[#F6F9F7] text-[#10211B] font-medium"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#0F7655] ${isRefreshing ? 'animate-spin' : ''}`} />
-              Refresh
+              {t("Refresh")}
             </button>
           </div>
         </div>
@@ -512,8 +513,8 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search patient name or token (e.g. A-024)..."
-              aria-label="Search waiting list by patient name or queue token"
+              placeholder={t("Search patient name or token (e.g. A-024)...")}
+              aria-label={t("Search waiting list by patient name or queue token")}
               className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] focus:outline-none focus:border-[#0F7655]"
             />
           </div>
@@ -522,7 +523,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
             <>
               {!enforcedHospitalId && authorizedHospitals.length > 1 && (
                 <select
-                  aria-label="Filter waiting list by hospital"
+                  aria-label={t("Filter waiting list by hospital")}
                   value={hospitalFilter}
                   onChange={(e) => {
                     setHospitalFilter(e.target.value);
@@ -531,7 +532,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                   }}
                   className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
                 >
-                  <option value="all">All Hospitals</option>
+                  <option value="all">{t("All Hospitals")}</option>
                   {authorizedHospitals.map((h) => (
                     <option key={h.id} value={h.id}>
                       {h.name}
@@ -542,7 +543,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
               {!enforcedBranchId && (
                 <select
-                  aria-label="Filter waiting list by branch"
+                  aria-label={t("Filter waiting list by branch")}
                   value={branchFilter}
                   onChange={(e) => {
                     setBranchFilter(e.target.value);
@@ -550,7 +551,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                   }}
                   className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
                 >
-                  <option value="all">All Branches ({availableBranches.length})</option>
+                  <option value="all">{t("All Branches (")}{availableBranches.length})</option>
                   {availableBranches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -560,7 +561,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               )}
 
               <select
-                aria-label="Filter waiting list by department"
+                aria-label={t("Filter waiting list by department")}
                 value={departmentFilter}
                 onChange={(e) => {
                   setDepartmentFilter(e.target.value);
@@ -568,7 +569,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                 }}
                 className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
               >
-                <option value="all">All Departments ({state.departments.length})</option>
+                <option value="all">{t("All Departments (")}{state.departments.length})</option>
                 {state.departments.map((dept) => (
                   <option key={dept.id} value={dept.id}>
                     {dept.name}
@@ -577,12 +578,12 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               </select>
 
               <select
-                aria-label="Filter waiting list by doctor"
+                aria-label={t("Filter waiting list by doctor")}
                 value={doctorFilter}
                 onChange={(e) => setDoctorFilter(e.target.value)}
                 className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
               >
-                <option value="all">All Doctors ({authorizedDoctors.length})</option>
+                <option value="all">{t("All Doctors (")}{authorizedDoctors.length})</option>
                 {authorizedDoctors.map((doc) => (
                   <option key={doc.id} value={doc.id}>
                     {doc.name}
@@ -593,16 +594,16 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
           )}
 
           <select
-            aria-label="Filter waiting list by queue status"
+            aria-label={t("Filter waiting list by queue status")}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-2.5 py-1.5 text-xs bg-white border border-[#DCE5E0] rounded-lg text-[#10211B] font-medium"
           >
-            <option value="all">All Active Statuses</option>
-            <option value="CALLED">Called</option>
-            <option value="APPROACHING">Approaching</option>
-            <option value="WAITING">Waiting</option>
-            <option value="PAUSED">Paused</option>
+            <option value="all">{t("All Active Statuses")}</option>
+            <option value="CALLED">{t("Called")}</option>
+            <option value="APPROACHING">{t("Approaching")}</option>
+            <option value="WAITING">{t("Waiting")}</option>
+            <option value="PAUSED">{t("Paused")}</option>
           </select>
 
           {hasActiveFilters && (
@@ -611,14 +612,14 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               onClick={resetAllFilters}
               className="text-xs font-semibold text-[#0F7655] hover:underline ml-auto"
             >
-              Reset Filters
+              {t("Reset Filters")}
             </button>
           )}
         </div>
 
         {/* Loading Skeleton State */}
         {isRefreshing ? (
-          <div className="p-5 space-y-3" aria-busy="true" aria-label="Refreshing live waiting list">
+          <div className="p-5 space-y-3" aria-busy="true" aria-label={t("Refreshing live waiting list")}>
             {[1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}
@@ -630,10 +631,10 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
           <div className="p-10 text-center space-y-2">
             <Users className="w-7 h-7 text-[#94A89F] mx-auto" />
             <p className="text-sm font-semibold text-[#10211B]">
-              No waiting patients match the current view
+              {t("No waiting patients match the current view")}
             </p>
             <p className="text-xs text-[#546860] max-w-md mx-auto">
-              Checked-in appointments and registered walk-ins appear here automatically in exact doctor queue order.
+              {t("Checked-in appointments and registered walk-ins appear here automatically in exact doctor queue order.")}
             </p>
             {hasActiveFilters && (
               <button
@@ -641,7 +642,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                 onClick={resetAllFilters}
                 className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
               >
-                Clear Filters
+                {t("Clear Filters")}
               </button>
             )}
           </div>
@@ -652,16 +653,16 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860] bg-[#FAFDFB]">
-                    <th className="py-3 px-3.5 whitespace-nowrap">Queue Token</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Patient Name</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Appointment Time</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Doctor</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Department</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Waiting Duration</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Patients Ahead</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Est. Waiting Time</th>
-                    <th className="py-3 px-3.5 whitespace-nowrap">Current Status</th>
-                    <th className="py-3 px-3.5 text-right whitespace-nowrap">Actions</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Queue Token")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Patient Name")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Appointment Time")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Doctor")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Department")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Waiting Duration")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Patients Ahead")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Est. Waiting Time")}</th>
+                    <th className="py-3 px-3.5 whitespace-nowrap">{t("Current Status")}</th>
+                    <th className="py-3 px-3.5 text-right whitespace-nowrap">{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -686,12 +687,12 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                             </span>
                             {row.isNextInQueue && (
                               <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F7655]">
-                                · Next
+                                {t("· Next")}
                               </span>
                             )}
                             {row.entry.priority === 'emergency' && (
                               <span className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C]">
-                                · Urgent
+                                {t("· Urgent")}
                               </span>
                             )}
                           </div>
@@ -776,7 +777,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                                 >
                                   <Play className="w-3 h-3" />
-                                  Start
+                                  {t("Start")}
                                 </button>
                               ) : (
                                 <button
@@ -787,13 +788,13 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg"
                                 >
                                   <BellRing className="w-3 h-3" />
-                                  Call
+                                  {t("Call")}
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => skipPatient(row.doctorId, row.entry.id)}
-                                title="Skip patient"
+                                title={t("Skip patient")}
                                 className="p-1.5 rounded-lg text-[#546860] hover:text-[#B45309] hover:bg-[#FEF3C7]/60"
                               >
                                 <SkipForward className="w-3.5 h-3.5" />
@@ -801,7 +802,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                               <button
                                 type="button"
                                 onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
-                                title="Mark absent / no-show"
+                                title={t("Mark absent / no-show")}
                                 className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
                               >
                                 <UserX className="w-3.5 h-3.5" />
@@ -839,7 +840,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                           </span>
                           {row.isNextInQueue && (
                             <span className="text-[10px] font-bold uppercase text-[#0F7655]">
-                              · Next
+                              {t("· Next")}
                             </span>
                           )}
                           <StatusLabel status={row.entry.extendedStatus} />
@@ -866,19 +867,19 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
 
                     <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                       <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
-                        <span className="block text-[10px] text-[#647870]">Waited</span>
+                        <span className="block text-[10px] text-[#647870]">{t("Waited")}</span>
                         <span className="font-mono font-semibold text-[#10211B] tabular-nums">
                           {row.waitingDurationLabel}
                         </span>
                       </div>
                       <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
-                        <span className="block text-[10px] text-[#647870]">Ahead</span>
+                        <span className="block text-[10px] text-[#647870]">{t("Ahead")}</span>
                         <span className="font-mono font-semibold text-[#10211B] tabular-nums">
                           {row.patientsAhead}
                         </span>
                       </div>
                       <div className="bg-[#F6F9F7] rounded-lg px-2.5 py-1.5">
-                        <span className="block text-[10px] text-[#647870]">Est. Wait</span>
+                        <span className="block text-[10px] text-[#647870]">{t("Est. Wait")}</span>
                         <span className="font-mono font-semibold text-[#0F7655] tabular-nums">
                           {isCalled ? 'Ready' : `~${row.estimatedWaitMinutes}m`}
                         </span>
@@ -894,7 +895,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                             className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
                           >
                             <Play className="w-3.5 h-3.5" />
-                            Start Consultation
+                            {t("Start Consultation")}
                           </button>
                         ) : (
                           <button
@@ -904,7 +905,7 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                             className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] disabled:opacity-40 rounded-lg"
                           >
                             <BellRing className="w-3.5 h-3.5" />
-                            Call Patient
+                            {t("Call Patient")}
                           </button>
                         )}
                         <button
@@ -912,14 +913,14 @@ export const LiveWaitingListDashboard: React.FC<LiveWaitingListDashboardProps> =
                           onClick={() => skipPatient(row.doctorId, row.entry.id)}
                           className="px-3 py-2 text-xs font-semibold text-[#B45309] border border-[#DCE5E0] rounded-lg"
                         >
-                          Skip
+                          {t("Skip")}
                         </button>
                         <button
                           type="button"
                           onClick={() => markPatientAbsent(row.doctorId, row.entry.id)}
                           className="px-3 py-2 text-xs font-semibold text-[#B91C1C] border border-[#DCE5E0] rounded-lg"
                         >
-                          Absent
+                          {t("Absent")}
                         </button>
                       </div>
                     )}
@@ -1009,21 +1010,21 @@ export const LiveQueuesModule: React.FC<{
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-[#546860]">
-              Independent Doctor Queues · Scoped by Hospital, Branch, Doctor &amp; Session
+              {t("Independent Doctor Queues · Scoped by Hospital, Branch, Doctor & Session")}
             </p>
             <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-              Live Queue Management
+              {t("Live Queue Management")}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {authorizedHospital && authorizedHospital.branches.length > 1 && (
               <select
-                aria-label="Filter queues by hospital branch"
+                aria-label={t("Filter queues by hospital branch")}
                 value={branchFilter}
                 onChange={(e) => setBranchFilter(e.target.value)}
                 className="px-3 py-1.5 text-xs font-medium bg-white border border-[#DCE5E0] rounded-lg text-[#10211B]"
               >
-                <option value="all">All Branches ({authorizedHospital.name})</option>
+                <option value="all">{t("All Branches (")}{authorizedHospital.name})</option>
                 {authorizedHospital.branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -1033,7 +1034,7 @@ export const LiveQueuesModule: React.FC<{
             )}
             {snapshot && (
               <div className="text-xs font-mono text-[#546860] tabular-nums">
-                Last updated: {formatTimeShort(snapshot.meta.lastUpdated)}
+                {t("Last updated:")}{' '} {formatTimeShort(snapshot.meta.lastUpdated)}
               </div>
             )}
           </div>
@@ -1051,7 +1052,7 @@ export const LiveQueuesModule: React.FC<{
       {!lockedDoctorId && (
         <div className="space-y-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[#546860]">
-            Select Doctor Queue for Room Controls
+            {t("Select Doctor Queue for Room Controls")}
           </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
             {authorizedDoctors.map((doc) => {
@@ -1086,7 +1087,7 @@ export const LiveQueuesModule: React.FC<{
                           : 'Idle'}
                     </span>
                     <span className={isSelected ? 'text-[#CBEFE1]' : 'text-[#546860]'}>
-                      {snap?.waitingEntries.length ?? 0} wait
+                      {snap?.waitingEntries.length ?? 0} {t("wait")}
                     </span>
                   </div>
                 </button>
@@ -1130,14 +1131,14 @@ export const LiveQueuesModule: React.FC<{
                   </div>
                   <div className="text-xs text-[#546860] mt-1 flex flex-wrap items-center gap-x-2">
                     <span className="font-mono tabular-nums">
-                      Dynamic pace: ~{snapshot.effectiveConsultationMinutes} min/patient (baseline{' '}
+                      {t("Dynamic pace: ~")}{snapshot.effectiveConsultationMinutes} {t("min/patient (baseline")}{' '}
                       {snapshot.doctor.consultationDuration}m)
                     </span>
                     {snapshot.meta.delayMinutes > 0 && (
                       <>
                         <span>·</span>
                         <span className="text-[#B45309] font-semibold font-mono tabular-nums">
-                          +{snapshot.meta.delayMinutes}m delay ({snapshot.meta.delayReason})
+                          +{snapshot.meta.delayMinutes}{t("m delay (")}{snapshot.meta.delayReason})
                         </span>
                       </>
                     )}
@@ -1145,7 +1146,7 @@ export const LiveQueuesModule: React.FC<{
                       <>
                         <span>·</span>
                         <span className="text-[#B45309] font-semibold">
-                          Paused: {snapshot.meta.pauseReason ?? 'Temporary hold'}
+                          {t("Paused:")}{' '} {snapshot.meta.pauseReason ?? 'Temporary hold'}
                         </span>
                       </>
                     )}
@@ -1162,7 +1163,7 @@ export const LiveQueuesModule: React.FC<{
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Complete Consultation
+                    {t("Complete Consultation")}
                   </button>
                 ) : snapshot.calledEntry ? (
                   <button
@@ -1173,7 +1174,7 @@ export const LiveQueuesModule: React.FC<{
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap"
                   >
                     <Stethoscope className="w-4 h-4" />
-                    Start Consultation ({snapshot.calledEntry.tokenNumber})
+                    {t("Start Consultation (")}{snapshot.calledEntry.tokenNumber})
                   </button>
                 ) : (
                   <button
@@ -1183,7 +1184,7 @@ export const LiveQueuesModule: React.FC<{
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap"
                   >
                     <BellRing className="w-4 h-4" />
-                    Call Next Patient
+                    {t("Call Next Patient")}
                   </button>
                 )}
 
@@ -1194,7 +1195,7 @@ export const LiveQueuesModule: React.FC<{
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg whitespace-nowrap"
                   >
                     <PlayCircle className="w-4 h-4" />
-                    Resume Queue
+                    {t("Resume Queue")}
                   </button>
                 ) : (
                   <button
@@ -1203,7 +1204,7 @@ export const LiveQueuesModule: React.FC<{
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#B45309] bg-[#FEF3C7]/70 hover:bg-[#FEF3C7] rounded-lg whitespace-nowrap"
                   >
                     <PauseCircle className="w-4 h-4" />
-                    Pause Queue
+                    {t("Pause Queue")}
                   </button>
                 )}
 
@@ -1227,7 +1228,7 @@ export const LiveQueuesModule: React.FC<{
               {/* Now Serving / In Consultation */}
               <div className="p-4 bg-[#F6F9F7] border border-[#DCE5E0] rounded-xl">
                 <div className="flex items-center justify-between text-xs text-[#546860]">
-                  <span className="font-semibold">In Consultation</span>
+                  <span className="font-semibold">{t("In Consultation")}</span>
                   <span className="font-mono tabular-nums">
                     {snapshot.currentEntry?.startedAt
                       ? `Started ${formatTimeShort(snapshot.currentEntry.startedAt)}`
@@ -1262,7 +1263,7 @@ export const LiveQueuesModule: React.FC<{
                         onClick={() => completeConsultation(snapshot.doctor.id)}
                         className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap shrink-0"
                       >
-                        Complete Consultation
+                        {t("Complete Consultation")}
                       </button>
                     </div>
                   );
@@ -1285,10 +1286,10 @@ export const LiveQueuesModule: React.FC<{
                     <div className="flex items-center justify-between text-xs text-[#0B5D43]">
                       <span className="font-semibold flex items-center gap-1.5">
                         <BellRing className="w-3.5 h-3.5" />
-                        Called Patient — Awaiting Entry
+                        {t("Called Patient — Awaiting Entry")}
                       </span>
                       <span className="font-mono tabular-nums">
-                        Called{' '}
+                        {t("Called")}{' '}
                         {snapshot.calledEntry.calledAt
                           ? formatTimeShort(snapshot.calledEntry.calledAt)
                           : 'Now'}
@@ -1307,8 +1308,7 @@ export const LiveQueuesModule: React.FC<{
                           {calledPat?.name ?? 'Patient'}
                         </div>
                         <div className="text-xs text-[#3C5048] mt-0.5">
-                          {snapshot.calledEntry.type === 'walk-in' ? 'Walk-in' : 'Appointment'} ·
-                          Waited {formatWaitingDuration(snapshot.calledEntry.checkedInAt, nowMs)}
+                          {snapshot.calledEntry.type === 'walk-in' ? 'Walk-in' : 'Appointment'} {t("· Waited")}{' '} {formatWaitingDuration(snapshot.calledEntry.checkedInAt, nowMs)}
                         </div>
                       </div>
                       <div className="flex flex-col gap-1.5 shrink-0">
@@ -1320,7 +1320,7 @@ export const LiveQueuesModule: React.FC<{
                           className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
                         >
                           <Play className="w-3.5 h-3.5" />
-                          Start Consultation
+                          {t("Start Consultation")}
                         </button>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -1330,7 +1330,7 @@ export const LiveQueuesModule: React.FC<{
                             }
                             className="flex-1 px-2.5 py-1 text-xs font-semibold text-[#B45309] bg-white border border-[#DCE5E0] hover:bg-[#FFFBEB] rounded-lg whitespace-nowrap"
                           >
-                            Skip
+                            {t("Skip")}
                           </button>
                           <button
                             type="button"
@@ -1339,7 +1339,7 @@ export const LiveQueuesModule: React.FC<{
                             }
                             className="flex-1 px-2.5 py-1 text-xs font-semibold text-[#B91C1C] bg-white border border-[#DCE5E0] hover:bg-[#FEF2F2] rounded-lg whitespace-nowrap"
                           >
-                            No-Show
+                            {t("No-Show")}
                           </button>
                         </div>
                       </div>
@@ -1349,10 +1349,10 @@ export const LiveQueuesModule: React.FC<{
               })() : (
                 <div className="p-4 bg-white border border-[#E2EAE6] rounded-xl">
                   <div className="flex items-center justify-between text-xs text-[#546860]">
-                    <span className="font-semibold">Next Patient in Line</span>
+                    <span className="font-semibold">{t("Next Patient in Line")}</span>
                     <span className="font-mono tabular-nums">
-                      {snapshot.waitingEntries.length} waiting · {snapshot.completedEntries.length}{' '}
-                      completed
+                      {snapshot.waitingEntries.length} {t("waiting ·")}{' '} {snapshot.completedEntries.length}{' '}
+                      {t("completed")}
                     </span>
                   </div>
 
@@ -1374,11 +1374,11 @@ export const LiveQueuesModule: React.FC<{
                             {nextPat?.name ?? 'Patient'}
                           </div>
                           <div className="text-xs text-[#546860] mt-0.5">
-                            Est. wait:{' '}
+                            {t("Est. wait:")}{' '}
                             <span className="font-mono tabular-nums">
-                              ~{pos?.estimatedWaitMinutes ?? 0} min
+                              ~{pos?.estimatedWaitMinutes ?? 0} {t("min")}
                             </span>{' '}
-                            · Waited {formatWaitingDuration(snapshot.nextEntry.checkedInAt, nowMs)}
+                            {t("· Waited")}{' '} {formatWaitingDuration(snapshot.nextEntry.checkedInAt, nowMs)}
                           </div>
                         </div>
                         <div className="flex flex-col gap-1.5 shrink-0">
@@ -1390,7 +1390,7 @@ export const LiveQueuesModule: React.FC<{
                             }
                             className="px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-45 disabled:cursor-not-allowed rounded-lg whitespace-nowrap"
                           >
-                            Call Next Patient
+                            {t("Call Next Patient")}
                           </button>
                           <button
                             type="button"
@@ -1399,14 +1399,14 @@ export const LiveQueuesModule: React.FC<{
                             }
                             className="px-3 py-1.5 text-xs font-medium text-[#546860] hover:text-[#B45309] rounded-lg whitespace-nowrap"
                           >
-                            Skip Patient
+                            {t("Skip Patient")}
                           </button>
                         </div>
                       </div>
                     );
                   })() : (
                     <div className="mt-3 py-3 text-sm text-[#546860]">
-                      No waiting patients in queue. Checked-in appointments or walk-ins will appear here automatically.
+                      {t("No waiting patients in queue. Checked-in appointments or walk-ins will appear here automatically.")}
                     </div>
                   )}
                 </div>
@@ -1419,12 +1419,12 @@ export const LiveQueuesModule: React.FC<{
             <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8EFEA]">
                 <h3 className="text-sm font-semibold text-[#10211B]">
-                  Skipped &amp; No-Show ({snapshot.skippedEntries.length + snapshot.absentEntries.length})
+                  {t("Skipped & No-Show (")}{snapshot.skippedEntries.length + snapshot.absentEntries.length})
                 </h3>
               </div>
               <div className="divide-y divide-[#ECF2EE]">
                 {snapshot.skippedEntries.length + snapshot.absentEntries.length === 0 ? (
-                  <div className="p-5 text-xs text-[#647870]">No skipped or no-show entries.</div>
+                  <div className="p-5 text-xs text-[#647870]">{t("No skipped or no-show entries.")}</div>
                 ) : (
                   [...snapshot.skippedEntries, ...snapshot.absentEntries].map((entry) => {
                     const pat = state.patients.find((p) => p.id === entry.patientId);
@@ -1448,14 +1448,14 @@ export const LiveQueuesModule: React.FC<{
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] disabled:opacity-40 rounded-lg"
                             >
                               <RotateCcw className="w-3 h-3" />
-                              Call Again
+                              {t("Call Again")}
                             </button>
                             <button
                               type="button"
                               onClick={() => markPatientAbsent(snapshot.doctor.id, entry.id)}
                               className="px-2 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg"
                             >
-                              No-Show
+                              {t("No-Show")}
                             </button>
                           </div>
                         )}
@@ -1469,12 +1469,12 @@ export const LiveQueuesModule: React.FC<{
             <section className="bg-white border border-[#E2EAE6] rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[#E8EFEA]">
                 <h3 className="text-sm font-semibold text-[#10211B]">
-                  Completed Consultations ({snapshot.completedEntries.length})
+                  {t("Completed Consultations (")}{snapshot.completedEntries.length})
                 </h3>
               </div>
               <div className="divide-y divide-[#ECF2EE] max-h-60 overflow-y-auto">
                 {snapshot.completedEntries.length === 0 ? (
-                  <div className="p-5 text-xs text-[#647870]">No consultations completed yet.</div>
+                  <div className="p-5 text-xs text-[#647870]">{t("No consultations completed yet.")}</div>
                 ) : (
                   [...snapshot.completedEntries].reverse().map((entry) => {
                     const pat = state.patients.find((p) => p.id === entry.patientId);
@@ -1510,13 +1510,13 @@ export const LiveQueuesModule: React.FC<{
         open={delayModalOpen}
         onClose={() => setDelayModalOpen(false)}
         title={`Report Clinic Delay — ${snapshot?.doctor.name ?? ''}`}
-        subtitle="Recalculates all waiting patients' dynamic estimates immediately and sends deduplicated alerts"
+        subtitle={t("Recalculates all waiting patients' dynamic estimates immediately and sends deduplicated alerts")}
         maxWidth="md"
       >
         <form onSubmit={handleReportDelay} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-2">
-              Delay Duration (Minutes)
+              {t("Delay Duration (Minutes)")}
             </label>
             <div className="flex flex-wrap gap-2 mb-2.5">
               {[0, 10, 15, 20, 30].map((m) => (
@@ -1545,12 +1545,12 @@ export const LiveQueuesModule: React.FC<{
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#3C5048] mb-1">Reason</label>
+            <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Reason")}</label>
             <input
               type="text"
               value={delayReason}
               onChange={(e) => setDelayReason(e.target.value)}
-              placeholder="Extended consultation or urgent inpatient review"
+              placeholder={t("Extended consultation or urgent inpatient review")}
               className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
             />
           </div>
@@ -1561,13 +1561,13 @@ export const LiveQueuesModule: React.FC<{
               onClick={() => setDelayModalOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Apply Delay &amp; Notify Queue
+              {t("Apply Delay & Notify Queue")}
             </button>
           </div>
         </form>

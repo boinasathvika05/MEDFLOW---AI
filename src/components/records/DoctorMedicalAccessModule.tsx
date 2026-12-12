@@ -24,6 +24,7 @@ import {
 } from '../../services/cryptoUtils';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 import { sanitizeDisplayUrl } from '../../utils/sanitization';
+import { t } from '../../i18n';
 
 interface DoctorMedicalAccessModuleProps {
   doctor: Doctor;
@@ -216,7 +217,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
               : 'Verify Patient Authorization & Retrieved Documents'}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Private patient documents are never exposed by default. Request access and verify the patient’s one-time authorization code.
+            {t("Private patient documents are never exposed by default. Request access and verify the patient’s one-time authorization code.")}
           </p>
         </div>
 
@@ -227,7 +228,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
               setSelectedPatientId(e.target.value);
               setVerifyError('');
             }}
-            aria-label="Select patient"
+            aria-label={t("Select patient")}
             className="px-3 py-2 text-xs font-semibold bg-white border border-[#DCE5E0] rounded-lg text-[#10211B]"
           >
             {doctorPatients.map((p) => (
@@ -242,7 +243,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg whitespace-nowrap"
           >
             <FilePlus2 className="w-4 h-4" />
-            REQUEST MEDICAL DOCUMENTS
+            {t("REQUEST MEDICAL DOCUMENTS")}
           </button>
         </div>
       </div>
@@ -257,19 +258,19 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                 {selectedPatient.name} · <span className="font-mono text-[#0F7655]">{selectedPatient.mrn}</span>
               </h2>
               <p className="text-xs text-[#546860] mt-0.5">
-                {selectedPatient.age} yrs · {selectedPatient.gender} · Blood {selectedPatient.bloodGroup} · {selectedPatient.phone}
+                {selectedPatient.age} {t("yrs ·")}{' '} {selectedPatient.gender} {t("· Blood")}{' '} {selectedPatient.bloodGroup} · {selectedPatient.phone}
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs">
               {activeSessionForPatient ? (
                 <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F7655]">
                   <ShieldCheck className="w-4 h-4" />
-                  Active Verified Session ({activeSessionForPatient.approvedCategories.length} categories)
+                  {t("Active Verified Session (")}{activeSessionForPatient.approvedCategories.length} {t("categories)")}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[#546860]">
                   <FileLock2 className="w-4 h-4 text-[#B45309]" />
-                  Private Documents Locked (Patient Authorization Required)
+                  {t("Private Documents Locked (Patient Authorization Required)")}
                 </span>
               )}
             </div>
@@ -279,13 +280,13 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
           <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#E5ECE8]">
               <h3 className="text-sm font-semibold text-[#10211B]">
-                Previous Consultations with {doctor.name} ({patientVisits.length})
+                {t("Previous Consultations with")}{' '} {doctor.name} ({patientVisits.length})
               </h3>
             </div>
             <div className="divide-y divide-[#EDF2EF]">
               {patientVisits.length === 0 ? (
                 <div className="p-6 text-xs text-[#546860]">
-                  No prior consultation visits recorded with this doctor.
+                  {t("No prior consultation visits recorded with this doctor.")}
                 </div>
               ) : (
                 patientVisits.map((v) => (
@@ -294,7 +295,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                       <span className="font-mono font-bold text-[#0F7655]">{v.visitCode}</span> ·{' '}
                       <span className="font-semibold text-[#10211B]">{v.reason}</span>
                       <div className="text-[#647870] mt-0.5">
-                        Type: {v.visitType} · Created: {new Date(v.createdAt).toLocaleDateString()}
+                        {t("Type:")}{' '} {v.visitType} {t("· Created:")}{' '} {new Date(v.createdAt).toLocaleDateString()}
                       </div>
                     </div>
                     <StatusLabel status={v.consultationStatus} />
@@ -308,7 +309,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
           <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-[#10211B]">
-                Patient Medical Documents
+                {t("Patient Medical Documents")}
               </h3>
               {!activeSessionForPatient && (
                 <button
@@ -316,7 +317,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                   onClick={() => setRequestOpen(true)}
                   className="text-xs font-semibold text-[#0F7655] hover:underline"
                 >
-                  Request Document Access →
+                  {t("Request Document Access →")}
                 </button>
               )}
             </div>
@@ -325,10 +326,10 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
               <div className="p-6 text-xs text-[#546860] space-y-2">
                 <p className="font-semibold text-[#10211B] flex items-center gap-2">
                   <FileLock2 className="w-4 h-4 text-[#B45309]" />
-                  No active patient document authorization session for {selectedPatient.name}.
+                  {t("No active patient document authorization session for")}{' '} {selectedPatient.name}.
                 </p>
                 <p>
-                  To protect patient privacy, Waitless Turn never exposes private medical documents before patient approval and one-time authorization code verification. Click <strong>REQUEST MEDICAL DOCUMENTS</strong> above, then verify the code under <strong>Verify &amp; Retrieved Docs</strong>.
+                  {t("To protect patient privacy, Waitless Turn never exposes private medical documents before patient approval and one-time authorization code verification. Click")}{' '} <strong>{t("REQUEST MEDICAL DOCUMENTS")}</strong> {t("above, then verify the code under")}{' '} <strong>{t("Verify & Retrieved Docs")}</strong>.
                 </p>
               </div>
             ) : (
@@ -348,7 +349,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                         className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] rounded-lg"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        View
+                        {t("View")}
                       </button>
                       {state.documentAccessPolicy.allowDoctorDownload && (
                         <button
@@ -359,7 +360,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                           className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#3C5048] bg-[#F1F6F3] rounded-lg"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          Download
+                          {t("Download")}
                         </button>
                       )}
                     </div>
@@ -373,12 +374,12 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
           <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#E5ECE8]">
               <h3 className="text-sm font-semibold text-[#10211B]">
-                My Document Access Requests ({myRequests.length})
+                {t("My Document Access Requests (")}{myRequests.length})
               </h3>
             </div>
             <div className="divide-y divide-[#EDF2EF]">
               {myRequests.length === 0 ? (
-                <div className="p-6 text-xs text-[#546860]">No document requests submitted yet.</div>
+                <div className="p-6 text-xs text-[#546860]">{t("No document requests submitted yet.")}</div>
               ) : (
                 myRequests.map((req) => {
                   const pat = state.patients.find((p) => p.id === req.patientId);
@@ -389,15 +390,15 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                           {pat?.name ?? req.patientId} · <span className="font-mono text-[#0F7655]">{req.id}</span>
                         </div>
                         <div className="text-[#546860]">
-                          Requested: {req.requestedCategories.join(', ')}
+                          {t("Requested:")}{' '} {req.requestedCategories.join(', ')}
                           {req.approvedCategories.length > 0 && (
                             <span className="text-[#0F7655] font-semibold">
                               {' '}
-                              · Approved: {req.approvedCategories.join(', ')}
+                              {t("· Approved:")}{' '} {req.approvedCategories.join(', ')}
                             </span>
                           )}
                         </div>
-                        <div className="text-[#647870]">Reason: {req.reason}</div>
+                        <div className="text-[#647870]">{t("Reason:")}{' '} {req.reason}</div>
                       </div>
                       <StatusLabel status={req.status} />
                     </div>
@@ -417,13 +418,13 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F7655]">
-                  VERIFY PATIENT AUTHORIZATION
+                  {t("VERIFY PATIENT AUTHORIZATION")}
                 </p>
                 <h2 className="text-base font-bold text-[#10211B] mt-0.5">
-                  Enter One-Time Authorization Code for {selectedPatient.name}
+                  {t("Enter One-Time Authorization Code for")}{' '} {selectedPatient.name}
                 </h2>
                 <p className="text-xs text-[#546860] mt-0.5">
-                  Verified against SHA-256 hash, 5-minute expiry, single-use lock, doctor binding, and rate-limit protection.
+                  {t("Verified against SHA-256 hash, 5-minute expiry, single-use lock, doctor binding, and rate-limit protection.")}
                 </p>
               </div>
               <FileKey2 className="w-5 h-5 text-[#0F7655] shrink-0" />
@@ -444,7 +445,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                   setCodeInput(e.target.value);
                   setVerifyError('');
                 }}
-                placeholder="MF-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX"
+                placeholder={t("MF-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX")}
                 className="flex-1 px-3.5 py-2.5 text-sm font-mono uppercase border border-[#D4DFD9] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
               <button
@@ -466,10 +467,10 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[#A7E6CE]">
-                      PATIENT DOCUMENT ACCESS VERIFIED
+                      {t("PATIENT DOCUMENT ACCESS VERIFIED")}
                     </p>
                     <h3 className="text-lg font-bold mt-0.5">
-                      RETRIEVED MEDICAL DOCUMENTS — {selectedPatient.name}
+                      {t("RETRIEVED MEDICAL DOCUMENTS —")}{' '} {selectedPatient.name}
                     </h3>
                   </div>
                   <button
@@ -483,37 +484,37 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-white/15 hover:bg-white/25 text-white rounded-lg"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    End Access Session
+                    {t("End Access Session")}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs bg-white/10 rounded-lg p-3.5">
                   <div>
-                    <span className="text-[#A7E6CE] block">Patient</span>
+                    <span className="text-[#A7E6CE] block">{t("Patient")}</span>
                     <span className="font-semibold">{selectedPatient.name}</span>
                   </div>
                   <div>
-                    <span className="text-[#A7E6CE] block">Doctor</span>
+                    <span className="text-[#A7E6CE] block">{t("Doctor")}</span>
                     <span className="font-semibold">{activeSessionForPatient.doctorName}</span>
                   </div>
                   <div>
-                    <span className="text-[#A7E6CE] block">Hospital &amp; Branch</span>
+                    <span className="text-[#A7E6CE] block">{t("Hospital & Branch")}</span>
                     <span className="font-semibold">
                       {activeSessionForPatient.hospitalName} ({activeSessionForPatient.branchName})
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#A7E6CE] block">Authorization</span>
-                    <span className="font-bold text-[#A7E6CE]">PATIENT APPROVED</span>
+                    <span className="text-[#A7E6CE] block">{t("Authorization")}</span>
+                    <span className="font-bold text-[#A7E6CE]">{t("PATIENT APPROVED")}</span>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-[#A7E6CE] block">Approved Documents</span>
+                    <span className="text-[#A7E6CE] block">{t("Approved Documents")}</span>
                     <span className="font-semibold">
                       {activeSessionForPatient.approvedCategories.join(', ')}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#A7E6CE] block">Retrieved At</span>
+                    <span className="text-[#A7E6CE] block">{t("Retrieved At")}</span>
                     <span className="font-mono">
                       {new Date(activeSessionForPatient.retrievedAt).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -522,7 +523,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#A7E6CE] block">Access Expires At · Status</span>
+                    <span className="text-[#A7E6CE] block">{t("Access Expires At · Status")}</span>
                     <span className="font-mono font-semibold">
                       {new Date(activeSessionForPatient.expiresAt).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -538,13 +539,13 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
               <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-[#E5ECE8]">
                   <h3 className="text-sm font-semibold text-[#10211B]">
-                    Authorized Documents ({authorizedDocuments.length})
+                    {t("Authorized Documents (")}{authorizedDocuments.length})
                   </h3>
                 </div>
                 <div className="divide-y divide-[#EDF2EF]">
                   {authorizedDocuments.length === 0 ? (
                     <div className="p-6 text-xs text-[#546860]">
-                      The patient has no files uploaded inside the approved categories.
+                      {t("The patient has no files uploaded inside the approved categories.")}
                     </div>
                   ) : (
                     authorizedDocuments.map((doc) => (
@@ -555,7 +556,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                         <div>
                           <p className="text-sm font-bold text-[#10211B]">{doc.title}</p>
                           <p className="text-xs text-[#0F7655]">
-                            {doc.normalizedCategory ?? normalizeMedicalCategory(doc.category)} · Date:{' '}
+                            {doc.normalizedCategory ?? normalizeMedicalCategory(doc.category)} {t("· Date:")}{' '}
                             {doc.date} · {doc.fileName ?? doc.id}
                           </p>
                           <p className="text-xs text-[#546860] mt-0.5">{doc.summary}</p>
@@ -567,7 +568,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            Preview
+                            {t("Preview")}
                           </button>
                           {state.documentAccessPolicy.allowDoctorDownload && (
                             <button
@@ -578,7 +579,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#3C5048] bg-[#F1F6F3] hover:bg-[#E2ECE7] rounded-lg"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              Download
+                              {t("Download")}
                             </button>
                           )}
                         </div>
@@ -595,14 +596,14 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
             <div className="px-5 py-3.5 border-b border-[#E5ECE8] flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#10211B] uppercase tracking-wide flex items-center gap-2">
                 <History className="w-4 h-4 text-[#0F7655]" />
-                DOCUMENT ACCESS HISTORY ({mySessions.length} Retrieval Records)
+                {t("DOCUMENT ACCESS HISTORY (")}{mySessions.length} {t("Retrieval Records)")}
               </h3>
               <Clock className="w-4 h-4 text-[#647870]" />
             </div>
             <div className="divide-y divide-[#EDF2EF]">
               {mySessions.length === 0 ? (
                 <div className="p-6 text-xs text-[#546860]">
-                  No verified document retrieval sessions recorded yet.
+                  {t("No verified document retrieval sessions recorded yet.")}
                 </div>
               ) : (
                 mySessions.map((sess) => {
@@ -612,19 +613,19 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="font-bold text-[#0F7655] uppercase text-[11px] mr-2">
-                            DOCUMENT RETRIEVAL RECORD
+                            {t("DOCUMENT RETRIEVAL RECORD")}
                           </span>
                           <span className="font-bold text-[#10211B]">
                             {pat?.name ?? sess.patientId}
                           </span>{' '}
-                          · Session <span className="font-mono">{sess.id}</span>
+                          {t("· Session")}{' '} <span className="font-mono">{sess.id}</span>
                         </div>
                         <StatusLabel status={sess.status} />
                       </div>
                       <div className="text-[#546860]">
-                        Approved: <strong>{sess.approvedCategories.join(', ')}</strong> ·{' '}
-                        {sess.retrievedDocumentIds.length} doc(s) · Retrieved:{' '}
-                        {new Date(sess.retrievedAt).toLocaleString()} · Expires:{' '}
+                        {t("Approved:")}{' '} <strong>{sess.approvedCategories.join(', ')}</strong> ·{' '}
+                        {sess.retrievedDocumentIds.length} {t("doc(s) · Retrieved:")}{' '}
+                        {new Date(sess.retrievedAt).toLocaleString()} {t("· Expires:")}{' '}
                         {new Date(sess.expiresAt).toLocaleString()}
                       </div>
                     </div>
@@ -640,7 +641,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
       <Modal
         open={requestOpen}
         onClose={() => setRequestOpen(false)}
-        title="Request Patient Medical Documents"
+        title={t("Request Patient Medical Documents")}
         subtitle={
           selectedPatient
             ? `Patient: ${selectedPatient.name} (${selectedPatient.mrn}) — Patient approval and one-time code required`
@@ -651,7 +652,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
         <form onSubmit={handleRequestSubmit} className="space-y-4">
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-[#3C5048]">
-              Select Document Categories to Request *
+              {t("Select Document Categories to Request *")}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {ALL_MEDICAL_DOCUMENT_CATEGORIES.map((cat) => {
@@ -683,14 +684,14 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
           {patientAppointments.length > 0 && (
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Link to Appointment (Optional)
+                {t("Link to Appointment (Optional)")}
               </label>
               <select
                 value={reqAppointmentId}
                 onChange={(e) => setReqAppointmentId(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg bg-white"
               >
-                <option value="">General clinical review</option>
+                <option value="">{t("General clinical review")}</option>
                 {patientAppointments.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.bookingCode} · {a.date} {a.timeSlot} — {a.reason}
@@ -702,14 +703,14 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
 
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Clinical Reason for Request *
+              {t("Clinical Reason for Request *")}
             </label>
             <textarea
               required
               rows={3}
               value={reqReason}
               onChange={(e) => setReqReason(e.target.value)}
-              placeholder="Explain why these medical documents are needed for the consultation..."
+              placeholder={t("Explain why these medical documents are needed for the consultation...")}
               className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
             />
           </div>
@@ -720,14 +721,14 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
               onClick={() => setRequestOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               disabled={reqCategories.length === 0}
               className="px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-50 rounded-lg"
             >
-              Send Request to Patient
+              {t("Send Request to Patient")}
             </button>
           </div>
         </form>
@@ -738,7 +739,7 @@ export const DoctorMedicalAccessModule: React.FC<DoctorMedicalAccessModuleProps>
         open={Boolean(previewDoc)}
         onClose={() => setPreviewDoc(null)}
         title={previewDoc?.title ?? 'Authorized Document'}
-        subtitle="Patient-Authorized Read Session · Access event recorded in audit log"
+        subtitle={t("Patient-Authorized Read Session · Access event recorded in audit log")}
         maxWidth="xl"
       >
         {previewDoc && (() => {

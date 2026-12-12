@@ -12,6 +12,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { UserRole } from '../../types/mediflow';
 import { MCP_TOOL_CATALOG } from '../../mcp/toolRegistry';
 import { sendAiChatApi } from '../../services/apiClient';
+import { t } from '../../i18n';
 
 interface ChatMessage {
   id: string;
@@ -183,11 +184,11 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           </div>
           <div>
             <h2 className="text-sm font-bold text-[#10211B] flex items-center gap-2">
-              Waitless Turn Assistant · {role === 'admin' ? 'Operations' : role === 'doctor' ? 'Clinician' : 'Patient'} Mode
+              {t("Waitless Turn Assistant ·")}{' '} {role === 'admin' ? 'Operations' : role === 'doctor' ? 'Clinician' : 'Patient'} {t("Mode")}
             </h2>
             <p className="text-[11px] text-[#546860]">
-              Text-only assistant ·{' '}
-              {aiMode === 'gemini' ? 'Live Gemini API' : 'Gemini API Key Not Configured'} · Scoped Tools ({authorizedTools.length})
+              {t("Text-only assistant ·")}{' '}
+              {aiMode === 'gemini' ? 'Live Gemini API' : 'Gemini API Key Not Configured'} {t("· Scoped Tools (")}{authorizedTools.length})
             </p>
           </div>
         </div>
@@ -198,13 +199,13 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value as typeof language)}
-              aria-label="Assistant language"
+              aria-label={t("Assistant language")}
               className="bg-transparent font-medium text-[#10211B] focus:outline-none"
             >
-              <option value="English">English</option>
-              <option value="Spanish">Español</option>
+              <option value="English">{t("English")}</option>
+              <option value="Spanish">{t("Español")}</option>
               <option value="Hindi">हिन्दी</option>
-              <option value="French">Français</option>
+              <option value="French">{t("Français")}</option>
             </select>
           </div>
 
@@ -218,14 +219,14 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />
-            MCP Tools ({authorizedTools.length})
+            {t("MCP Tools (")}{authorizedTools.length})
           </button>
 
           {!embedded && onClose && (
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close AI Assistant"
+              aria-label={t("Close AI Assistant")}
               className="p-1.5 rounded-lg text-[#546860] hover:bg-[#ECF3EF]"
             >
               <X className="w-4 h-4" />
@@ -238,7 +239,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
       <div className="px-5 py-2.5 bg-[#FFFBEB] border-b border-[#FDE68A] text-[11px] text-[#92400E] flex items-center gap-2">
         <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
         <span>
-          <strong>Non-Clinical Operational AI (Text-Only):</strong> Does not provide medical diagnoses, prescriptions, dosages, or emergency triage. No external MCP server is connected in this prototype.
+          <strong>{t("Non-Clinical Operational AI (Text-Only):")}</strong> {t("Does not provide medical diagnoses, prescriptions, dosages, or emergency triage. No external MCP server is connected in this prototype.")}
         </span>
       </div>
 
@@ -246,7 +247,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
       {showTools && (
         <div className="px-5 py-3 bg-[#F6F9F7] border-b border-[#DCE5E0] max-h-48 overflow-y-auto">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F7655] mb-2">
-            MCP-Compatible Controlled Tool Blueprint (Authorized for {role.toUpperCase()} · Local Simulation)
+            {t("MCP-Compatible Controlled Tool Blueprint (Authorized for")}{' '} {role.toUpperCase()} {t("· Local Simulation)")}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {authorizedTools.map((tool) => (
@@ -258,7 +259,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
                   <span className="font-mono font-semibold text-[#10211B]">{tool.name}</span>
                   {tool.requiresConfirmation && (
                     <span className="text-[10px] font-semibold text-[#B45309]">
-                      Confirm Required
+                      {t("Confirm Required")}
                     </span>
                   )}
                 </div>
@@ -291,7 +292,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           <div className="flex justify-start">
             <div className="bg-white border border-[#DCE5E0] rounded-xl px-4 py-3 text-xs text-[#546860] flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-[#0F7655]" />
-              Querying live hospital state...
+              {t("Querying live hospital state...")}
             </div>
           </div>
         )}
@@ -333,7 +334,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-50 text-white text-sm font-semibold transition-colors"
         >
           <Send className="w-4 h-4" />
-          Send
+          {t("Send")}
         </button>
       </form>
     </div>
@@ -344,10 +345,10 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
       <div className="space-y-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Role-Scoped Operational Intelligence
+            {t("Role-Scoped Operational Intelligence")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Waitless Turn Assistant
+            {t("Waitless Turn Assistant")}
           </h1>
         </div>
         {panelBody}
@@ -359,7 +360,7 @@ export const MediFlowAssistant: React.FC<MediFlowAssistantProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Waitless Turn Assistant"
+      aria-label={t("Waitless Turn Assistant")}
       className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40 backdrop-blur-[1px]"
     >
       <div className="w-full max-w-lg h-full mf-glass-modal border-y-0 border-r-0">{panelBody}</div>

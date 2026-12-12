@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { MetalButton } from '../ui/MetalButton';
 import { ChevronRight, Search, X } from 'lucide-react';
 import { sanitizeDisplayUrl } from '../../utils/sanitization';
+import { t } from '../../i18n';
 
 export const DoctorAvatar: React.FC<{
   name: string;
@@ -172,7 +173,7 @@ export const Modal: React.FC<{
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close modal"
+                aria-label={t("Close modal")}
                 className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9] shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -219,7 +220,7 @@ export const ConfirmDialog: React.FC<{
         </Button>
       )}
     </div>
-    {destructive && <p className="mt-2 text-right text-[11px] text-[#64748B]">Press and hold to confirm this action.</p>}
+    {destructive && <p className="mt-2 text-right text-[11px] text-[#64748B]">{t("Press and hold to confirm this action.")}</p>}
   </Modal>
 );
 
@@ -247,7 +248,7 @@ export const Drawer: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close drawer"
+            aria-label={t("Close drawer")}
             className="p-2 rounded-xl text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
           >
             <X className="w-4 h-4" />
@@ -262,7 +263,7 @@ export const Drawer: React.FC<{
 export const Breadcrumbs: React.FC<{
   items: Array<{ label: string; onClick?: () => void }>;
 }> = ({ items }) => (
-  <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
+  <nav aria-label={t("Breadcrumb")} className="flex items-center gap-1.5 text-xs text-[#64748B] min-w-0">
     {items.map((item, idx) => {
       const isLast = idx === items.length - 1;
       return (
@@ -351,7 +352,7 @@ export const SegmentedTabs: React.FC<{
 };
 
 export const LoadingSkeleton: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
-  <div className="space-y-3" aria-busy="true" aria-label="Loading">
+  <div className="space-y-3" aria-busy="true" aria-label={t("Loading")}>
     {Array.from({ length: rows }).map((_, i) => (
       <div key={i} className="h-14 rounded-xl mf-shimmer" />
     ))}

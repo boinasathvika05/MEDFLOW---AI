@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, BadgeCheck, Copy, Link2, Loader2, RefreshCw, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
 import { careApi, type CheckinSummary, type InviteRow } from '../../services/careApi';
+import { t } from '../../i18n';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5';
 const input = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm';
@@ -50,7 +51,7 @@ export const StaffInvitesModule: React.FC = () => {
   }, [hospitalId]);
   useEffect(() => { if (live) void load(); }, [live, load]);
 
-  if (!live) return <div className={`${card} text-sm text-slate-600`}>Staff invitations are available with live sign-in. Demo sessions use seeded data.</div>;
+  if (!live) return <div className={`${card} text-sm text-slate-600`}>{t("Staff invitations are available with live sign-in. Demo sessions use seeded data.")}</div>;
 
   const branchName = (id: string | null) => branches.find((b) => b.id === id)?.name ?? 'All branches';
   const create = async (e: React.FormEvent) => {
@@ -84,59 +85,59 @@ export const StaffInvitesModule: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-display font-bold text-[#0F172A] flex items-center gap-2"><UserPlus className="w-4 h-4 text-[#2563EB]" /> Staff invites</h2>
-          <p className="text-xs text-slate-600 mt-0.5">Each person gets a single-use code that expires in 7 days. Share it on WhatsApp or SMS; they enter it when they sign in.</p>
+          <h2 className="text-base font-display font-bold text-[#0F172A] flex items-center gap-2"><UserPlus className="w-4 h-4 text-[#2563EB]" /> {t("Staff invites")}</h2>
+          <p className="text-xs text-slate-600 mt-0.5">{t("Each person gets a single-use code that expires in 7 days. Share it on WhatsApp or SMS; they enter it when they sign in.")}</p>
         </div>
-        <button type="button" onClick={() => void load()} aria-label="Refresh" className="p-1.5 rounded-lg border border-slate-200 bg-white"><RefreshCw className="w-3.5 h-3.5" /></button>
+        <button type="button" onClick={() => void load()} aria-label={t("Refresh")} className="p-1.5 rounded-lg border border-slate-200 bg-white"><RefreshCw className="w-3.5 h-3.5" /></button>
       </div>
       <Err msg={error} />
 
       <form onSubmit={create} className={`${card} space-y-3`}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <input className={input} placeholder="Person's name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
-          <select className={input} value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role">
-            <option value="receptionist">Receptionist</option>
-            <option value="doctor">Doctor</option>
-            <option value="pharmacist">Pharmacist</option>
-            {session?.role === 'super-admin' && <option value="hospital_admin">Hospital admin</option>}
+          <input className={input} placeholder={t("Person's name")} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
+          <select className={input} value={role} onChange={(e) => setRole(e.target.value)} aria-label={t("Role")}>
+            <option value="receptionist">{t("Receptionist")}</option>
+            <option value="doctor">{t("Doctor")}</option>
+            <option value="pharmacist">{t("Pharmacist")}</option>
+            {session?.role === 'super-admin' && <option value="hospital_admin">{t("Hospital admin")}</option>}
           </select>
           {role !== 'hospital_admin' && (
-            <select className={input} value={branchId} onChange={(e) => setBranchId(e.target.value)} required aria-label="Branch">
-              <option value="">Select branch…</option>
+            <select className={input} value={branchId} onChange={(e) => setBranchId(e.target.value)} required aria-label={t("Branch")}>
+              <option value="">{t("Select branch…")}</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           )}
-          <input className={input} placeholder="Lock to their email or phone (optional)" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} />
+          <input className={input} placeholder={t("Lock to their email or phone (optional)")} value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} />
         </div>
-        <button className={btn} disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} Create invite code</button>
+        <button className={btn} disabled={busy}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} {t("Create invite code")}</button>
       </form>
 
       {issued && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
-          <p className="text-xs font-semibold text-emerald-900">Invite for {issued.name} — this code is shown only once.</p>
+          <p className="text-xs font-semibold text-emerald-900">{t("Invite for")}{' '} {issued.name} {t("— this code is shown only once.")}</p>
           <div className="flex items-center gap-2">
             <code className="text-lg font-mono font-bold tracking-wider text-emerald-950">{issued.code}</code>
-            <button type="button" className={btnGhost} onClick={() => copy(issued.code)}><Copy className="w-3.5 h-3.5" /> Copy</button>
-            <button type="button" className={btnGhost} onClick={() => setIssued(null)}><X className="w-3.5 h-3.5" /> Done</button>
+            <button type="button" className={btnGhost} onClick={() => copy(issued.code)}><Copy className="w-3.5 h-3.5" /> {t("Copy")}</button>
+            <button type="button" className={btnGhost} onClick={() => setIssued(null)}><X className="w-3.5 h-3.5" /> {t("Done")}</button>
           </div>
-          <p className="text-[11px] text-emerald-900">They sign in to the staff portal, enter this code, and verify with MFA. It works once.</p>
+          <p className="text-[11px] text-emerald-900">{t("They sign in to the staff portal, enter this code, and verify with MFA. It works once.")}</p>
         </div>
       )}
 
       <div className={card}>
-        <h3 className="text-sm font-bold text-[#0F172A] mb-2">Invitation history</h3>
-        {invites.length === 0 ? <p className="text-xs text-slate-600">No invitations yet.</p> : (
+        <h3 className="text-sm font-bold text-[#0F172A] mb-2">{t("Invitation history")}</h3>
+        {invites.length === 0 ? <p className="text-xs text-slate-600">{t("No invitations yet.")}</p> : (
           <ul className="divide-y divide-slate-100">
             {invites.map((i) => (
               <li key={i.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <div>
                   <span className="font-semibold text-[#0F172A]">{i.inviteeName}</span>
                   <span className="text-xs text-slate-600"> · {ROLE_LABEL[i.role]} · {branchName(i.branchId)}{i.contactLocked ? ' · locked to contact' : ''}</span>
-                  <p className="text-[11px] text-slate-500">Sent {when(i.createdAt)}{i.status === 'PENDING' ? ` · expires ${when(i.expiresAt)}` : ''}{i.acceptedAt ? ` · joined ${when(i.acceptedAt)}` : ''}</p>
+                  <p className="text-[11px] text-slate-500">{t("Sent")}{' '} {when(i.createdAt)}{i.status === 'PENDING' ? ` · expires ${when(i.expiresAt)}` : ''}{i.acceptedAt ? ` · joined ${when(i.acceptedAt)}` : ''}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_CLS[i.status]}`}>{i.status.toLowerCase()}</span>
-                  {i.status === 'PENDING' && <button type="button" className={btnGhost} onClick={() => void revoke(i.id)}>Revoke</button>}
+                  {i.status === 'PENDING' && <button type="button" className={btnGhost} onClick={() => void revoke(i.id)}>{t("Revoke")}</button>}
                 </div>
               </li>
             ))}
@@ -145,20 +146,20 @@ export const StaffInvitesModule: React.FC = () => {
       </div>
 
       <div className={`${card} space-y-3`}>
-        <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-[#2563EB]" /> How patients find your hospital</h3>
+        <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-[#2563EB]" /> {t("How patients find your hospital")}</h3>
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={visible} onChange={(e) => void saveJoin({ directoryVisible: e.target.checked })} />
-          Show this hospital in the public list for new patients
+          {t("Show this hospital in the public list for new patients")}
         </label>
-        <p className="text-xs text-slate-600">Turn this off to be invisible in the list. Patients then join with your hospital code (print it as a QR at the front desk). Reception still approves every patient.</p>
+        <p className="text-xs text-slate-600">{t("Turn this off to be invisible in the list. Patients then join with your hospital code (print it as a QR at the front desk). Reception still approves every patient.")}</p>
         {joinCode ? (
           <div className="flex items-center gap-2">
             <code className="text-lg font-mono font-bold tracking-wider">{joinCode}</code>
-            <button type="button" className={btnGhost} onClick={() => copy(joinCode)}><Copy className="w-3.5 h-3.5" /> Copy</button>
-            <button type="button" className={btnGhost} onClick={() => void saveJoin({ regenerateCode: true })}>New code</button>
+            <button type="button" className={btnGhost} onClick={() => copy(joinCode)}><Copy className="w-3.5 h-3.5" /> {t("Copy")}</button>
+            <button type="button" className={btnGhost} onClick={() => void saveJoin({ regenerateCode: true })}>{t("New code")}</button>
           </div>
         ) : (
-          <button type="button" className={btnGhost} onClick={() => void saveJoin({ regenerateCode: true })}>Create hospital code</button>
+          <button type="button" className={btnGhost} onClick={() => void saveJoin({ regenerateCode: true })}>{t("Create hospital code")}</button>
         )}
       </div>
     </div>
@@ -203,34 +204,34 @@ export const CheckinVerifyModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Verify patient before check-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={t("Verify patient before check-in")}>
       <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4">
         <div className="flex items-start justify-between">
-          <h3 className="text-base font-bold text-[#0F172A] flex items-center gap-2"><BadgeCheck className="w-4 h-4 text-[#2563EB]" /> Verify before check-in</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 rounded-lg border border-slate-200"><X className="w-4 h-4" /></button>
+          <h3 className="text-base font-bold text-[#0F172A] flex items-center gap-2"><BadgeCheck className="w-4 h-4 text-[#2563EB]" /> {t("Verify before check-in")}</h3>
+          <button type="button" onClick={onClose} aria-label={t("Close")} className="p-1 rounded-lg border border-slate-200"><X className="w-4 h-4" /></button>
         </div>
         <dl className="grid grid-cols-3 gap-y-1 text-sm">
-          <dt className="text-slate-500">Patient</dt><dd className="col-span-2 font-semibold">{a?.patientName ?? fallback.patientName}</dd>
-          <dt className="text-slate-500">Doctor</dt><dd className="col-span-2">{a?.doctorName ?? fallback.doctorName}</dd>
-          <dt className="text-slate-500">Slot</dt><dd className="col-span-2">{a ? `${a.date} · ${a.timeSlot}` : fallback.timeLabel}</dd>
-          <dt className="text-slate-500">Booking</dt><dd className="col-span-2 font-mono">{a?.bookingCode ?? fallback.bookingCode}</dd>
-          {a?.patientPhone && (<><dt className="text-slate-500">Phone</dt><dd className="col-span-2">{a.patientPhone}</dd></>)}
-          <dt className="text-slate-500">Payment</dt>
+          <dt className="text-slate-500">{t("Patient")}</dt><dd className="col-span-2 font-semibold">{a?.patientName ?? fallback.patientName}</dd>
+          <dt className="text-slate-500">{t("Doctor")}</dt><dd className="col-span-2">{a?.doctorName ?? fallback.doctorName}</dd>
+          <dt className="text-slate-500">{t("Slot")}</dt><dd className="col-span-2">{a ? `${a.date} · ${a.timeSlot}` : fallback.timeLabel}</dd>
+          <dt className="text-slate-500">{t("Booking")}</dt><dd className="col-span-2 font-mono">{a?.bookingCode ?? fallback.bookingCode}</dd>
+          {a?.patientPhone && (<><dt className="text-slate-500">{t("Phone")}</dt><dd className="col-span-2">{a.patientPhone}</dd></>)}
+          <dt className="text-slate-500">{t("Payment")}</dt>
           <dd className="col-span-2">{payment === 'PAID' ? 'Paid' : payment === 'UNPAID' ? 'Unpaid — collect at counter' : 'Nothing to collect through the app'}</dd>
         </dl>
         <label className="flex items-start gap-2 text-sm text-slate-800">
           <input type="checkbox" className="mt-1" checked={idOk} onChange={(e) => setIdOk(e.target.checked)} />
-          The photo ID shows the same person and name as the patient above.
+          {t("The photo ID shows the same person and name as the patient above.")}
         </label>
         <label className="flex items-start gap-2 text-sm text-slate-800">
           <input type="checkbox" className="mt-1" checked={detailsOk} onChange={(e) => setDetailsOk(e.target.checked)} />
-          Doctor, date and time match what the patient says they booked.
+          {t("Doctor, date and time match what the patient says they booked.")}
         </label>
         <Err msg={error} />
         <div className="flex justify-end gap-2">
-          <button type="button" className={btnGhost} disabled={busy} onClick={() => void submit('REJECTED')}>Reject</button>
+          <button type="button" className={btnGhost} disabled={busy} onClick={() => void submit('REJECTED')}>{t("Reject")}</button>
           <button type="button" className={btn} disabled={busy || !idOk || !detailsOk} onClick={() => void submit('APPROVED')}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BadgeCheck className="w-4 h-4" />} Approve &amp; check in
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BadgeCheck className="w-4 h-4" />} {t("Approve & check in")}
           </button>
         </div>
       </div>

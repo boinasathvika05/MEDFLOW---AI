@@ -8,6 +8,7 @@ import {
   getPatientQueuePosition,
 } from '../../utils/queueCalculations';
 import { StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 export const WalkInsModule: React.FC = () => {
   const { state, addPatient, registerWalkIn } = useMediFlow();
@@ -110,10 +111,10 @@ export const WalkInsModule: React.FC = () => {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-medium text-[#546860]">
-          Receptionist Front Desk · Immediate Queue Token Issuance
+          {t("Receptionist Front Desk · Immediate Queue Token Issuance")}
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-          Walk-in Registration Desk
+          {t("Walk-in Registration Desk")}
         </h1>
       </div>
 
@@ -122,9 +123,9 @@ export const WalkInsModule: React.FC = () => {
         <section className="xl:col-span-6 bg-white border border-[#E2EAE6] rounded-xl p-6">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E8EFEA]">
             <div>
-              <h2 className="text-base font-semibold text-[#10211B]">Register Walk-in Patient</h2>
+              <h2 className="text-base font-semibold text-[#10211B]">{t("Register Walk-in Patient")}</h2>
               <p className="text-xs text-[#546860] mt-0.5">
-                Assign directly to any active clinician’s live queue
+                {t("Assign directly to any active clinician’s live queue")}
               </p>
             </div>
             <div className="flex items-center gap-1 p-1 bg-[#F1F6F3] rounded-lg shrink-0">
@@ -135,7 +136,7 @@ export const WalkInsModule: React.FC = () => {
                   mode === 'existing' ? 'bg-white text-[#10211B] shadow-xs' : 'text-[#546860]'
                 }`}
               >
-                Existing Patient
+                {t("Existing Patient")}
               </button>
               <button
                 type="button"
@@ -144,7 +145,7 @@ export const WalkInsModule: React.FC = () => {
                   mode === 'new' ? 'bg-white text-[#10211B] shadow-xs' : 'text-[#546860]'
                 }`}
               >
-                New Patient
+                {t("New Patient")}
               </button>
             </div>
           </div>
@@ -159,7 +160,7 @@ export const WalkInsModule: React.FC = () => {
             {mode === 'existing' ? (
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Select Patient *
+                  {t("Select Patient *")}
                 </label>
                 <select
                   value={selectedPatientId}
@@ -177,19 +178,19 @@ export const WalkInsModule: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg">
                 <div>
                   <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                    Patient Full Name *
+                    {t("Patient Full Name *")}
                   </label>
                   <input
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="Jordan Ellis"
+                    placeholder={t("Jordan Ellis")}
                     className="w-full px-3 py-2 text-sm bg-white border border-[#D4DFD9] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">Phone *</label>
+                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Phone *")}</label>
                   <input
                     type="text"
                     required
@@ -200,7 +201,7 @@ export const WalkInsModule: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">Age</label>
+                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Age")}</label>
                   <input
                     type="number"
                     min={0}
@@ -211,7 +212,7 @@ export const WalkInsModule: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">Gender</label>
+                  <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Gender")}</label>
                   <select
                     value={newGender}
                     onChange={(e) =>
@@ -219,9 +220,9 @@ export const WalkInsModule: React.FC = () => {
                     }
                     className="w-full px-3 py-2 text-sm bg-white border border-[#D4DFD9] rounded-lg"
                   >
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Non-binary">Non-binary</option>
+                    <option value="Female">{t("Female")}</option>
+                    <option value="Male">{t("Male")}</option>
+                    <option value="Non-binary">{t("Non-binary")}</option>
                   </select>
                 </div>
               </div>
@@ -230,14 +231,14 @@ export const WalkInsModule: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Filter Department
+                  {t("Filter Department")}
                 </label>
                 <select
                   value={selectedDeptId}
                   onChange={(e) => setSelectedDeptId(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm border border-[#D4DFD9] rounded-lg bg-white"
                 >
-                  <option value="all">All Departments</option>
+                  <option value="all">{t("All Departments")}</option>
                   {state.departments.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
@@ -248,7 +249,7 @@ export const WalkInsModule: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Assign Doctor Queue *
+                  {t("Assign Doctor Queue *")}
                 </label>
                 <select
                   value={activeDocId}
@@ -270,21 +271,21 @@ export const WalkInsModule: React.FC = () => {
             {doctorSnap && (
               <div className="grid grid-cols-3 gap-3 p-3.5 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg text-xs">
                 <div>
-                  <div className="text-[#647870]">Next Token</div>
+                  <div className="text-[#647870]">{t("Next Token")}</div>
                   <div className="font-mono text-base font-bold text-[#0F7655] tabular-nums mt-0.5">
                     #{String(doctorSnap.meta.nextTokenSequence).padStart(3, '0')}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#647870]">Patients Ahead</div>
+                  <div className="text-[#647870]">{t("Patients Ahead")}</div>
                   <div className="font-mono text-base font-bold text-[#10211B] tabular-nums mt-0.5">
                     {doctorSnap.activeCount}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[#647870]">Est. Wait</div>
+                  <div className="text-[#647870]">{t("Est. Wait")}</div>
                   <div className="font-mono text-base font-bold text-[#10211B] tabular-nums mt-0.5">
-                    {doctorSnap.estimatedNewWaitMinutes} min
+                    {doctorSnap.estimatedNewWaitMinutes} {t("min")}
                   </div>
                 </div>
               </div>
@@ -292,7 +293,7 @@ export const WalkInsModule: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Visit Reason
+                {t("Visit Reason")}
               </label>
               <input
                 type="text"
@@ -311,7 +312,7 @@ export const WalkInsModule: React.FC = () => {
                   className="accent-[#B45309]"
                 />
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                Mark as Urgent / Emergency Priority Override (places ahead of standard waiting tokens)
+                {t("Mark as Urgent / Emergency Priority Override (places ahead of standard waiting tokens)")}
               </label>
             )}
 
@@ -320,7 +321,7 @@ export const WalkInsModule: React.FC = () => {
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors"
             >
               {mode === 'new' ? <UserPlus className="w-4 h-4" /> : <Ticket className="w-4 h-4" />}
-              Generate Queue Token & Check In
+              {t("Generate Queue Token & Check In")}
             </button>
           </form>
         </section>
@@ -333,7 +334,7 @@ export const WalkInsModule: React.FC = () => {
                 <div>
                   <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C8EFE0]">
                     <CheckCircle2 className="w-4 h-4" />
-                    Token Issued & Synced Live
+                    {t("Token Issued & Synced Live")}
                   </div>
                   <h2 className="text-xl font-bold mt-1">
                     {issuedPatient?.name ?? 'Walk-in Patient'}
@@ -344,7 +345,7 @@ export const WalkInsModule: React.FC = () => {
                   </p>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-[#C8EFE0]">Token</div>
+                  <div className="text-xs text-[#C8EFE0]">{t("Token")}</div>
                   <div className="text-4xl font-mono font-bold tabular-nums leading-none mt-1">
                     {issuedEntry.tokenNumber}
                   </div>
@@ -353,21 +354,21 @@ export const WalkInsModule: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-4 mt-5 pt-4 border-t border-white/15 text-xs">
                 <div>
-                  <span className="text-[#C8EFE0] block">Now Serving</span>
+                  <span className="text-[#C8EFE0] block">{t("Now Serving")}</span>
                   <span className="font-mono text-base font-semibold tabular-nums">
                     {issuedPosition.nowServingToken ?? 'Preparing'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#C8EFE0] block">Patients Ahead</span>
+                  <span className="text-[#C8EFE0] block">{t("Patients Ahead")}</span>
                   <span className="font-mono text-base font-semibold tabular-nums">
                     {issuedPosition.patientsAhead}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#C8EFE0] block">Estimated Wait</span>
+                  <span className="text-[#C8EFE0] block">{t("Estimated Wait")}</span>
                   <span className="font-mono text-base font-semibold tabular-nums">
-                    {issuedPosition.estimatedWaitMinutes} min
+                    {issuedPosition.estimatedWaitMinutes} {t("min")}
                   </span>
                 </div>
               </div>
@@ -379,10 +380,10 @@ export const WalkInsModule: React.FC = () => {
             <div className="px-5 py-4 border-b border-[#E8EFEA] flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-[#10211B]">
-                  Today’s Walk-in Log
+                  {t("Today’s Walk-in Log")}
                 </h2>
                 <p className="text-xs text-[#546860] mt-0.5">
-                  {walkInList.length} walk-in token(s) issued today
+                  {walkInList.length} {t("walk-in token(s) issued today")}
                 </p>
               </div>
             </div>
@@ -406,7 +407,7 @@ export const WalkInsModule: React.FC = () => {
                           {pat?.name ?? 'Patient'}
                         </div>
                         <div className="text-xs text-[#546860] truncate">
-                          {doc?.name} · Checked in {formatTimeShort(entry.checkedInAt)}
+                          {doc?.name} {t("· Checked in")}{' '} {formatTimeShort(entry.checkedInAt)}
                         </div>
                       </div>
                     </div>
@@ -414,7 +415,7 @@ export const WalkInsModule: React.FC = () => {
                       <StatusLabel status={entry.status} />
                       {entry.status === 'waiting' && pos && (
                         <div className="text-xs font-mono text-[#647870] tabular-nums">
-                          {pos.patientsAhead} ahead · ~{pos.estimatedWaitMinutes}m
+                          {pos.patientsAhead} {t("ahead · ~")}{pos.estimatedWaitMinutes}m
                         </div>
                       )}
                     </div>

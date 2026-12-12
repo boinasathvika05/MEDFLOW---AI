@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, MapPin, Plus, UserCheck, Users } from 'lucide-
 import { useMediFlow } from '../../context/MediFlowContext';
 import { StaffMember } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 export const HospitalsBranchesModule: React.FC = () => {
   const {
@@ -19,7 +20,7 @@ export const HospitalsBranchesModule: React.FC = () => {
 
   const [hospForm, setHospForm] = useState({
     name: '',
-    tagline: 'Regional Outpatient & Inpatient Specialty Campus',
+    tagline: t("Regional Outpatient & Inpatient Specialty Campus"),
     address: '',
     city: 'Portland, OR',
     phone: '(503) 555-0800',
@@ -85,13 +86,13 @@ export const HospitalsBranchesModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Multi-Hospital Network Configuration
+            {t("Multi-Hospital Network Configuration")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Hospitals &amp; Branches
+            {t("Hospitals & Branches")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Manage hospital entities, campus branches, floors, entrances, exits, operating hours, and active operational scope.
+            {t("Manage hospital entities, campus branches, floors, entrances, exits, operating hours, and active operational scope.")}
           </p>
         </div>
 
@@ -101,7 +102,7 @@ export const HospitalsBranchesModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
-          Add Hospital
+          {t("Add Hospital")}
         </button>
       </div>
 
@@ -119,7 +120,7 @@ export const HospitalsBranchesModule: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg font-bold text-[#10211B]">{hospital.name}</h2>
                       {isCurrentHospital && (
-                        <span className="text-xs font-semibold text-[#0F7655]">· Active Network</span>
+                        <span className="text-xs font-semibold text-[#0F7655]">{t("· Active Network")}</span>
                       )}
                     </div>
                     <p className="text-xs text-[#546860] mt-0.5">
@@ -134,7 +135,7 @@ export const HospitalsBranchesModule: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#10211B] hover:bg-[#F6F9F7]"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Add Branch
+                  {t("Add Branch")}
                 </button>
               </div>
 
@@ -167,7 +168,7 @@ export const HospitalsBranchesModule: React.FC = () => {
                         {isActiveBranch ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F7655]">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Active Branch
+                            {t("Active Branch")}
                           </span>
                         ) : (
                           <button
@@ -175,29 +176,29 @@ export const HospitalsBranchesModule: React.FC = () => {
                             onClick={() => setActiveHospitalBranch(hospital.id, branch.id)}
                             className="px-2.5 py-1 rounded-md border border-[#DCE5E0] bg-white text-xs font-semibold text-[#10211B] hover:border-[#0F7655]"
                           >
-                            Set Active
+                            {t("Set Active")}
                           </button>
                         )}
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs text-[#546860] pt-2 border-t border-[#E5ECE8]">
                         <div>
-                          <span className="font-semibold text-[#10211B]">OPD:</span> {branch.opdHours}
+                          <span className="font-semibold text-[#10211B]">{t("OPD:")}</span> {branch.opdHours}
                         </div>
                         <div>
-                          <span className="font-semibold text-[#10211B]">Emergency:</span>{' '}
+                          <span className="font-semibold text-[#10211B]">{t("Emergency:")}</span>{' '}
                           {branch.emergencyHours}
                         </div>
                         <div>
-                          <span className="font-semibold text-[#10211B]">Floors:</span>{' '}
+                          <span className="font-semibold text-[#10211B]">{t("Floors:")}</span>{' '}
                           {branch.floors.join(', ')}
                         </div>
                         <div>
-                          <span className="font-semibold text-[#10211B]">Staffed:</span>{' '}
-                          {branchDoctors} doctors · {branchBeds} beds
+                          <span className="font-semibold text-[#10211B]">{t("Staffed:")}</span>{' '}
+                          {branchDoctors} {t("doctors ·")}{' '} {branchBeds} {t("beds")}
                         </div>
                         <div className="col-span-2">
-                          <span className="font-semibold text-[#10211B]">Parking &amp; Access:</span>{' '}
+                          <span className="font-semibold text-[#10211B]">{t("Parking & Access:")}</span>{' '}
                           {branch.parkingInfo}
                         </div>
                       </div>
@@ -211,11 +212,11 @@ export const HospitalsBranchesModule: React.FC = () => {
       </div>
 
       {/* Add Hospital Modal */}
-      <Modal open={hospitalModal} onClose={() => setHospitalModal(false)} title="Register Hospital">
+      <Modal open={hospitalModal} onClose={() => setHospitalModal(false)} title={t("Register Hospital")}>
         <form onSubmit={handleCreateHospital} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Hospital Name</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Hospital Name")}</label>
               <input
                 type="text"
                 required
@@ -225,7 +226,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">City</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("City")}</label>
               <input
                 type="text"
                 required
@@ -235,7 +236,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Street Address</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Street Address")}</label>
               <input
                 type="text"
                 required
@@ -245,7 +246,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Phone</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Phone")}</label>
               <input
                 type="text"
                 value={hospForm.phone}
@@ -254,7 +255,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Total Beds</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Total Beds")}</label>
               <input
                 type="number"
                 value={hospForm.bedCount}
@@ -265,21 +266,21 @@ export const HospitalsBranchesModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setHospitalModal(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Create Hospital
+              {t("Create Hospital")}
             </button>
           </div>
         </form>
       </Modal>
 
       {/* Add Branch Modal */}
-      <Modal open={Boolean(branchHospitalId)} onClose={() => setBranchHospitalId(null)} title="Add Campus Branch">
+      <Modal open={Boolean(branchHospitalId)} onClose={() => setBranchHospitalId(null)} title={t("Add Campus Branch")}>
         <form onSubmit={handleCreateBranch} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Branch Name</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Branch Name")}</label>
               <input
                 type="text"
                 required
@@ -289,7 +290,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Branch Code</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Branch Code")}</label>
               <input
                 type="text"
                 required
@@ -299,7 +300,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Address</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Address")}</label>
               <input
                 type="text"
                 required
@@ -309,7 +310,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Floors (comma-separated)</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Floors (comma-separated)")}</label>
               <input
                 type="text"
                 value={branchForm.floors}
@@ -318,7 +319,7 @@ export const HospitalsBranchesModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Parking Guidance</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Parking Guidance")}</label>
               <input
                 type="text"
                 value={branchForm.parkingInfo}
@@ -329,10 +330,10 @@ export const HospitalsBranchesModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setBranchHospitalId(null)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Add Branch
+              {t("Add Branch")}
             </button>
           </div>
         </form>
@@ -400,13 +401,13 @@ export const StaffManagementModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Hospital Operations Personnel
+            {t("Hospital Operations Personnel")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Staff Management
+            {t("Staff Management")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Manage branch-assigned receptionists (with dedicated Receptionist Portal login), queue coordinators, nursing leads, lab technologists, pharmacists, and surgery/bed coordinators.
+            {t("Manage branch-assigned receptionists (with dedicated Receptionist Portal login), queue coordinators, nursing leads, lab technologists, pharmacists, and surgery/bed coordinators.")}
           </p>
         </div>
 
@@ -419,7 +420,7 @@ export const StaffManagementModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
-          Add Staff Member
+          {t("Add Staff Member")}
         </button>
       </div>
 
@@ -431,7 +432,7 @@ export const StaffManagementModule: React.FC = () => {
             roleFilter === 'ALL' ? 'bg-[#0F7655] text-white' : 'bg-white border border-[#DCE5E0] text-[#546860]'
           }`}
         >
-          All Staff ({state.staff.length})
+          {t("All Staff (")}{state.staff.length})
         </button>
         {staffRoles.map((r) => (
           <button
@@ -452,13 +453,13 @@ export const StaffManagementModule: React.FC = () => {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#F6F9F7] border-b border-[#E5ECE8] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                <th className="px-4 py-3">Staff Member</th>
-                <th className="px-4 py-3">Operational Role</th>
-                <th className="px-4 py-3">Assigned Branch</th>
-                <th className="px-4 py-3">Shift</th>
-                <th className="px-4 py-3">Contact &amp; Login</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Action</th>
+                <th className="px-4 py-3">{t("Staff Member")}</th>
+                <th className="px-4 py-3">{t("Operational Role")}</th>
+                <th className="px-4 py-3">{t("Assigned Branch")}</th>
+                <th className="px-4 py-3">{t("Shift")}</th>
+                <th className="px-4 py-3">{t("Contact & Login")}</th>
+                <th className="px-4 py-3">{t("Status")}</th>
+                <th className="px-4 py-3 text-right">{t("Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EDF2EF] text-sm">
@@ -480,7 +481,7 @@ export const StaffManagementModule: React.FC = () => {
                       <div>{member.staffRole}</div>
                       {member.staffRole === 'Receptionist' && (
                         <div className="text-[11px] font-medium text-[#0F7655]">
-                          Receptionist Portal Enabled
+                          {t("Receptionist Portal Enabled")}
                         </div>
                       )}
                     </td>
@@ -512,10 +513,10 @@ export const StaffManagementModule: React.FC = () => {
         </div>
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Hospital Staff Member" maxWidth="md">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={t("Add Hospital Staff Member")} maxWidth="md">
         <form onSubmit={handleAdd} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#10211B] mb-1">Full Name</label>
+            <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Full Name")}</label>
             <input
               type="text"
               required
@@ -526,7 +527,7 @@ export const StaffManagementModule: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Role</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Role")}</label>
               <select
                 value={form.staffRole}
                 onChange={(e) =>
@@ -542,7 +543,7 @@ export const StaffManagementModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Assigned Branch</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Assigned Branch")}</label>
               <select
                 value={form.branchId}
                 onChange={(e) => setForm((p) => ({ ...p, branchId: e.target.value }))}
@@ -557,7 +558,7 @@ export const StaffManagementModule: React.FC = () => {
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#10211B] mb-1">Shift</label>
+            <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Shift")}</label>
             <input
               type="text"
               value={form.shift}
@@ -567,7 +568,7 @@ export const StaffManagementModule: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Work Email (Portal Login)</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Work Email (Portal Login)")}</label>
               <input
                 type="email"
                 required
@@ -577,7 +578,7 @@ export const StaffManagementModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Phone</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Phone")}</label>
               <input
                 type="text"
                 value={form.phone}
@@ -589,7 +590,7 @@ export const StaffManagementModule: React.FC = () => {
           {form.staffRole === 'Receptionist' && (
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Initial Receptionist Portal Password (Demo)
+                {t("Initial Receptionist Portal Password (Demo)")}
               </label>
               <input
                 type="text"
@@ -599,17 +600,17 @@ export const StaffManagementModule: React.FC = () => {
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg font-mono"
               />
               <p className="text-[11px] text-[#546860] mt-1">
-                This receptionist can immediately sign in at the separate Receptionist Portal login, scoped strictly to their assigned branch.
+                {t("This receptionist can immediately sign in at the separate Receptionist Portal login, scoped strictly to their assigned branch.")}
               </p>
             </div>
           )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
               <Users className="w-4 h-4" />
-              Save Staff
+              {t("Save Staff")}
             </button>
           </div>
         </form>

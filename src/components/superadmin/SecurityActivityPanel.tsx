@@ -2,22 +2,23 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert, ShieldCheck, RefreshCw, LogOut, KeyRound } from 'lucide-react';
 import { Button, Card, ConfirmDialog } from '../shared/UIPrimitives';
 import { getSecurityActivityApi, revokeAllSessionsApi, SecurityActivityEvent } from '../../services/apiClient';
+import { t } from '../../i18n';
 
 const LABELS: Record<string, { label: string; risk: 'ok' | 'watch' | 'alert' }> = {
-  AUTH_NEW_DEVICE_LOGIN: { label: 'Sign-in from a new device', risk: 'watch' },
-  AUTH_LOGIN_FAILURE_RECORDED: { label: 'Failed login attempt', risk: 'watch' },
-  AUTH_SESSIONS_REVOKED: { label: 'Sessions signed out everywhere', risk: 'ok' },
-  SUPER_ADMIN_ACTION: { label: 'Super admin action', risk: 'ok' },
-  CONTROL_CENTER_ACCESS: { label: 'Control center opened', risk: 'ok' },
-  SUPER_ADMIN_IP_DENIED: { label: 'Blocked: IP not allow-listed', risk: 'alert' },
-  SUPER_ADMIN_MFA_REQUIRED: { label: 'Blocked: MFA missing', risk: 'alert' },
-  SUPER_ADMIN_HARDWARE_KEY_REQUIRED: { label: 'Blocked: hardware key missing', risk: 'alert' },
-  SUPER_ADMIN_PROMOTION_BLOCKED: { label: 'Blocked: super admin promotion attempt', risk: 'alert' },
-  UNAUTHORIZED_SUPER_ADMIN_ACCESS: { label: 'Blocked: non-owner on super admin routes', risk: 'alert' },
-  FORBIDDEN_SUPER_ADMIN_ONLY: { label: 'Blocked: super-admin-only route', risk: 'alert' },
-  ASSIGN_HOSPITAL_ADMIN: { label: 'Hospital admin assigned', risk: 'watch' },
-  REVOKE_HOSPITAL_ADMIN: { label: 'Hospital admin revoked', risk: 'watch' },
-  AUDIT_CHAIN_VERIFIED: { label: 'Audit log integrity check', risk: 'ok' },
+  AUTH_NEW_DEVICE_LOGIN: { label: t("Sign-in from a new device"), risk: 'watch' },
+  AUTH_LOGIN_FAILURE_RECORDED: { label: t("Failed login attempt"), risk: 'watch' },
+  AUTH_SESSIONS_REVOKED: { label: t("Sessions signed out everywhere"), risk: 'ok' },
+  SUPER_ADMIN_ACTION: { label: t("Super admin action"), risk: 'ok' },
+  CONTROL_CENTER_ACCESS: { label: t("Control center opened"), risk: 'ok' },
+  SUPER_ADMIN_IP_DENIED: { label: t("Blocked: IP not allow-listed"), risk: 'alert' },
+  SUPER_ADMIN_MFA_REQUIRED: { label: t("Blocked: MFA missing"), risk: 'alert' },
+  SUPER_ADMIN_HARDWARE_KEY_REQUIRED: { label: t("Blocked: hardware key missing"), risk: 'alert' },
+  SUPER_ADMIN_PROMOTION_BLOCKED: { label: t("Blocked: super admin promotion attempt"), risk: 'alert' },
+  UNAUTHORIZED_SUPER_ADMIN_ACCESS: { label: t("Blocked: non-owner on super admin routes"), risk: 'alert' },
+  FORBIDDEN_SUPER_ADMIN_ONLY: { label: t("Blocked: super-admin-only route"), risk: 'alert' },
+  ASSIGN_HOSPITAL_ADMIN: { label: t("Hospital admin assigned"), risk: 'watch' },
+  REVOKE_HOSPITAL_ADMIN: { label: t("Hospital admin revoked"), risk: 'watch' },
+  AUDIT_CHAIN_VERIFIED: { label: t("Audit log integrity check"), risk: 'ok' },
 };
 
 const RISK_STYLE = {
@@ -63,7 +64,7 @@ export const SecurityActivityPanel: React.FC = () => {
             {alerts ? <ShieldAlert className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
           </span>
           <div>
-            <h2 className="text-base font-semibold text-[#0F172A]">Security activity</h2>
+            <h2 className="text-base font-semibold text-[#0F172A]">{t("Security activity")}</h2>
             <p className="text-xs text-[#64748B]">
               {events === null
                 ? 'Loading…'
@@ -76,11 +77,11 @@ export const SecurityActivityPanel: React.FC = () => {
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            {t("Refresh")}
           </Button>
           <Button variant="danger" size="sm" onClick={() => setConfirmOpen(true)}>
             <LogOut className="w-3.5 h-3.5" />
-            Sign out everywhere
+            {t("Sign out everywhere")}
           </Button>
         </div>
       </div>
@@ -90,7 +91,7 @@ export const SecurityActivityPanel: React.FC = () => {
 
       <div className="divide-y divide-[#EDF2EF] border border-[#E2E8F0] rounded-xl overflow-hidden max-h-80 overflow-y-auto">
         {(events ?? []).length === 0 && events !== null && (
-          <p className="p-4 text-xs text-[#64748B]">No recent security events.</p>
+          <p className="p-4 text-xs text-[#64748B]">{t("No recent security events.")}</p>
         )}
         {(events ?? []).map((e) => {
           const meta = LABELS[e.action] ?? { label: e.action, risk: 'watch' as const };
@@ -118,14 +119,13 @@ export const SecurityActivityPanel: React.FC = () => {
 
       <p className="flex items-start gap-1.5 text-[11px] text-[#64748B]">
         <KeyRound className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-        Alerts for these events are also emailed to you in real time. If you see a sign-in you do not recognize, use
-        “Sign out everywhere” and change your password.
+        {t("Alerts for these events are also emailed to you in real time. If you see a sign-in you do not recognize, use “Sign out everywhere” and change your password.")}
       </p>
 
       <ConfirmDialog
         open={confirmOpen}
-        title="Sign out everywhere?"
-        description="This revokes every active session for your account on all devices, including this one. You will need to sign in again with MFA."
+        title={t("Sign out everywhere?")}
+        description={t("This revokes every active session for your account on all devices, including this one. You will need to sign in again with MFA.")}
         confirmLabel="Sign out"
         destructive
         onCancel={() => setConfirmOpen(false)}

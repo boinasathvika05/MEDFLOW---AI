@@ -43,6 +43,7 @@ import {
 } from '../shared/UIPrimitives';
 import { checkSupabaseReadOnlyHealth, SupabaseConnectivityReport } from '../../lib/supabase';
 import { SecurityActivityPanel } from './SecurityActivityPanel';
+import { t } from '../../i18n';
 
 interface SuperAdminPortalProps {
   activeTab: SuperAdminTab;
@@ -289,15 +290,13 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#1D6FE0]">
-                  Waitless Turn Platform Governance · Single Owner Console
+                  {t("Waitless Turn Platform Governance · Single Owner Console")}
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1.5">
-                  Platform Super Admin Overview
+                  {t("Platform Super Admin Overview")}
                 </h1>
                 <p className="text-sm text-slate-600 mt-1.5 max-w-2xl">
-                  Owner account: <span className="font-mono font-semibold text-[#0F172A]">{session?.email}</span> ·
-                  Approve verified hospitals, issue MediFlow registration numbers (MFH-YYYY-XXXXXX),
-                  and enforce multi-tenant isolation across all partner institutions.
+                  {t("Owner account:")}{' '} <span className="font-mono font-semibold text-[#0F172A]">{session?.email}</span> {t("· Approve verified hospitals, issue MediFlow registration numbers (MFH-YYYY-XXXXXX), and enforce multi-tenant isolation across all partner institutions.")}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
@@ -307,7 +306,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   onClick={() => onNavigateTab('applications')}
                 >
                   <ClipboardCheck className="w-4 h-4" />
-                  Review Applications ({stats.pendingApps})
+                  {t("Review Applications (")}{stats.pendingApps})
                 </Button>
                 <Button
                   variant="outline"
@@ -315,7 +314,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   onClick={() => setShowCreateHospitalModal(true)}
                 >
                   <Plus className="w-4 h-4" />
-                  Create Hospital
+                  {t("Create Hospital")}
                 </Button>
               </div>
             </div>
@@ -323,28 +322,28 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              label="Registered Hospitals"
+              label={t("Registered Hospitals")}
               value={stats.totalHospitals}
               helper={`${stats.activeHospitals} active · ${stats.suspendedHospitals} suspended`}
               icon={<Building2 className="w-5 h-5" />}
               tone="blue"
             />
             <StatCard
-              label="Pending Applications"
+              label={t("Pending Applications")}
               value={stats.pendingApps}
               helper={`${stats.pendingDocs} documents awaiting review`}
               icon={<FileCheck2 className="w-5 h-5" />}
               tone="amber"
             />
             <StatCard
-              label="Active Hospital Admins"
+              label={t("Active Hospital Admins")}
               value={stats.activeAdmins}
-              helper="Verified email + MFA required"
+              helper={t("Verified email + MFA required")}
               icon={<UserCheck className="w-5 h-5" />}
               tone="green"
             />
             <StatCard
-              label="Total Campus Branches"
+              label={t("Total Campus Branches")}
               value={stats.totalBranches}
               helper={`${state.platformAuditLogs.length} audit events logged`}
               icon={<GitBranch className="w-5 h-5" />}
@@ -357,14 +356,14 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               <div className="flex items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-base font-semibold text-[#0F172A]">
-                    Pending Hospital Verification Queue
+                    {t("Pending Hospital Verification Queue")}
                   </h2>
                   <p className="text-xs text-[#64748B] mt-0.5">
-                    Unapproved hospitals remain locked out of operational modules until verified.
+                    {t("Unapproved hospitals remain locked out of operational modules until verified.")}
                   </p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => onNavigateTab('applications')}>
-                  View All
+                  {t("View All")}
                 </Button>
               </div>
               <div className="divide-y divide-[#E2E8F0]">
@@ -384,8 +383,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                           <StatusLabel status={app.status} />
                         </div>
                         <p className="text-xs text-[#64748B] mt-1">
-                          Govt Reg: <span className="font-mono text-[#334155]">{app.governmentRegNumber}</span> ·{' '}
-                          {app.district}, {app.state} · Rep: {app.representativeName}
+                          {t("Govt Reg:")}{' '} <span className="font-mono text-[#334155]">{app.governmentRegNumber}</span> ·{' '}
+                          {app.district}, {app.state} {t("· Rep:")}{' '} {app.representativeName}
                         </p>
                       </div>
                       <Button
@@ -396,7 +395,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                           handleOpenApplication(app);
                         }}
                       >
-                        Review Application
+                        {t("Review Application")}
                       </Button>
                     </div>
                   ))}
@@ -404,7 +403,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   (a) => a.status !== 'APPROVED' && a.status !== 'REJECTED'
                 ).length === 0 && (
                   <p className="py-6 text-sm text-[#64748B] text-center">
-                    All submitted hospital applications have been reviewed.
+                    {t("All submitted hospital applications have been reviewed.")}
                   </p>
                 )}
               </div>
@@ -412,9 +411,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
             <Card>
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-semibold text-[#0F172A]">Recent Governance Audit</h2>
+                <h2 className="text-base font-semibold text-[#0F172A]">{t("Recent Governance Audit")}</h2>
                 <Button variant="ghost" size="sm" onClick={() => onNavigateTab('audit-logs')}>
-                  Full Log
+                  {t("Full Log")}
                 </Button>
               </div>
               <div className="space-y-3">
@@ -438,21 +437,21 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">Registered Hospitals</h1>
+              <h1 className="text-xl font-bold text-[#0F172A]">{t("Registered Hospitals")}</h1>
               <p className="text-sm text-[#64748B]">
-                Manage active, suspended, and directly provisioned tenant hospitals across Waitless Turn.
+                {t("Manage active, suspended, and directly provisioned tenant hospitals across Waitless Turn.")}
               </p>
             </div>
             <Button onClick={() => setShowCreateHospitalModal(true)}>
               <Plus className="w-4 h-4" />
-              Create Hospital Directly
+              {t("Create Hospital Directly")}
             </Button>
           </div>
 
           <SearchFilterBar
             value={search}
             onChange={setSearch}
-            placeholder="Search by hospital name, Waitless Turn ID (MFH-...), or Govt registration number..."
+            placeholder={t("Search by hospital name, Waitless Turn ID (MFH-...), or Govt registration number...")}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -478,27 +477,27 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
                   <div className="mt-4 grid grid-cols-2 gap-3 text-xs bg-[#F8FAFC] rounded-xl p-3 border border-[#E2E8F0]">
                     <div>
-                      <span className="text-[#64748B] block">Internal UUID</span>
+                      <span className="text-[#64748B] block">{t("Internal UUID")}</span>
                       <span className="font-mono text-[#0F172A] break-all">{h.id}</span>
                     </div>
                     <div>
-                      <span className="text-[#64748B] block">Govt Registration No.</span>
+                      <span className="text-[#64748B] block">{t("Govt Registration No.")}</span>
                       <span className="font-mono text-[#0F172A]">{h.governmentRegNumber || 'N/A'}</span>
                     </div>
                     <div>
-                      <span className="text-[#64748B] block">Primary Admin</span>
+                      <span className="text-[#64748B] block">{t("Primary Admin")}</span>
                       <span className="text-[#0F172A]">{h.primaryAdminEmail || 'Not assigned yet'}</span>
                     </div>
                     <div>
-                      <span className="text-[#64748B] block">Branches / Doctors</span>
+                      <span className="text-[#64748B] block">{t("Branches / Doctors")}</span>
                       <span className="text-[#0F172A] tabular-nums">
-                        {branchCount} branch{branchCount === 1 ? '' : 'es'} · {docCount} doctors
+                        {branchCount} {t("branch")}{branchCount === 1 ? '' : 'es'} · {docCount} {t("doctors")}
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-[#E2E8F0]">
-                    <p className="text-xs font-semibold text-[#64748B] mb-1.5">Paid add-ons</p>
+                    <p className="text-xs font-semibold text-[#64748B] mb-1.5">{t("Paid add-ons")}</p>
                     <HospitalFeatureToggles hospitalId={h.id} />
                   </div>
 
@@ -516,7 +515,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                         }}
                       >
                         <KeyRound className="w-3.5 h-3.5" />
-                        Assign Admin
+                        {t("Assign Admin")}
                       </Button>
                       {isActive ? (
                         <Button
@@ -530,7 +529,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                             )
                           }
                         >
-                          Suspend
+                          {t("Suspend")}
                         </Button>
                       ) : (
                         <Button
@@ -544,7 +543,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                             )
                           }
                         >
-                          Activate
+                          {t("Activate")}
                         </Button>
                       )}
                     </div>
@@ -561,9 +560,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">Hospital Onboarding Applications</h1>
+              <h1 className="text-xl font-bold text-[#0F172A]">{t("Hospital Onboarding Applications")}</h1>
               <p className="text-sm text-[#64748B]">
-                Inspect legal credentials, preview private documents securely, and issue MediFlow registration IDs upon approval.
+                {t("Inspect legal credentials, preview private documents securely, and issue MediFlow registration IDs upon approval.")}
               </p>
             </div>
           </div>
@@ -571,38 +570,38 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           <SearchFilterBar
             value={search}
             onChange={setSearch}
-            placeholder="Filter applications by hospital name, legal entity, or Govt Reg No..."
+            placeholder={t("Filter applications by hospital name, legal entity, or Govt Reg No...")}
           >
             <SegmentedTabs
               activeId={appFilter}
               onChange={setAppFilter}
               options={[
-                { id: 'ALL', label: 'All', count: state.hospitalApplications.length },
+                { id: 'ALL', label: t("All"), count: state.hospitalApplications.length },
                 {
                   id: 'SUBMITTED',
-                  label: 'Submitted',
+                  label: t("Submitted"),
                   count: state.hospitalApplications.filter((a) => a.status === 'SUBMITTED').length,
                 },
                 {
                   id: 'PENDING_REVIEW',
-                  label: 'In Review',
+                  label: t("In Review"),
                   count: state.hospitalApplications.filter((a) => a.status === 'PENDING_REVIEW').length,
                 },
                 {
                   id: 'ADDITIONAL_DOCUMENTS_REQUIRED',
-                  label: 'Docs Needed',
+                  label: t("Docs Needed"),
                   count: state.hospitalApplications.filter(
                     (a) => a.status === 'ADDITIONAL_DOCUMENTS_REQUIRED'
                   ).length,
                 },
                 {
                   id: 'APPROVED',
-                  label: 'Approved',
+                  label: t("Approved"),
                   count: state.hospitalApplications.filter((a) => a.status === 'APPROVED').length,
                 },
                 {
                   id: 'REJECTED',
-                  label: 'Rejected',
+                  label: t("Rejected"),
                   count: state.hospitalApplications.filter((a) => a.status === 'REJECTED').length,
                 },
               ]}
@@ -611,8 +610,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
           {filteredApplications.length === 0 ? (
             <EmptyState
-              title="No matching applications"
-              description="Try adjusting your status filter or search query."
+              title={t("No matching applications")}
+              description={t("Try adjusting your status filter or search query.")}
             />
           ) : (
             <Card padded={false} className="overflow-hidden">
@@ -620,12 +619,12 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                 <table className="w-full text-left text-sm">
                   <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
                     <tr>
-                      <th className="px-4 py-3">Hospital & Legal Name</th>
-                      <th className="px-4 py-3">Govt Reg / Waitless Turn ID</th>
-                      <th className="px-4 py-3">Representative</th>
-                      <th className="px-4 py-3">Docs</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Review</th>
+                      <th className="px-4 py-3">{t("Hospital & Legal Name")}</th>
+                      <th className="px-4 py-3">{t("Govt Reg / Waitless Turn ID")}</th>
+                      <th className="px-4 py-3">{t("Representative")}</th>
+                      <th className="px-4 py-3">{t("Docs")}</th>
+                      <th className="px-4 py-3">{t("Status")}</th>
+                      <th className="px-4 py-3 text-right">{t("Review")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
@@ -650,7 +649,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                             <p className="text-[#64748B]">{app.representativeEmail}</p>
                           </td>
                           <td className="px-4 py-3.5 text-xs tabular-nums text-[#334155]">
-                            {docs.length} file{docs.length === 1 ? '' : 's'}
+                            {docs.length} {t("file")}{docs.length === 1 ? '' : 's'}
                           </td>
                           <td className="px-4 py-3.5">
                             <StatusLabel status={app.status} />
@@ -661,7 +660,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                               variant="secondary"
                               onClick={() => handleOpenApplication(app)}
                             >
-                              Inspect & Decide
+                              {t("Inspect & Decide")}
                             </Button>
                           </td>
                         </tr>
@@ -679,9 +678,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {activeTab === 'documents' && (
         <div className="space-y-4">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A]">Private Verification Documents</h1>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t("Private Verification Documents")}</h1>
             <p className="text-sm text-[#64748B]">
-              Stored in private non-public storage. Authorized exclusively for the Platform Super Admin.
+              {t("Stored in private non-public storage. Authorized exclusively for the Platform Super Admin.")}
             </p>
           </div>
           <SecurityActivityPanel />
@@ -690,11 +689,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               <table className="w-full text-left text-sm">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
                   <tr>
-                    <th className="px-4 py-3">Document & Type</th>
-                    <th className="px-4 py-3">Hospital Application</th>
-                    <th className="px-4 py-3">Expiry / Version</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t("Document & Type")}</th>
+                    <th className="px-4 py-3">{t("Hospital Application")}</th>
+                    <th className="px-4 py-3">{t("Expiry / Version")}</th>
+                    <th className="px-4 py-3">{t("Status")}</th>
+                    <th className="px-4 py-3 text-right">{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
@@ -706,7 +705,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                           <p className="font-medium text-[#0F172A]">{doc.fileName}</p>
                           <p className="text-xs text-[#64748B]">
                             {doc.documentType.replace(/_/g, ' ')} ·{' '}
-                            {Math.max(1, Math.round(doc.fileSizeBytes / 1024))} KB
+                            {Math.max(1, Math.round(doc.fileSizeBytes / 1024))} {t("KB")}
                           </p>
                         </td>
                         <td className="px-4 py-3 text-xs text-[#334155]">
@@ -726,7 +725,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                               onClick={() => openDocumentSecurePreview(doc)}
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              Preview
+                              {t("Preview")}
                             </Button>
                             {doc.verificationStatus !== 'VERIFIED' && (
                               <Button
@@ -734,7 +733,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                                 variant="success"
                                 onClick={() => verifyHospitalDocument(doc.id, 'VERIFIED')}
                               >
-                                Verify
+                                {t("Verify")}
                               </Button>
                             )}
                             {doc.verificationStatus !== 'REPLACEMENT_REQUESTED' && (
@@ -749,7 +748,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                                   )
                                 }
                               >
-                                Request New
+                                {t("Request New")}
                               </Button>
                             )}
                           </div>
@@ -768,9 +767,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {activeTab === 'branches' && (
         <div className="space-y-4">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A]">Platform Hospital Branches</h1>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t("Platform Hospital Branches")}</h1>
             <p className="text-sm text-[#64748B]">
-              Every branch holds its own unique UUID and human-readable branch code scoped under its parent hospital.
+              {t("Every branch holds its own unique UUID and human-readable branch code scoped under its parent hospital.")}
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -791,7 +790,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   <p className="text-xs text-[#64748B] mt-2">
                     {b.address}, {b.city} · {b.phone}
                   </p>
-                  <p className="text-xs text-[#94A3B8] font-mono mt-2">Branch UUID: {b.id}</p>
+                  <p className="text-xs text-[#94A3B8] font-mono mt-2">{t("Branch UUID:")}{' '} {b.id}</p>
                 </Card>
               ))
             )}
@@ -804,14 +803,14 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">Hospital Admin Accounts</h1>
+              <h1 className="text-xl font-bold text-[#0F172A]">{t("Hospital Admin Accounts")}</h1>
               <p className="text-sm text-[#64748B]">
-                Assign and revoke tenant-scoped Hospital Admins for approved hospitals. Verified email & MFA enrollment are mandatory.
+                {t("Assign and revoke tenant-scoped Hospital Admins for approved hospitals. Verified email & MFA enrollment are mandatory.")}
               </p>
             </div>
             <Button onClick={() => setShowAssignAdminModal(true)}>
               <Plus className="w-4 h-4" />
-              Assign Hospital Admin
+              {t("Assign Hospital Admin")}
             </Button>
           </div>
 
@@ -820,11 +819,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               <table className="w-full text-left text-sm">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
                   <tr>
-                    <th className="px-4 py-3">Administrator</th>
-                    <th className="px-4 py-3">Assigned Hospital</th>
-                    <th className="px-4 py-3">Security Verification</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th className="px-4 py-3">{t("Administrator")}</th>
+                    <th className="px-4 py-3">{t("Assigned Hospital")}</th>
+                    <th className="px-4 py-3">{t("Security Verification")}</th>
+                    <th className="px-4 py-3">{t("Status")}</th>
+                    <th className="px-4 py-3 text-right">{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
@@ -839,7 +838,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                         <p className="font-mono text-[#2563EB]">{inv.mediflowRegNumber || inv.hospitalId}</p>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#475569]">
-                        Email: {inv.emailVerified ? 'Verified' : 'Pending'} · MFA:{' '}
+                        {t("Email:")}{' '} {inv.emailVerified ? 'Verified' : 'Pending'} {t("· MFA:")}{' '}
                         {inv.mfaEnrolled ? 'Enrolled' : 'Pending'}
                       </td>
                       <td className="px-4 py-3">
@@ -859,7 +858,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                                 })
                               }
                             >
-                              Verify Email + MFA
+                              {t("Verify Email + MFA")}
                             </Button>
                           )}
                           {inv.status !== 'REVOKED' && (
@@ -874,7 +873,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                               }
                             >
                               <UserX className="w-3.5 h-3.5" />
-                              Revoke
+                              {t("Revoke")}
                             </Button>
                           )}
                         </div>
@@ -892,20 +891,20 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {activeTab === 'analytics' && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A]">Platform Analytics</h1>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t("Platform Analytics")}</h1>
             <p className="text-sm text-[#64748B]">
-              Cross-tenant onboarding funnel, verification throughput, and operational scale metrics.
+              {t("Cross-tenant onboarding funnel, verification throughput, and operational scale metrics.")}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard label="Approved Hospitals" value={stats.activeHospitals} icon={<CheckCircle2 className="w-5 h-5" />} tone="green" />
-            <StatCard label="Total Doctors Onboarded" value={state.doctors.length} icon={<Activity className="w-5 h-5" />} tone="blue" />
-            <StatCard label="Registered Patients" value={state.patients.length} icon={<UserCheck className="w-5 h-5" />} tone="purple" />
-            <StatCard label="Active Queue Entries" value={state.queueEntries.filter((q) => q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation').length} icon={<Building2 className="w-5 h-5" />} tone="amber" />
+            <StatCard label={t("Approved Hospitals")} value={stats.activeHospitals} icon={<CheckCircle2 className="w-5 h-5" />} tone="green" />
+            <StatCard label={t("Total Doctors Onboarded")} value={state.doctors.length} icon={<Activity className="w-5 h-5" />} tone="blue" />
+            <StatCard label={t("Registered Patients")} value={state.patients.length} icon={<UserCheck className="w-5 h-5" />} tone="purple" />
+            <StatCard label={t("Active Queue Entries")} value={state.queueEntries.filter((q) => q.status === 'waiting' || q.status === 'called' || q.status === 'in-consultation').length} icon={<Building2 className="w-5 h-5" />} tone="amber" />
           </div>
           <Card>
             <h2 className="text-base font-semibold text-[#0F172A] mb-3">
-              Application Status Breakdown
+              {t("Application Status Breakdown")}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
@@ -935,9 +934,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {activeTab === 'audit-logs' && (
         <div className="space-y-4">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A]">Platform Activity & Security Audit Logs</h1>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t("Platform Activity & Security Audit Logs")}</h1>
             <p className="text-sm text-[#64748B]">
-              Immutable governance history covering hospital approvals, rejections, suspensions, admin revocations, and blocked privilege escalations.
+              {t("Immutable governance history covering hospital approvals, rejections, suspensions, admin revocations, and blocked privilege escalations.")}
             </p>
           </div>
           <Card padded={false} className="overflow-hidden">
@@ -945,10 +944,10 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               <table className="w-full text-left text-sm">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs font-semibold text-[#64748B]">
                   <tr>
-                    <th className="px-4 py-3">Timestamp</th>
-                    <th className="px-4 py-3">Action</th>
-                    <th className="px-4 py-3">Actor</th>
-                    <th className="px-4 py-3">Summary</th>
+                    <th className="px-4 py-3">{t("Timestamp")}</th>
+                    <th className="px-4 py-3">{t("Action")}</th>
+                    <th className="px-4 py-3">{t("Actor")}</th>
+                    <th className="px-4 py-3">{t("Summary")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
@@ -977,9 +976,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       {activeTab === 'settings' && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A]">Platform Governance & Security Settings</h1>
+            <h1 className="text-xl font-bold text-[#0F172A]">{t("Platform Governance & Security Settings")}</h1>
             <p className="text-sm text-[#64748B]">
-              Single-owner Super Admin enforcement, Supabase read-only connectivity readiness, and ID generation sequence status.
+              {t("Single-owner Super Admin enforcement, Supabase read-only connectivity readiness, and ID generation sequence status.")}
             </p>
           </div>
 
@@ -991,14 +990,13 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-semibold text-[#0F172A]">
-                    Single Platform Super Admin Lock
+                    {t("Single Platform Super Admin Lock")}
                   </h2>
                   <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
-                    Authorized owner account:{' '}
+                    {t("Authorized owner account:")}{' '}
                     <span className="font-mono text-[#0F172A]">
                       {session?.email || 'Configured via server PLATFORM_SUPER_ADMIN_EMAIL'}
-                    </span>.
-                    No other user can be created or promoted to Platform Super Admin in application logic or database schema.
+                    </span>{t(". No other user can be created or promoted to Platform Super Admin in application logic or database schema.")}
                   </p>
                   <div className="mt-4">
                     <Button
@@ -1007,7 +1005,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                       onClick={() => attemptPromoteSuperAdmin('unauthorized-test@example.com')}
                     >
                       <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
-                      Test Privilege Escalation Guard
+                      {t("Test Privilege Escalation Guard")}
                     </Button>
                   </div>
                 </div>
@@ -1021,23 +1019,23 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-semibold text-[#0F172A]">
-                    Supabase Readiness & Safe Migration Status
+                    {t("Supabase Readiness & Safe Migration Status")}
                   </h2>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Client check:{' '}
+                    {t("Client check:")}{' '}
                     <span className="font-semibold text-[#0F172A]">
                       {supabaseHealth?.message || 'Checking...'}
                     </span>
                   </p>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Server check:{' '}
+                    {t("Server check:")}{' '}
                     <span className="font-semibold text-[#0F172A]">
                       {serverSupabaseStatus?.message || 'Checking /api/supabase/health...'}
                     </span>
                   </p>
                   <p className="text-xs text-[#64748B] mt-2">
-                    Schema blueprint: <span className="font-mono">supabase/migrations/001_mediflow_phase1_schema.sql</span>
-                    . Local demo persistence remains safely preserved until you apply the migration and configure runtime secrets.
+                    {t("Schema blueprint:")}{' '} <span className="font-mono">{t("supabase/migrations/001_mediflow_phase1_schema.sql")}</span>
+                    {t(". Local demo persistence remains safely preserved until you apply the migration and configure runtime secrets.")}
                   </p>
                   <div className="mt-3">
                     <Button
@@ -1048,7 +1046,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                       }}
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      Re-check Read-Only Health
+                      {t("Re-check Read-Only Health")}
                     </Button>
                   </div>
                 </div>
@@ -1073,12 +1071,12 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-2 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
               <div>
-                <p className="text-xs text-[#64748B]">Current Application Status</p>
+                <p className="text-xs text-[#64748B]">{t("Current Application Status")}</p>
                 <StatusLabel status={selectedApp.status} className="text-sm" />
               </div>
               {selectedApp.mediflowRegNumber && (
                 <div className="text-right">
-                  <p className="text-xs text-[#64748B]">Waitless Turn Registration ID</p>
+                  <p className="text-xs text-[#64748B]">{t("Waitless Turn Registration ID")}</p>
                   <p className="text-sm font-mono font-bold text-[#2563EB]">
                     {selectedApp.mediflowRegNumber}
                   </p>
@@ -1088,27 +1086,27 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="text-[#64748B] block">Hospital Type</span>
+                <span className="text-[#64748B] block">{t("Hospital Type")}</span>
                 <span className="font-medium text-[#0F172A]">{selectedApp.hospitalType}</span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Registration Authority</span>
+                <span className="text-[#64748B] block">{t("Registration Authority")}</span>
                 <span className="font-medium text-[#0F172A]">{selectedApp.registrationAuthority}</span>
               </div>
               <div className="col-span-2">
-                <span className="text-[#64748B] block">Address</span>
+                <span className="text-[#64748B] block">{t("Address")}</span>
                 <span className="font-medium text-[#0F172A]">
                   {selectedApp.address}, {selectedApp.district}, {selectedApp.state} {selectedApp.pinCode}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Official Contact</span>
+                <span className="text-[#64748B] block">{t("Official Contact")}</span>
                 <span className="font-medium text-[#0F172A]">
                   {selectedApp.officialEmail} · {selectedApp.officialPhone}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Authorized Representative</span>
+                <span className="text-[#64748B] block">{t("Authorized Representative")}</span>
                 <span className="font-medium text-[#0F172A]">
                   {selectedApp.representativeName} ({selectedApp.representativeDesignation})
                 </span>
@@ -1118,7 +1116,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             {/* Verification Checklist */}
             <div className="border-t border-[#E2E8F0] pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2.5">
-                Verification Checklist
+                {t("Verification Checklist")}
               </h3>
               <div className="space-y-2">
                 {(
@@ -1153,7 +1151,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             {/* Submitted Private Documents */}
             <div className="border-t border-[#E2E8F0] pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2.5">
-                Submitted Private Documents ({selectedAppDocs.length})
+                {t("Submitted Private Documents (")}{selectedAppDocs.length})
               </h3>
               <div className="space-y-2">
                 {selectedAppDocs.map((doc) => (
@@ -1176,7 +1174,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                         onClick={() => openDocumentSecurePreview(doc)}
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        View
+                        {t("View")}
                       </Button>
                       {doc.verificationStatus !== 'VERIFIED' && (
                         <Button
@@ -1184,14 +1182,14 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                           variant="success"
                           onClick={() => verifyHospitalDocument(doc.id, 'VERIFIED')}
                         >
-                          Verify
+                          {t("Verify")}
                         </Button>
                       )}
                     </div>
                   </div>
                 ))}
                 {selectedAppDocs.length === 0 && (
-                  <p className="text-xs text-[#64748B]">No documents uploaded yet.</p>
+                  <p className="text-xs text-[#64748B]">{t("No documents uploaded yet.")}</p>
                 )}
               </div>
             </div>
@@ -1199,7 +1197,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             {/* Reviewer Notes */}
             <div className="border-t border-[#E2E8F0] pt-4">
               <label className="text-xs font-semibold text-[#0F172A] block mb-1.5">
-                Reviewer Notes
+                {t("Reviewer Notes")}
               </label>
               <textarea
                 rows={3}
@@ -1208,7 +1206,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                 onBlur={() =>
                   updateHospitalApplicationReview(selectedApp.id, { reviewerNotes })
                 }
-                placeholder="Record verification remarks or licence check notes..."
+                placeholder={t("Record verification remarks or licence check notes...")}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] focus:outline-none"
               />
             </div>
@@ -1222,21 +1220,21 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
                   onClick={handleApproveSelected}
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  Approve & Issue MFH ID
+                  {t("Approve & Issue MFH ID")}
                 </Button>
                 <Button
                   variant="secondary"
                   onClick={() => setShowRequestDocsModal(true)}
                 >
                   <FileText className="w-4 h-4" />
-                  Request Documents
+                  {t("Request Documents")}
                 </Button>
                 <Button
                   variant="danger"
                   onClick={() => setShowRejectModal(true)}
                 >
                   <XCircle className="w-4 h-4" />
-                  Reject
+                  {t("Reject")}
                 </Button>
               </div>
             )}
@@ -1245,7 +1243,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             <div className="border-t border-[#E2E8F0] pt-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-2.5 flex items-center gap-1.5">
                 <History className="w-3.5 h-3.5" />
-                Approval History
+                {t("Approval History")}
               </h3>
               <div className="space-y-2">
                 {selectedAppHistory.map((h) => (
@@ -1282,7 +1280,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           <div className="space-y-4">
             <div className="p-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E40AF] flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0" />
-              Authorized Platform Super Admin private view. Public bucket access is permanently disabled.
+              {t("Authorized Platform Super Admin private view. Public bucket access is permanently disabled.")}
             </div>
             {(() => {
               const safeDocUrl = sanitizeDisplayUrl(previewDoc.privatePreviewDataUrl, {
@@ -1292,7 +1290,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               if (!safeDocUrl) {
                 return (
                   <div className="p-8 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#64748B]">
-                    Binary stored at <span className="font-mono">{previewDoc.storageKey}</span>.
+                    {t("Binary stored at")}{' '} <span className="font-mono">{previewDoc.storageKey}</span>.
                   </div>
                 );
               }
@@ -1318,8 +1316,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       <Modal
         open={showRejectModal}
         onClose={() => setShowRejectModal(false)}
-        title="Reject Hospital Application"
-        subtitle="Provide a clear mandatory reason recorded in the approval history."
+        title={t("Reject Hospital Application")}
+        subtitle={t("Provide a clear mandatory reason recorded in the approval history.")}
         maxWidth="md"
       >
         <div className="space-y-4">
@@ -1327,19 +1325,19 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             rows={4}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="Explain why the hospital registration application cannot be approved..."
+            placeholder={t("Explain why the hospital registration application cannot be approved...")}
             className="w-full px-3 py-2 text-sm rounded-xl border border-[#CBD5E1] focus:border-[#DC2626] focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setShowRejectModal(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="danger"
               disabled={!rejectReason.trim()}
               onClick={handleRejectSelected}
             >
-              Confirm Rejection
+              {t("Confirm Rejection")}
             </Button>
           </div>
         </div>
@@ -1349,8 +1347,8 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       <Modal
         open={showRequestDocsModal}
         onClose={() => setShowRequestDocsModal(false)}
-        title="Request Additional Documents"
-        subtitle="Specify missing certificates, renewals, or authorization letters required."
+        title={t("Request Additional Documents")}
+        subtitle={t("Specify missing certificates, renewals, or authorization letters required.")}
         maxWidth="md"
       >
         <div className="space-y-4">
@@ -1358,19 +1356,19 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             rows={4}
             value={requestDocsNote}
             onChange={(e) => setRequestDocsNote(e.target.value)}
-            placeholder="e.g., Please upload the current year's Clinical Establishment Licence and notarized representative authorization letter."
+            placeholder={t("e.g., Please upload the current year's Clinical Establishment Licence and notarized representative authorization letter.")}
             className="w-full px-3 py-2 text-sm rounded-xl border border-[#CBD5E1] focus:border-[#2563EB] focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setShowRequestDocsModal(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="primary"
               disabled={!requestDocsNote.trim()}
               onClick={handleRequestDocsSelected}
             >
-              Send Document Request
+              {t("Send Document Request")}
             </Button>
           </div>
         </div>
@@ -1380,14 +1378,14 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       <Modal
         open={showCreateHospitalModal}
         onClose={() => setShowCreateHospitalModal(false)}
-        title="Create Hospital Directly"
-        subtitle="Provision an approved hospital immediately with backend-generated UUID & MFH-YYYY-XXXXXX registration ID."
+        title={t("Create Hospital Directly")}
+        subtitle={t("Provision an approved hospital immediately with backend-generated UUID & MFH-YYYY-XXXXXX registration ID.")}
         maxWidth="lg"
       >
         <form onSubmit={handleCreateDirect} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Legal Hospital Name *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Legal Hospital Name *")}</label>
               <input
                 required
                 value={directForm.legalName}
@@ -1396,7 +1394,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Display Name *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Display Name *")}</label>
               <input
                 required
                 value={directForm.displayName}
@@ -1405,7 +1403,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Govt Registration Number *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Govt Registration Number *")}</label>
               <input
                 required
                 value={directForm.governmentRegNumber}
@@ -1414,7 +1412,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Registration Authority *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Registration Authority *")}</label>
               <input
                 required
                 value={directForm.registrationAuthority}
@@ -1423,7 +1421,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Street Address *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Street Address *")}</label>
               <input
                 required
                 value={directForm.address}
@@ -1432,7 +1430,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">State *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("State *")}</label>
               <input
                 required
                 value={directForm.state}
@@ -1441,7 +1439,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">District / City *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("District / City *")}</label>
               <input
                 required
                 value={directForm.district}
@@ -1450,7 +1448,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Official Email *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Official Email *")}</label>
               <input
                 required
                 type="email"
@@ -1460,7 +1458,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#0F172A] block mb-1">Official Phone *</label>
+              <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Official Phone *")}</label>
               <input
                 required
                 value={directForm.officialPhone}
@@ -1471,10 +1469,10 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
             <Button variant="outline" onClick={() => setShowCreateHospitalModal(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={busyAction}>
-              Provision Hospital
+              {t("Provision Hospital")}
             </Button>
           </div>
         </form>
@@ -1484,13 +1482,13 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       <Modal
         open={showAssignAdminModal}
         onClose={() => setShowAssignAdminModal(false)}
-        title="Assign Hospital Administrator"
-        subtitle="Issues a secure invitation scoped exclusively to an approved hospital. Verified email & MFA are required."
+        title={t("Assign Hospital Administrator")}
+        subtitle={t("Issues a secure invitation scoped exclusively to an approved hospital. Verified email & MFA are required.")}
         maxWidth="md"
       >
         <form onSubmit={handleAssignAdminSubmit} className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-[#0F172A] block mb-1">Approved Hospital *</label>
+            <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Approved Hospital *")}</label>
             <select
               required
               value={adminForm.hospitalId}
@@ -1507,37 +1505,37 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
             </select>
           </div>
           <div>
-            <label className="text-xs font-semibold text-[#0F172A] block mb-1">Administrator Full Name *</label>
+            <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Administrator Full Name *")}</label>
             <input
               required
               value={adminForm.inviteeName}
               onChange={(e) => setAdminForm({ ...adminForm, inviteeName: e.target.value })}
-              placeholder="e.g. Dr. Arvind Nair"
+              placeholder={t("e.g. Dr. Arvind Nair")}
               className="w-full px-3 py-2 text-sm rounded-xl border border-[#CBD5E1]"
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-[#0F172A] block mb-1">Official Hospital Email *</label>
+            <label className="text-xs font-semibold text-[#0F172A] block mb-1">{t("Official Hospital Email *")}</label>
             <input
               required
               type="email"
               value={adminForm.email}
               onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
-              placeholder="admin@hospital-domain.org"
+              placeholder={t("admin@hospital-domain.org")}
               className="w-full px-3 py-2 text-sm rounded-xl border border-[#CBD5E1]"
             />
           </div>
           <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>
-              The invited Hospital Admin will be restricted solely to the selected hospital and cannot view or modify any other hospital on Waitless Turn.
+              {t("The invited Hospital Admin will be restricted solely to the selected hospital and cannot view or modify any other hospital on Waitless Turn.")}
             </span>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setShowAssignAdminModal(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Send Secure Invitation</Button>
+            <Button type="submit">{t("Send Secure Invitation")}</Button>
           </div>
         </form>
       </Modal>

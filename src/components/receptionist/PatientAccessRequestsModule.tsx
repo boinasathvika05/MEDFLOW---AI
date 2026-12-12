@@ -6,6 +6,7 @@ import {
   type PatientRegistrationRequest,
 } from '../../services/apiClient';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { t } from '../../i18n';
 
 interface Props {
   hospitalId: string;
@@ -52,7 +53,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
   if (session?.mode !== 'firebase-auth') {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
-        Patient access requests are available with live sign-in. Demo sessions use seeded patients.
+        {t("Patient access requests are available with live sign-in. Demo sessions use seeded patients.")}
       </div>
     );
   }
@@ -80,11 +81,10 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-display font-bold text-[#0F172A] flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#2563EB]" /> Patient access requests
+            <ShieldCheck className="w-4 h-4 text-[#2563EB]" /> {t("Patient access requests")}
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Verify each new patient is genuine (photo ID, phone, details) before approving. Approved patients can then sign in to
-            this hospital.
+            {t("Verify each new patient is genuine (photo ID, phone, details) before approving. Approved patients can then sign in to this hospital.")}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -100,7 +100,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
               {f === 'PENDING' ? 'Pending' : f === 'APPROVED' ? 'Approved' : 'Rejected'}
             </button>
           ))}
-          <button type="button" onClick={() => void load()} aria-label="Refresh" className="p-1.5 rounded-lg border border-slate-200 bg-white">
+          <button type="button" onClick={() => void load()} aria-label={t("Refresh")} className="p-1.5 rounded-lg border border-slate-200 bg-white">
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -114,11 +114,11 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
 
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-slate-600">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+          <Loader2 className="w-4 h-4 animate-spin" /> {t("Loading…")}
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 flex items-center gap-2">
-          <Clock className="w-4 h-4" /> No {filter.toLowerCase()} requests.
+          <Clock className="w-4 h-4" /> {t("No")}{' '} {filter.toLowerCase()} {t("requests.")}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -131,7 +131,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                     {r.patients?.phone ?? 'No phone'} · {r.patients?.email ?? 'No email'}
                   </p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Requested {fmt(r.requested_at)} · {r.hospital_mrn ?? ''}
+                    {t("Requested")}{' '} {fmt(r.requested_at)} · {r.hospital_mrn ?? ''}
                   </p>
                 </div>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{r.registration_status}</span>
@@ -146,7 +146,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                       onChange={(e) => setVerified((v) => ({ ...v, [r.id]: e.target.checked }))}
                       className="mt-0.5"
                     />
-                    I checked this person's identity (photo ID / phone) and they are a genuine patient.
+                    {t("I checked this person's identity (photo ID / phone) and they are a genuine patient.")}
                   </label>
                   {rejecting === r.id ? (
                     <div className="flex flex-wrap gap-2">
@@ -154,7 +154,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
                         maxLength={300}
-                        placeholder="Reason shown to the patient"
+                        placeholder={t("Reason shown to the patient")}
                         className="flex-1 min-w-[180px] rounded-xl border border-slate-200 px-3 py-1.5 text-sm"
                       />
                       <button
@@ -163,10 +163,10 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                         onClick={() => void decide(r, 'REJECTED', reason.trim())}
                         className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-600 disabled:opacity-50"
                       >
-                        Confirm reject
+                        {t("Confirm reject")}
                       </button>
                       <button type="button" onClick={() => setRejecting(null)} className="px-3 py-1.5 rounded-xl text-xs border border-slate-200">
-                        Cancel
+                        {t("Cancel")}
                       </button>
                     </div>
                   ) : (
@@ -177,7 +177,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                         onClick={() => void decide(r, 'APPROVED')}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white mf-btn-primary disabled:opacity-50"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {t("Approve")}
                       </button>
                       <button
                         type="button"
@@ -185,7 +185,7 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                         onClick={() => setRejecting(r.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-700 border border-rose-200 bg-rose-50"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Reject
+                        <XCircle className="w-3.5 h-3.5" /> {t("Reject")}
                       </button>
                     </div>
                   )}
@@ -199,11 +199,11 @@ export const PatientAccessRequestsModule: React.FC<Props> = ({ hospitalId, isAdm
                   onClick={() => void decide(r, 'REVOKED', 'Access revoked by hospital administration')}
                   className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-700 border border-rose-200 bg-rose-50"
                 >
-                  Revoke access
+                  {t("Revoke access")}
                 </button>
               )}
               {r.registration_status === 'REJECTED' && r.decision_reason && (
-                <p className="text-xs text-slate-600">Reason: {r.decision_reason}</p>
+                <p className="text-xs text-slate-600">{t("Reason:")}{' '} {r.decision_reason}</p>
               )}
             </li>
           ))}

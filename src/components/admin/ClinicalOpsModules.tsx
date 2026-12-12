@@ -18,6 +18,7 @@ import {
   SurgeryPrepStatus,
 } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 const BED_TYPES: BedType[] = ['General', 'Semi-Private', 'Private', 'ICU', 'Maternity', 'Recovery'];
 const BED_STATUSES: BedStatus[] = ['AVAILABLE', 'OCCUPIED', 'RESERVED', 'CLEANING', 'MAINTENANCE'];
@@ -85,13 +86,13 @@ export const BedManagementModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Inpatient Capacity Control
+            {t("Inpatient Capacity Control")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Bed &amp; Room Management
+            {t("Bed & Room Management")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Real-time room inventory across General, Semi-Private, Private, ICU, Maternity, and Post-Op Recovery beds.
+            {t("Real-time room inventory across General, Semi-Private, Private, ICU, Maternity, and Post-Op Recovery beds.")}
           </p>
         </div>
 
@@ -101,30 +102,30 @@ export const BedManagementModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
-          Add Bed / Room
+          {t("Add Bed / Room")}
         </button>
       </div>
 
       {/* Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
-          <p className="text-xs text-[#546860]">Total Managed Beds</p>
+          <p className="text-xs text-[#546860]">{t("Total Managed Beds")}</p>
           <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1">{counts.total}</p>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
-          <p className="text-xs text-[#546860]">Available Now</p>
+          <p className="text-xs text-[#546860]">{t("Available Now")}</p>
           <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1">{counts.available}</p>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
-          <p className="text-xs text-[#546860]">Occupied</p>
+          <p className="text-xs text-[#546860]">{t("Occupied")}</p>
           <p className="text-2xl font-bold text-[#B91C1C] tabular-nums mt-1">{counts.occupied}</p>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
-          <p className="text-xs text-[#546860]">Reserved</p>
+          <p className="text-xs text-[#546860]">{t("Reserved")}</p>
           <p className="text-2xl font-bold text-[#B45309] tabular-nums mt-1">{counts.reserved}</p>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
-          <p className="text-xs text-[#546860]">Cleaning / Maint.</p>
+          <p className="text-xs text-[#546860]">{t("Cleaning / Maint.")}</p>
           <p className="text-2xl font-bold text-[#4C6058] tabular-nums mt-1">
             {counts.cleaningOrMaint}
           </p>
@@ -141,7 +142,7 @@ export const BedManagementModule: React.FC = () => {
               typeFilter === 'ALL' ? 'bg-[#0F7655] text-white' : 'bg-[#F6F9F7] text-[#546860]'
             }`}
           >
-            All Categories
+            {t("All Categories")}
           </button>
           {BED_TYPES.map((t) => (
             <button
@@ -162,7 +163,7 @@ export const BedManagementModule: React.FC = () => {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="px-3 py-1.5 text-xs font-semibold border border-[#DCE5E0] rounded-lg bg-white text-[#10211B]"
         >
-          <option value="ALL">All Statuses</option>
+          <option value="ALL">{t("All Statuses")}</option>
           {BED_STATUSES.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -199,18 +200,18 @@ export const BedManagementModule: React.FC = () => {
 
               <div className="text-xs text-[#546860] flex items-center justify-between pt-2 border-t border-[#EDF2EF]">
                 <span>{dept?.name ?? 'Inpatient Unit'}</span>
-                <span className="font-mono tabular-nums">${bed.dailyRateDemo}/day (demo)</span>
+                <span className="font-mono tabular-nums">${bed.dailyRateDemo}{t("/day (demo)")}</span>
               </div>
 
               {patient && (
                 <div className="p-2.5 rounded-lg bg-[#F6F9F7] border border-[#E5ECE8] text-xs">
-                  <span className="text-[#546860]">Assigned Patient: </span>
+                  <span className="text-[#546860]">{t("Assigned Patient:")}{' '} </span>
                   <strong className="text-[#10211B]">{patient.name}</strong> ({patient.mrn})
                 </div>
               )}
 
               <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-[#546860]">Update Status:</span>
+                <span className="text-[11px] text-[#546860]">{t("Update Status:")}</span>
                 <select
                   value={bed.status}
                   onChange={(e) => updateBedStatus(bed.id, e.target.value as BedStatus)}
@@ -228,33 +229,33 @@ export const BedManagementModule: React.FC = () => {
         })}
       </div>
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Bed / Room Unit" maxWidth="md">
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={t("Add Bed / Room Unit")} maxWidth="md">
         <form onSubmit={handleAddBed} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Bed Code</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Bed Code")}</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. PRV-312"
+                placeholder={t("e.g. PRV-312")}
                 value={form.code}
                 onChange={(e) => setForm((p) => ({ ...p, code: e.target.value }))}
                 className="w-full px-3 py-2 text-sm font-mono border border-[#DCE5E0] rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Room Number</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Room Number")}</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Room 312"
+                placeholder={t("e.g. Room 312")}
                 value={form.roomNumber}
                 onChange={(e) => setForm((p) => ({ ...p, roomNumber: e.target.value }))}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Category</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Category")}</label>
               <select
                 value={form.type}
                 onChange={(e) => setForm((p) => ({ ...p, type: e.target.value as BedType }))}
@@ -268,7 +269,7 @@ export const BedManagementModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Floor</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Floor")}</label>
               <select
                 value={form.floor}
                 onChange={(e) => setForm((p) => ({ ...p, floor: e.target.value }))}
@@ -282,7 +283,7 @@ export const BedManagementModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Department</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Department")}</label>
               <select
                 value={form.departmentId}
                 onChange={(e) => setForm((p) => ({ ...p, departmentId: e.target.value }))}
@@ -297,7 +298,7 @@ export const BedManagementModule: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Demo Daily Rate ($)
+                {t("Demo Daily Rate ($)")}
               </label>
               <input
                 type="number"
@@ -311,10 +312,10 @@ export const BedManagementModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Add Bed
+              {t("Add Bed")}
             </button>
           </div>
         </form>
@@ -383,13 +384,13 @@ export const AdmissionDischargeModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Inpatient Lifecycle
+            {t("Inpatient Lifecycle")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Admission &amp; Discharge Management
+            {t("Admission & Discharge Management")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Coordinate admission requests, bed allocation, document &amp; deposit checklists, discharge initiation, and discharge summary publishing.
+            {t("Coordinate admission requests, bed allocation, document & deposit checklists, discharge initiation, and discharge summary publishing.")}
           </p>
         </div>
 
@@ -399,7 +400,7 @@ export const AdmissionDischargeModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
-          New Admission Request
+          {t("New Admission Request")}
         </button>
       </div>
 
@@ -423,7 +424,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                     <span className="text-xs font-mono text-[#546860]">({patient?.mrn})</span>
                   </div>
                   <p className="text-xs text-[#546860] mt-1">
-                    {dept?.name} · Attending: {doctor?.name} · Reason: {adm.reason}
+                    {dept?.name} {t("· Attending:")}{' '} {doctor?.name} {t("· Reason:")}{' '} {adm.reason}
                   </p>
                 </div>
 
@@ -433,7 +434,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                     {adm.roomNumber
                       ? `${adm.roomNumber} (${adm.floor})`
                       : 'Bed not assigned yet'}{' '}
-                    · Expected Discharge: {adm.expectedDischargeDate}
+                    {t("· Expected Discharge:")}{' '} {adm.expectedDischargeDate}
                   </p>
                 </div>
               </div>
@@ -468,7 +469,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                 </div>
 
                 <div className="lg:col-span-4 flex items-center justify-end gap-2 text-xs">
-                  <span className="text-[#546860]">Deposit (${adm.estimatedDepositDemo} demo):</span>
+                  <span className="text-[#546860]">{t("Deposit ($")}{adm.estimatedDepositDemo} {t("demo):")}</span>
                   <select
                     value={adm.depositStatus}
                     onChange={(e) =>
@@ -479,9 +480,9 @@ export const AdmissionDischargeModule: React.FC = () => {
                     }
                     className="px-2.5 py-1.5 border border-[#DCE5E0] rounded-lg bg-white font-semibold text-[#10211B]"
                   >
-                    <option value="PENDING">PENDING</option>
-                    <option value="PAID">PAID</option>
-                    <option value="INSURANCE_APPROVED">INSURANCE APPROVED</option>
+                    <option value="PENDING">{t("PENDING")}</option>
+                    <option value="PAID">{t("PAID")}</option>
+                    <option value="INSURANCE_APPROVED">{t("INSURANCE APPROVED")}</option>
                   </select>
                 </div>
               </div>
@@ -498,7 +499,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                       className="px-3 py-2 text-xs border border-[#DCE5E0] rounded-lg bg-white"
                     >
                       {availableBeds.length === 0 ? (
-                        <option value="">No available beds</option>
+                        <option value="">{t("No available beds")}</option>
                       ) : (
                         availableBeds.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -513,7 +514,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                       onClick={() => assignBedAndAdmit(adm.id, chosenBed)}
                       className="px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-50 text-white text-xs font-semibold"
                     >
-                      Assign Bed &amp; Admit Patient
+                      {t("Assign Bed & Admit Patient")}
                     </button>
                   </div>
                 ) : adm.status === 'ADMITTED' ? (
@@ -523,7 +524,7 @@ export const AdmissionDischargeModule: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#0F7655] text-[#0F7655] hover:bg-[#F0F7F4] text-xs font-semibold"
                   >
                     <ClipboardCheck className="w-3.5 h-3.5" />
-                    Initiate Discharge Workflow
+                    {t("Initiate Discharge Workflow")}
                   </button>
                 ) : adm.status === 'DISCHARGE_IN_PROGRESS' ? (
                   <button
@@ -532,17 +533,17 @@ export const AdmissionDischargeModule: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
                   >
                     <FileCheck2 className="w-3.5 h-3.5" />
-                    Finalize Discharge &amp; Publish Summary
+                    {t("Finalize Discharge & Publish Summary")}
                   </button>
                 ) : (
                   <p className="text-xs text-[#0F7655] font-medium">
-                    Discharged · Follow-up: {adm.followUpDate ?? 'Scheduled'} · Summary published to Patient Documents.
+                    {t("Discharged · Follow-up:")}{' '} {adm.followUpDate ?? 'Scheduled'} {t("· Summary published to Patient Documents.")}
                   </p>
                 )}
 
                 {adm.dischargeSummaryText && (
                   <p className="text-xs text-[#546860] max-w-xl truncate">
-                    Summary: {adm.dischargeSummaryText}
+                    {t("Summary:")}{' '} {adm.dischargeSummaryText}
                   </p>
                 )}
               </div>
@@ -552,11 +553,11 @@ export const AdmissionDischargeModule: React.FC = () => {
       </div>
 
       {/* Create Admission Modal */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Admission Request">
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title={t("Create Admission Request")}>
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Patient</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Patient")}</label>
               <select
                 value={form.patientId}
                 onChange={(e) => setForm((p) => ({ ...p, patientId: e.target.value }))}
@@ -570,7 +571,7 @@ export const AdmissionDischargeModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Department</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Department")}</label>
               <select
                 value={form.departmentId}
                 onChange={(e) => setForm((p) => ({ ...p, departmentId: e.target.value }))}
@@ -585,7 +586,7 @@ export const AdmissionDischargeModule: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Attending Doctor
+                {t("Attending Doctor")}
               </label>
               <select
                 value={form.attendingDoctorId}
@@ -601,7 +602,7 @@ export const AdmissionDischargeModule: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Expected Discharge Date
+                {t("Expected Discharge Date")}
               </label>
               <input
                 type="date"
@@ -614,12 +615,12 @@ export const AdmissionDischargeModule: React.FC = () => {
             </div>
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Admission Reason / Care Plan
+                {t("Admission Reason / Care Plan")}
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Post-operative observation & telemetry monitoring"
+                placeholder={t("e.g. Post-operative observation & telemetry monitoring")}
                 value={form.reason}
                 onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
@@ -628,10 +629,10 @@ export const AdmissionDischargeModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Submit Admission Request
+              {t("Submit Admission Request")}
             </button>
           </div>
         </form>
@@ -641,14 +642,14 @@ export const AdmissionDischargeModule: React.FC = () => {
       <Modal
         open={Boolean(dischargeModal)}
         onClose={() => setDischargeModal(null)}
-        title="Finalize Discharge & Publish Summary"
+        title={t("Finalize Discharge & Publish Summary")}
         subtitle={`Releases bed to CLEANING status and adds Discharge Summary to patient records.`}
         maxWidth="md"
       >
         <form onSubmit={handleFinalizeDischarge} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#10211B] mb-1">
-              Discharge Summary Notes
+              {t("Discharge Summary Notes")}
             </label>
             <textarea
               rows={4}
@@ -660,7 +661,7 @@ export const AdmissionDischargeModule: React.FC = () => {
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#10211B] mb-1">
-              Recommended Follow-Up Date
+              {t("Recommended Follow-Up Date")}
             </label>
             <input
               type="date"
@@ -672,10 +673,10 @@ export const AdmissionDischargeModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setDischargeModal(null)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Confirm Discharge
+              {t("Confirm Discharge")}
             </button>
           </div>
         </form>
@@ -752,13 +753,13 @@ export const SurgeryManagementModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Staff-Only Surgical Operations
+            {t("Staff-Only Surgical Operations")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Surgery Coordination &amp; Operating Theatres
+            {t("Surgery Coordination & Operating Theatres")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Restricted operational schedule for theatres, pre-op verification checklists, post-op recovery coordination, and approved family status broadcasts.
+            {t("Restricted operational schedule for theatres, pre-op verification checklists, post-op recovery coordination, and approved family status broadcasts.")}
           </p>
         </div>
 
@@ -768,14 +769,14 @@ export const SurgeryManagementModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
         >
           <Plus className="w-4 h-4" />
-          Schedule Surgery
+          {t("Schedule Surgery")}
         </button>
       </div>
 
       <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] flex items-center gap-2.5">
         <ShieldAlert className="w-4 h-4 shrink-0" />
         <span>
-          <strong>Role Isolation Active:</strong> Operating theatre schedules, internal staff assignments, and restricted surgical bay maps are accessible only to authorized hospital staff and never exposed in the Patient Portal.
+          <strong>{t("Role Isolation Active:")}</strong> {t("Operating theatre schedules, internal staff assignments, and restricted surgical bay maps are accessible only to authorized hospital staff and never exposed in the Patient Portal.")}
         </span>
       </div>
 
@@ -797,10 +798,10 @@ export const SurgeryManagementModule: React.FC = () => {
                     <h3 className="text-base font-bold text-[#10211B]">{surg.procedureName}</h3>
                   </div>
                   <p className="text-xs text-[#546860] mt-1">
-                    {surg.theatreRoom} · {surg.scheduledDate} at {surg.startTime} (~{surg.durationMinutes} min) · Lead: {surgeon?.name} ({dept?.name})
+                    {surg.theatreRoom} · {surg.scheduledDate} {t("at")}{' '} {surg.startTime} (~{surg.durationMinutes} {t("min) · Lead:")}{' '} {surgeon?.name} ({dept?.name})
                   </p>
                   <p className="text-xs text-[#10211B] mt-1">
-                    Patient: <strong>{patient?.name}</strong> ({patient?.mrn}) · Recovery:{' '}
+                    {t("Patient:")}{' '} <strong>{patient?.name}</strong> ({patient?.mrn}{t(") · Recovery:")}{' '}
                     {surg.recoveryRoom ?? 'TBD'}
                   </p>
                 </div>
@@ -827,7 +828,7 @@ export const SurgeryManagementModule: React.FC = () => {
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-[#546860] flex items-center gap-1.5">
                   <CheckSquare className="w-3.5 h-3.5 text-[#0F7655]" />
-                  Pre-Operative Readiness Checklist
+                  {t("Pre-Operative Readiness Checklist")}
                 </p>
                 <div className="flex flex-wrap gap-2.5">
                   {(
@@ -866,7 +867,7 @@ export const SurgeryManagementModule: React.FC = () => {
                     onChange={(e) =>
                       setFamilyMsgDraft((prev) => ({ ...prev, [surg.id]: e.target.value }))
                     }
-                    placeholder="e.g. Procedure progressing smoothly; moved to post-op recovery."
+                    placeholder={t("e.g. Procedure progressing smoothly; moved to post-op recovery.")}
                     className="w-full px-3 py-2 text-xs border border-[#DCE5E0] rounded-lg"
                   />
                 </div>
@@ -881,7 +882,7 @@ export const SurgeryManagementModule: React.FC = () => {
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold sm:mt-4 whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  Send Family Update
+                  {t("Send Family Update")}
                 </button>
               </div>
             </div>
@@ -889,24 +890,24 @@ export const SurgeryManagementModule: React.FC = () => {
         })}
       </div>
 
-      <Modal open={scheduleOpen} onClose={() => setScheduleOpen(false)} title="Schedule Operating Theatre Case">
+      <Modal open={scheduleOpen} onClose={() => setScheduleOpen(false)} title={t("Schedule Operating Theatre Case")}>
         <form onSubmit={handleSchedule} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Procedure Name
+                {t("Procedure Name")}
               </label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Laparoscopic Cholecystectomy"
+                placeholder={t("e.g. Laparoscopic Cholecystectomy")}
                 value={form.procedureName}
                 onChange={(e) => setForm((p) => ({ ...p, procedureName: e.target.value }))}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Patient</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Patient")}</label>
               <select
                 value={form.patientId}
                 onChange={(e) => setForm((p) => ({ ...p, patientId: e.target.value }))}
@@ -920,7 +921,7 @@ export const SurgeryManagementModule: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Lead Surgeon</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Lead Surgeon")}</label>
               <select
                 value={form.leadSurgeonId}
                 onChange={(e) => setForm((p) => ({ ...p, leadSurgeonId: e.target.value }))}
@@ -935,22 +936,22 @@ export const SurgeryManagementModule: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Operating Theatre
+                {t("Operating Theatre")}
               </label>
               <select
                 value={form.theatreRoom}
                 onChange={(e) => setForm((p) => ({ ...p, theatreRoom: e.target.value }))}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="OT-1 (Surgical Pavilion)">OT-1 (Surgical Pavilion)</option>
-                <option value="OT-2 (Orthopedic Suite)">OT-2 (Orthopedic Suite)</option>
-                <option value="OT-3 (Surgical Pavilion)">OT-3 (Surgical Pavilion)</option>
-                <option value="OT-4 (Cardiac & Vascular)">OT-4 (Cardiac &amp; Vascular)</option>
+                <option value="OT-1 (Surgical Pavilion)">{t("OT-1 (Surgical Pavilion)")}</option>
+                <option value="OT-2 (Orthopedic Suite)">{t("OT-2 (Orthopedic Suite)")}</option>
+                <option value="OT-3 (Surgical Pavilion)">{t("OT-3 (Surgical Pavilion)")}</option>
+                <option value="OT-4 (Cardiac & Vascular)">{t("OT-4 (Cardiac & Vascular)")}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Date &amp; Start Time
+                {t("Date & Start Time")}
               </label>
               <div className="flex gap-2">
                 <input
@@ -970,14 +971,14 @@ export const SurgeryManagementModule: React.FC = () => {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setScheduleOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold"
             >
               <Stethoscope className="w-4 h-4" />
-              Schedule Case
+              {t("Schedule Case")}
             </button>
           </div>
         </form>

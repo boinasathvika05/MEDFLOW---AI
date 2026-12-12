@@ -31,6 +31,7 @@ import {
   sanitizeCsvCell,
   sanitizePrintableDocumentHtml,
 } from '../../utils/sanitization';
+import { t } from '../../i18n';
 
 type PeriodOption = 'daily' | 'monthly' | 'annual';
 
@@ -251,7 +252,7 @@ export const AnalyticsModule: React.FC = () => {
       `mediflow-analytics-${activeHospital.id.slice(0, 8)}-${startDate}-to-${endDate}.csv`,
       'text/csv;charset=utf-8;'
     );
-    notifyToast('CSV analytics report downloaded.', 'success');
+    notifyToast(t("CSV analytics report downloaded."), 'success');
   };
 
   // Export Excel-compatible Spreadsheet (.xls HTML table; escaped + formula-safe + DOMPurify sanitized)
@@ -298,7 +299,7 @@ export const AnalyticsModule: React.FC = () => {
       `mediflow-analytics-${activeHospital.id.slice(0, 8)}-${startDate}-to-${endDate}.xls`,
       'application/vnd.ms-excel;charset=utf-8;'
     );
-    notifyToast('Spreadsheet (.xls) report downloaded.', 'success');
+    notifyToast(t("Spreadsheet (.xls) report downloaded."), 'success');
   };
 
   // Download / Print PDF via hidden sandboxed srcdoc iframe (never calls doc.write or window.open)
@@ -357,7 +358,7 @@ export const AnalyticsModule: React.FC = () => {
     };
     iframe.srcdoc = safeHtml;
     document.body.appendChild(iframe);
-    notifyToast('PDF print dialog prepared with accurate report timestamps.', 'info');
+    notifyToast(t("PDF print dialog prepared with accurate report timestamps."), 'info');
   };
 
   return (
@@ -366,10 +367,10 @@ export const AnalyticsModule: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            Hospital Admin Analytics · {report?.source === 'postgresql' ? 'Authoritative PostgreSQL Data' : 'Demo Workspace Data'}
+            {t("Hospital Admin Analytics ·")}{' '} {report?.source === 'postgresql' ? 'Authoritative PostgreSQL Data' : 'Demo Workspace Data'}
           </p>
           <h1 className="text-2xl font-display font-bold tracking-tight text-[#0F172A] mt-0.5">
-            Hospital Performance &amp; Revenue Intelligence
+            {t("Hospital Performance & Revenue Intelligence")}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {activeHospital.name} ·{' '}
@@ -387,7 +388,7 @@ export const AnalyticsModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-[#2563EB] disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5 text-[#2563EB]" />
-            Export CSV
+            {t("Export CSV")}
           </button>
           <button
             type="button"
@@ -396,7 +397,7 @@ export const AnalyticsModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-[#2563EB] disabled:opacity-40"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[#16A34A]" />
-            Excel (.xls)
+            {t("Excel (.xls)")}
           </button>
           <button
             type="button"
@@ -405,7 +406,7 @@ export const AnalyticsModule: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-40"
           >
             <FileText className="w-3.5 h-3.5" />
-            Download PDF Report
+            {t("Download PDF Report")}
           </button>
         </div>
       </div>
@@ -436,7 +437,7 @@ export const AnalyticsModule: React.FC = () => {
               onChange={(e) => setStartDate(e.target.value)}
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
             />
-            <span className="text-slate-400">to</span>
+            <span className="text-slate-400">{t("to")}</span>
             <input
               type="date"
               value={endDate}
@@ -454,7 +455,7 @@ export const AnalyticsModule: React.FC = () => {
               onChange={(e) => setScopeBranchOnly(e.target.checked)}
               className="accent-[#2563EB]"
             />
-            Filter to {activeBranch.name} only
+            {t("Filter to")}{' '} {activeBranch.name} {t("only")}
           </label>
           {!isDemoMode && (
             <button
@@ -464,7 +465,7 @@ export const AnalyticsModule: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              {t("Refresh")}
             </button>
           )}
         </div>
@@ -482,25 +483,25 @@ export const AnalyticsModule: React.FC = () => {
           <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               {
-                label: 'Patient Registrations',
+                label: t("Patient Registrations"),
                 value: report.summary.patientRegistrations.toLocaleString(),
                 delta: formatDelta(report.summary.patientRegistrationsDeltaPct),
                 sub: 'Verified hospital registrations',
               },
               {
-                label: 'Appointments & Consultations',
+                label: t("Appointments & Consultations"),
                 value: `${report.summary.appointments.toLocaleString()} / ${report.summary.consultations.toLocaleString()}`,
                 delta: formatDelta(report.summary.appointmentsDeltaPct),
                 sub: 'Booked vs completed visits',
               },
               {
-                label: 'Avg. Waiting Time',
+                label: t("Avg. Waiting Time"),
                 value: `${report.summary.avgWaitTimeMinutes} min`,
                 delta: null,
                 sub: `${report.summary.waitSampleSize} timestamped queue samples`,
               },
               {
-                label: 'Actual Payment Revenue',
+                label: t("Actual Payment Revenue"),
                 value: `₹${report.summary.paymentRevenue.toLocaleString()}`,
                 delta: formatDelta(report.summary.paymentRevenueDeltaPct),
                 sub: `${report.summary.paymentTransactions} settled transactions · ${report.summary.pharmacyDispensed}/${report.summary.pharmacyOrders} Rx dispensed`,
@@ -537,33 +538,33 @@ export const AnalyticsModule: React.FC = () => {
           {/* Pharmacy & Inventory Operational Strip */}
           <section className="grid grid-cols-1 sm:grid-cols-3 bg-white border border-slate-200 rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden">
             <div className="p-4">
-              <p className="text-xs text-slate-500">Pharmacy Sales Orders</p>
+              <p className="text-xs text-slate-500">{t("Pharmacy Sales Orders")}</p>
               <p className="text-xl font-mono font-bold tabular-nums text-[#0F172A] mt-1">
                 {report.summary.pharmacyOrders}{' '}
                 <span className="text-xs font-sans font-normal text-slate-500">
-                  ({report.summary.pharmacyDispensed} dispensed)
+                  ({report.summary.pharmacyDispensed} {t("dispensed)")}
                 </span>
               </p>
             </div>
             <div className="p-4">
-              <p className="text-xs text-slate-500">Inventory Consumption</p>
+              <p className="text-xs text-slate-500">{t("Inventory Consumption")}</p>
               <p className="text-xl font-mono font-bold tabular-nums text-[#0F172A] mt-1">
-                {report.summary.inventoryUnitsConsumed} units
+                {report.summary.inventoryUnitsConsumed} {t("units")}
               </p>
             </div>
             <div className="p-4">
-              <p className="text-xs text-slate-500">Inventory Restocked</p>
+              <p className="text-xs text-slate-500">{t("Inventory Restocked")}</p>
               <p className="text-xl font-mono font-bold tabular-nums text-emerald-700 mt-1">
-                +{report.summary.inventoryUnitsRestocked} units
+                +{report.summary.inventoryUnitsRestocked} {t("units")}
               </p>
             </div>
           </section>
 
           {report.advancedLocked && (
             <section className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-2xl p-5">
-              <h2 className="text-base font-bold text-[#0F172A]">Advanced analytics is an add-on</h2>
+              <h2 className="text-base font-bold text-[#0F172A]">{t("Advanced analytics is an add-on")}</h2>
               <p className="text-sm text-slate-700 mt-1">
-                Trends, department performance, doctor utilisation, no-show and cancellation rates, and CSV export unlock with the Analytics add-on (₹6,000 per month). Contact the Waitless Turn team to switch it on for your hospital.
+                {t("Trends, department performance, doctor utilisation, no-show and cancellation rates, and CSV export unlock with the Analytics add-on (₹6,000 per month). Contact the Waitless Turn team to switch it on for your hospital.")}
               </p>
             </section>
           )}
@@ -581,7 +582,7 @@ export const AnalyticsModule: React.FC = () => {
                 </div>
               ))}
               <div className="bg-white border border-slate-200 rounded-2xl p-4">
-                <p className="text-xs text-slate-500">Appointments by status</p>
+                <p className="text-xs text-slate-500">{t("Appointments by status")}</p>
                 <p className="text-xs text-slate-700 mt-1">
                   {report.advanced.statusBreakdown.filter((s) => s.count > 0).map((s) => `${s.status} ${s.count}`).join(' · ') || 'None in range'}
                 </p>
@@ -595,10 +596,10 @@ export const AnalyticsModule: React.FC = () => {
             <section className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-5">
               <div className="mb-4">
                 <h2 className="text-base font-bold text-[#0F172A]">
-                  Patient Flow &amp; Consultation Trend ({period})
+                  {t("Patient Flow & Consultation Trend (")}{period})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Computed strictly from actual database timestamps ({startDate} – {endDate})
+                  {t("Computed strictly from actual database timestamps (")}{startDate} – {endDate})
                 </p>
               </div>
               <div className="h-72 w-full">
@@ -632,7 +633,7 @@ export const AnalyticsModule: React.FC = () => {
                   </ResponsiveContainer>
                 ) : (
                   <div className="h-full flex items-center justify-center text-xs text-slate-500">
-                    No activity recorded in PostgreSQL for the selected date range.
+                    {t("No activity recorded in PostgreSQL for the selected date range.")}
                   </div>
                 )}
               </div>
@@ -640,9 +641,9 @@ export const AnalyticsModule: React.FC = () => {
 
             <section className="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-5">
               <div className="mb-4">
-                <h2 className="text-base font-bold text-[#0F172A]">Department Performance</h2>
+                <h2 className="text-base font-bold text-[#0F172A]">{t("Department Performance")}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Total vs completed appointments per department
+                  {t("Total vs completed appointments per department")}
                 </p>
               </div>
               <div className="h-72 w-full">
@@ -663,7 +664,7 @@ export const AnalyticsModule: React.FC = () => {
                   </ResponsiveContainer>
                 ) : (
                   <div className="h-full flex items-center justify-center text-xs text-slate-500">
-                    No department data found for this range.
+                    {t("No department data found for this range.")}
                   </div>
                 )}
               </div>
@@ -676,24 +677,24 @@ export const AnalyticsModule: React.FC = () => {
           <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-[#0F172A]">Doctor Utilization Breakdown</h2>
+                <h2 className="text-base font-bold text-[#0F172A]">{t("Doctor Utilization Breakdown")}</h2>
                 <p className="text-xs text-slate-500">
-                  Real consultation volume and completion rates per clinician
+                  {t("Real consultation volume and completion rates per clinician")}
                 </p>
               </div>
               <span className="text-xs font-mono text-slate-500">
-                {report.doctorUtilization.length} clinicians
+                {report.doctorUtilization.length} {t("clinicians")}
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Doctor</th>
-                    <th className="px-5 py-3 font-semibold">Specialty</th>
-                    <th className="px-5 py-3 font-semibold text-right">Appointments</th>
-                    <th className="px-5 py-3 font-semibold text-right">Consultations</th>
-                    <th className="px-5 py-3 font-semibold text-right">Completion Rate</th>
+                    <th className="px-5 py-3 font-semibold">{t("Doctor")}</th>
+                    <th className="px-5 py-3 font-semibold">{t("Specialty")}</th>
+                    <th className="px-5 py-3 font-semibold text-right">{t("Appointments")}</th>
+                    <th className="px-5 py-3 font-semibold text-right">{t("Consultations")}</th>
+                    <th className="px-5 py-3 font-semibold text-right">{t("Completion Rate")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -715,7 +716,7 @@ export const AnalyticsModule: React.FC = () => {
                   {report.doctorUtilization.length === 0 && (
                     <tr>
                       <td colSpan={5} className="px-5 py-8 text-center text-slate-500">
-                        No doctor consultation records for the selected period.
+                        {t("No doctor consultation records for the selected period.")}
                       </td>
                     </tr>
                   )}

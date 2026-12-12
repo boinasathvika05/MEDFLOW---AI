@@ -12,6 +12,7 @@ import { LabOrderStatus } from '../../types/mediflow';
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 import { PatientPharmacyPortal } from '../pharmacy/PatientPharmacyPortal';
 import { PharmacyDashboardPortal } from '../pharmacy/PharmacyDashboardPortal';
+import { t } from '../../i18n';
 
 const LAB_STATUSES: LabOrderStatus[] = [
   'BOOKED',
@@ -57,13 +58,13 @@ export const LaboratoryModule: React.FC<{
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Diagnostic Tracking
+            {t("Diagnostic Tracking")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
             {mode === 'admin' ? 'Laboratory Management' : 'My Lab Reports & Tests'}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Track diagnostic test bookings, sample collection, processing status, and verified report releases.
+            {t("Track diagnostic test bookings, sample collection, processing status, and verified report releases.")}
           </p>
         </div>
 
@@ -75,7 +76,7 @@ export const LaboratoryModule: React.FC<{
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#DCE5E0] bg-white text-xs font-semibold text-[#0F7655] hover:bg-[#F6F9F7]"
             >
               <MapPin className="w-3.5 h-3.5" />
-              Directions to Diagnostic Lab
+              {t("Directions to Diagnostic Lab")}
             </button>
           )}
           <button
@@ -84,7 +85,7 @@ export const LaboratoryModule: React.FC<{
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
           >
             <Plus className="w-4 h-4" />
-            Book Lab Test
+            {t("Book Lab Test")}
           </button>
         </div>
       </div>
@@ -93,7 +94,7 @@ export const LaboratoryModule: React.FC<{
       <div className="space-y-3">
         {visibleOrders.length === 0 ? (
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-8 text-center text-sm text-[#546860]">
-            No laboratory orders recorded yet. Book a diagnostic test from the catalog to begin tracking.
+            {t("No laboratory orders recorded yet. Book a diagnostic test from the catalog to begin tracking.")}
           </div>
         ) : (
           visibleOrders.map((order) => {
@@ -117,7 +118,7 @@ export const LaboratoryModule: React.FC<{
                       </p>
                       <p className="text-xs text-[#546860] mt-0.5">
                         {mode === 'admin' ? `${pat?.name ?? 'Patient'} (${pat?.mrn}) · ` : ''}
-                        {order.category} · Demo fee: ${order.priceDemo}
+                        {order.category} {t("· Demo fee: $")}{order.priceDemo}
                       </p>
                     </div>
                   </div>
@@ -152,7 +153,7 @@ export const LaboratoryModule: React.FC<{
                   <div className="p-3 rounded-lg bg-[#F0F7F4] border border-[#CFE5DA] text-xs text-[#0B5D43] flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-semibold">Verified Lab Report Summary</p>
+                      <p className="font-semibold">{t("Verified Lab Report Summary")}</p>
                       <p className="mt-0.5">{order.reportSummary}</p>
                     </div>
                   </div>
@@ -167,7 +168,7 @@ export const LaboratoryModule: React.FC<{
                         onChange={(e) =>
                           setReportDrafts((p) => ({ ...p, [order.id]: e.target.value }))
                         }
-                        placeholder="Enter report summary before marking ready..."
+                        placeholder={t("Enter report summary before marking ready...")}
                         className="flex-1 min-w-[220px] px-3 py-1.5 text-xs border border-[#DCE5E0] rounded-lg"
                       />
                     )}
@@ -188,7 +189,7 @@ export const LaboratoryModule: React.FC<{
                       }}
                       className="px-3.5 py-1.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
                     >
-                      Advance to{' '}
+                      {t("Advance to")}{' '}
                       {LAB_STATUSES[LAB_STATUSES.indexOf(order.status) + 1]?.replace('_', ' ')}
                     </button>
                   </div>
@@ -203,7 +204,7 @@ export const LaboratoryModule: React.FC<{
       <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E5ECE8]">
           <h2 className="text-sm font-semibold text-[#10211B]">
-            Available Diagnostic Test Catalog (Demo Pricing)
+            {t("Available Diagnostic Test Catalog (Demo Pricing)")}
           </h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:gap-px bg-[#E5ECE8]">
@@ -215,7 +216,7 @@ export const LaboratoryModule: React.FC<{
                 </p>
                 <p className="text-sm font-semibold text-[#10211B] mt-0.5">{test.name}</p>
                 <p className="text-xs text-[#546860] mt-1">
-                  TAT: ~{test.turnaroundHours}h · {test.fastingRequired ? 'Fasting required' : 'No fasting'}
+                  {t("TAT: ~")}{test.turnaroundHours}h · {test.fastingRequired ? 'Fasting required' : 'No fasting'}
                 </p>
               </div>
               <div className="flex items-center justify-between pt-2 border-t border-[#EDF2EF]">
@@ -230,7 +231,7 @@ export const LaboratoryModule: React.FC<{
                   }}
                   className="text-xs font-semibold text-[#0F7655] hover:underline"
                 >
-                  Book Test
+                  {t("Book Test")}
                 </button>
               </div>
             </div>
@@ -238,11 +239,11 @@ export const LaboratoryModule: React.FC<{
         </div>
       </div>
 
-      <Modal open={bookModalOpen} onClose={() => setBookModalOpen(false)} title="Book Diagnostic Lab Test" maxWidth="md">
+      <Modal open={bookModalOpen} onClose={() => setBookModalOpen(false)} title={t("Book Diagnostic Lab Test")} maxWidth="md">
         <form onSubmit={handleBookTest} className="space-y-4">
           {mode === 'admin' && (
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Patient</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Patient")}</label>
               <select
                 value={selectedPatientId}
                 onChange={(e) => setSelectedPatientId(e.target.value)}
@@ -258,26 +259,26 @@ export const LaboratoryModule: React.FC<{
           )}
           <div>
             <label className="block text-xs font-semibold text-[#10211B] mb-1">
-              Select Lab Test
+              {t("Select Lab Test")}
             </label>
             <select
               value={selectedTestId}
               onChange={(e) => setSelectedTestId(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
             >
-              {state.labCatalog.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.code}) — ${t.priceDemo} demo
+              {state.labCatalog.map((ct) => (
+                <option key={ct.id} value={ct.id}>
+                  {ct.name} ({ct.code}) — ${ct.priceDemo} {t("demo")}
                 </option>
               ))}
             </select>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setBookModalOpen(false)} className="px-4 py-2 text-sm text-[#546860]">
-              Cancel
+              {t("Cancel")}
             </button>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-sm font-semibold">
-              Confirm Lab Booking
+              {t("Confirm Lab Booking")}
             </button>
           </div>
         </form>

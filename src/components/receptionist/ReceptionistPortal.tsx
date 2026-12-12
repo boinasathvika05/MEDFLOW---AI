@@ -35,6 +35,7 @@ import { DoctorAvatar, Modal, StatusLabel } from '../shared/UIPrimitives';
 import { LiveWaitingListDashboard } from '../admin/LiveQueuesModule';
 import { NotificationsModule } from '../admin/NotificationsModule';
 import { WeekStrip } from '../ui/WeekStrip';
+import { t } from '../../i18n';
 
 interface ReceptionistPortalProps {
   activeTab: ReceptionistTab;
@@ -194,9 +195,9 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-6 flex items-start gap-3">
         <AlertCircle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
         <div>
-          <h2 className="text-sm font-bold text-[#991B1B]">Unauthorized Portal Access</h2>
+          <h2 className="text-sm font-bold text-[#991B1B]">{t("Unauthorized Portal Access")}</h2>
           <p className="text-xs text-[#7F1D1D] mt-1">
-            The Receptionist Portal is strictly restricted to authenticated hospital receptionist accounts.
+            {t("The Receptionist Portal is strictly restricted to authenticated hospital receptionist accounts.")}
           </p>
         </div>
       </div>
@@ -249,13 +250,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              Front Desk Operations · {assignedHospital.name}
+              {t("Front Desk Operations ·")}{' '} {assignedHospital.name}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              Receptionist Dashboard — {assignedBranch.name}
+              {t("Receptionist Dashboard —")}{' '} {assignedBranch.name}
             </h1>
             <p className="text-xs text-[#546860] mt-1">
-              Branch-isolated front desk workspace ({assignedBranch.code}) · Register patients, book appointments, manage walk-ins, and check in arrivals.
+              {t("Branch-isolated front desk workspace (")}{assignedBranch.code}{t(") · Register patients, book appointments, manage walk-ins, and check in arrivals.")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +266,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
             >
               <UserPlus className="w-3.5 h-3.5" />
-              Register Patient
+              {t("Register Patient")}
             </button>
             <button
               type="button"
@@ -273,7 +274,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
               <UserCheck className="w-3.5 h-3.5" />
-              Patient Check-In ({pendingCheckInAppointments.length})
+              {t("Patient Check-In (")}{pendingCheckInAppointments.length})
             </button>
           </div>
         </div>
@@ -282,7 +283,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Today&apos;s Appointments</span>
+              <span className="text-xs font-medium">{t("Today's Appointments")}</span>
               <CalendarCheck className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
@@ -293,35 +294,35 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Pending Check-In</span>
+              <span className="text-xs font-medium">{t("Pending Check-In")}</span>
               <UserCheck className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#0F7655] tabular-nums mt-1.5">
               {pendingCheckInAppointments.length}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Confirmed arrivals awaiting desk</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Confirmed arrivals awaiting desk")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Waiting in Branch Queues</span>
+              <span className="text-xs font-medium">{t("Waiting in Branch Queues")}</span>
               <Users className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               {waitingBranchCount}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Across {branchDoctors.length} branch doctors</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Across")}{' '} {branchDoctors.length} {t("branch doctors")}</p>
           </div>
 
           <div className="bg-white border border-[#DCE5E0] rounded-xl p-4">
             <div className="flex items-center justify-between text-[#546860]">
-              <span className="text-xs font-medium">Doctors Available</span>
+              <span className="text-xs font-medium">{t("Doctors Available")}</span>
               <Stethoscope className="w-4 h-4 text-[#0F7655]" />
             </div>
             <p className="text-2xl font-bold text-[#10211B] tabular-nums mt-1.5">
               {availableBranchDoctorsCount} / {branchDoctors.length}
             </p>
-            <p className="text-[11px] text-[#647870] mt-0.5">Active on this campus today</p>
+            <p className="text-[11px] text-[#647870] mt-0.5">{t("Active on this campus today")}</p>
           </div>
         </div>
 
@@ -330,26 +331,26 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           {[
             {
               tab: 'patient-registration' as ReceptionistTab,
-              title: 'New Patient Registration',
-              desc: 'Create patient MRN & front-desk record',
+              title: t("New Patient Registration"),
+              desc: t("Create patient MRN & front-desk record"),
               icon: UserPlus,
             },
             {
               tab: 'book-appointment' as ReceptionistTab,
-              title: 'Book Appointment',
-              desc: 'Reserve a doctor slot for this branch',
+              title: t("Book Appointment"),
+              desc: t("Reserve a doctor slot for this branch"),
               icon: CalendarCheck,
             },
             {
               tab: 'walkins' as ReceptionistTab,
-              title: 'Walk-in Registration',
-              desc: 'Issue immediate token into doctor queue',
+              title: t("Walk-in Registration"),
+              desc: t("Issue immediate token into doctor queue"),
               icon: Ticket,
             },
             {
               tab: 'live-queues' as ReceptionistTab,
-              title: 'Live Queue Overview',
-              desc: 'Monitor waiting durations & estimates',
+              title: t("Live Queue Overview"),
+              desc: t("Monitor waiting durations & estimates"),
               icon: Activity,
             },
           ].map((item) => {
@@ -376,10 +377,10 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <div className="px-5 py-4 border-b border-[#E8EFEA] flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-[#10211B]">
-                Today&apos;s Pending Arrivals ({pendingCheckInAppointments.length})
+                {t("Today's Pending Arrivals (")}{pendingCheckInAppointments.length})
               </h2>
               <p className="text-xs text-[#546860] mt-0.5">
-                Check in confirmed patients upon arrival to assign their live doctor queue token.
+                {t("Check in confirmed patients upon arrival to assign their live doctor queue token.")}
               </p>
             </div>
             <button
@@ -387,25 +388,25 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               onClick={() => onNavigateTab('manage-appointments')}
               className="text-xs font-semibold text-[#0F7655] hover:underline"
             >
-              Manage All Appointments
+              {t("Manage All Appointments")}
             </button>
           </div>
 
           {pendingCheckInAppointments.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#546860]">
-              All scheduled appointments for today at {assignedBranch.name} have been checked in.
+              {t("All scheduled appointments for today at")}{' '} {assignedBranch.name} {t("have been checked in.")}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAFDFB] border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                    <th className="py-3 px-4">Booking Code</th>
-                    <th className="py-3 px-4">Patient</th>
-                    <th className="py-3 px-4">Slot Time</th>
-                    <th className="py-3 px-4">Doctor &amp; Suite</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Action</th>
+                    <th className="py-3 px-4">{t("Booking Code")}</th>
+                    <th className="py-3 px-4">{t("Patient")}</th>
+                    <th className="py-3 px-4">{t("Slot Time")}</th>
+                    <th className="py-3 px-4">{t("Doctor & Suite")}</th>
+                    <th className="py-3 px-4">{t("Status")}</th>
+                    <th className="py-3 px-4 text-right">{t("Action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -438,7 +439,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
-                            Check In
+                            {t("Check In")}
                           </button>
                         </td>
                       </tr>
@@ -505,13 +506,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6 max-w-3xl">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Front Desk Registration · {assignedBranch.name}
+            {t("Front Desk Registration ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Register New Patient
+            {t("Register New Patient")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Newly registered patients immediately receive a unique MRN and become available across Admin, Receptionist, Doctor, and Patient portals.
+            {t("Newly registered patients immediately receive a unique MRN and become available across Admin, Receptionist, Doctor, and Patient portals.")}
           </p>
         </div>
 
@@ -521,10 +522,10 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               <CheckCircle2 className="w-5 h-5 text-[#0F7655] shrink-0 mt-0.5" />
               <div className="text-xs text-[#0B4F39]">
                 <p className="font-bold text-sm">
-                  Registered {lastRegisteredPatient.name} ({lastRegisteredPatient.mrn})
+                  {t("Registered")}{' '} {lastRegisteredPatient.name} ({lastRegisteredPatient.mrn})
                 </p>
                 <p className="mt-0.5">
-                  Patient profile saved. Proceed directly to appointment booking or walk-in queue entry.
+                  {t("Patient profile saved. Proceed directly to appointment booking or walk-in queue entry.")}
                 </p>
               </div>
             </div>
@@ -534,14 +535,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                 onClick={() => onNavigateTab('book-appointment')}
                 className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
-                Book Appointment
+                {t("Book Appointment")}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigateTab('walkins')}
                 className="px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-white border border-[#CDE6DA] rounded-lg"
               >
-                Register Walk-In
+                {t("Register Walk-In")}
               </button>
             </div>
           </div>
@@ -554,21 +555,21 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Full Legal Name *
+                {t("Full Legal Name *")}
               </label>
               <input
                 type="text"
                 required
                 value={regForm.name}
                 onChange={(e) => setRegForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="e.g., Jordan Morales"
+                placeholder={t("e.g., Jordan Morales")}
                 className="w-full px-3.5 py-2 text-sm border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Mobile Phone *
+                {t("Mobile Phone *")}
               </label>
               <input
                 type="text"
@@ -582,19 +583,19 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Email Address (Patient Portal OTP Login)
+                {t("Email Address (Patient Portal OTP Login)")}
               </label>
               <input
                 type="email"
                 value={regForm.email}
                 onChange={(e) => setRegForm((p) => ({ ...p, email: e.target.value }))}
-                placeholder="jordan.morales@demo-mail.org"
+                placeholder={t("jordan.morales@demo-mail.org")}
                 className="w-full px-3.5 py-2 text-sm border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Age *</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Age *")}</label>
               <input
                 type="number"
                 min={0}
@@ -607,7 +608,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Gender</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Gender")}</label>
               <select
                 value={regForm.gender}
                 onChange={(e) =>
@@ -615,15 +616,15 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                 }
                 className="w-full px-3.5 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="Female">Female</option>
-                <option value="Male">Male</option>
-                <option value="Non-binary">Non-binary</option>
+                <option value="Female">{t("Female")}</option>
+                <option value="Male">{t("Male")}</option>
+                <option value="Non-binary">{t("Non-binary")}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Date of Birth
+                {t("Date of Birth")}
               </label>
               <input
                 type="date"
@@ -634,7 +635,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Blood Group</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Blood Group")}</label>
               <select
                 value={regForm.bloodGroup}
                 onChange={(e) => setRegForm((p) => ({ ...p, bloodGroup: e.target.value }))}
@@ -650,33 +651,33 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Residential Address
+                {t("Residential Address")}
               </label>
               <input
                 type="text"
                 value={regForm.address}
                 onChange={(e) => setRegForm((p) => ({ ...p, address: e.target.value }))}
-                placeholder="Street address, city"
+                placeholder={t("Street address, city")}
                 className="w-full px-3.5 py-2 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Emergency Contact
+                {t("Emergency Contact")}
               </label>
               <input
                 type="text"
                 value={regForm.emergencyContact}
                 onChange={(e) => setRegForm((p) => ({ ...p, emergencyContact: e.target.value }))}
-                placeholder="Name & phone number"
+                placeholder={t("Name & phone number")}
                 className="w-full px-3.5 py-2 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Preferred Language
+                {t("Preferred Language")}
               </label>
               <select
                 value={regForm.preferredLanguage}
@@ -703,14 +704,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               onClick={() => onNavigateTab('patient-search')}
               className="px-4 py-2 text-xs font-semibold text-[#546860] hover:text-[#10211B]"
             >
-              Search Existing Patients
+              {t("Search Existing Patients")}
             </button>
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
               <UserPlus className="w-4 h-4" />
-              Register Patient
+              {t("Register Patient")}
             </button>
           </div>
         </form>
@@ -752,13 +753,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              Front Desk Directory · Demographics Only
+              {t("Front Desk Directory · Demographics Only")}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              Patient Search
+              {t("Patient Search")}
             </h1>
             <p className="text-xs text-[#546860] mt-1">
-              Look up patients by name, MRN, phone, or email for scheduling and check-in. Clinical notes, prescriptions, and private medical records remain restricted.
+              {t("Look up patients by name, MRN, phone, or email for scheduling and check-in. Clinical notes, prescriptions, and private medical records remain restricted.")}
             </p>
           </div>
           <button
@@ -767,7 +768,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            New Patient
+            {t("New Patient")}
           </button>
         </div>
 
@@ -778,7 +779,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               type="text"
               value={patientSearch}
               onChange={(e) => setPatientSearch(e.target.value)}
-              placeholder="Search by patient name, MRN, phone, or email..."
+              placeholder={t("Search by patient name, MRN, phone, or email...")}
               className="w-full pl-9 pr-3 py-2 text-sm border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
             />
           </div>
@@ -790,11 +791,11 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAFDFB] border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                    <th className="py-3 px-4">Patient</th>
-                    <th className="py-3 px-4">MRN</th>
-                    <th className="py-3 px-4">Demographics</th>
-                    <th className="py-3 px-4">Contact</th>
-                    <th className="py-3 px-4 text-right">Front Desk Actions</th>
+                    <th className="py-3 px-4">{t("Patient")}</th>
+                    <th className="py-3 px-4">{t("MRN")}</th>
+                    <th className="py-3 px-4">{t("Demographics")}</th>
+                    <th className="py-3 px-4">{t("Contact")}</th>
+                    <th className="py-3 px-4 text-right">{t("Front Desk Actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -830,7 +831,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                             }}
                             className="px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                           >
-                            Book
+                            {t("Book")}
                           </button>
                           <button
                             type="button"
@@ -841,7 +842,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                             }}
                             className="px-2.5 py-1.5 text-xs font-semibold text-[#10211B] border border-[#DCE5E0] hover:bg-[#F6F9F7] rounded-lg"
                           >
-                            Walk-in
+                            {t("Walk-in")}
                           </button>
                         </div>
                       </td>
@@ -870,29 +871,29 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                     {inspectedPatient.name}
                   </h2>
                   <p className="text-xs text-[#546860]">
-                    {inspectedPatient.age} yrs · {inspectedPatient.gender} · Blood {inspectedPatient.bloodGroup}
+                    {inspectedPatient.age} {t("yrs ·")}{' '} {inspectedPatient.gender} {t("· Blood")}{' '} {inspectedPatient.bloodGroup}
                   </p>
                 </div>
 
                 <div className="space-y-2 text-xs text-[#3C5048]">
                   <div>
-                    <span className="text-[#647870]">Phone:</span> {inspectedPatient.phone}
+                    <span className="text-[#647870]">{t("Phone:")}</span> {inspectedPatient.phone}
                   </div>
                   <div>
-                    <span className="text-[#647870]">Email:</span> {inspectedPatient.email}
+                    <span className="text-[#647870]">{t("Email:")}</span> {inspectedPatient.email}
                   </div>
                   <div>
-                    <span className="text-[#647870]">Address:</span> {inspectedPatient.address}
+                    <span className="text-[#647870]">{t("Address:")}</span> {inspectedPatient.address}
                   </div>
                   <div>
-                    <span className="text-[#647870]">Emergency Contact:</span>{' '}
+                    <span className="text-[#647870]">{t("Emergency Contact:")}</span>{' '}
                     {inspectedPatient.emergencyContact}
                   </div>
                 </div>
 
                 <div className="pt-3 border-t border-[#ECF2EE] space-y-2">
                   <div className="text-xs font-bold text-[#10211B]">
-                    Branch Appointments ({assignedBranch.code})
+                    {t("Branch Appointments (")}{assignedBranch.code})
                   </div>
                   {branchAppointments
                     .filter((a) => a.patientId === inspectedPatient.id)
@@ -913,20 +914,20 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                     ))}
                   {branchAppointments.filter((a) => a.patientId === inspectedPatient.id).length ===
                     0 && (
-                    <p className="text-xs text-[#647870]">No appointments recorded at this branch.</p>
+                    <p className="text-xs text-[#647870]">{t("No appointments recorded at this branch.")}</p>
                   )}
                 </div>
 
                 <div className="p-3 bg-[#FAFDFB] border border-[#E2EAE6] rounded-lg text-[11px] text-[#546860] flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#0F7655] shrink-0 mt-0.5" />
                   <span>
-                    Privacy enforced: clinical consultation notes, prescriptions, and private medical documents are hidden from Front Desk accounts.
+                    {t("Privacy enforced: clinical consultation notes, prescriptions, and private medical documents are hidden from Front Desk accounts.")}
                   </span>
                 </div>
               </>
             ) : (
               <div className="text-center py-8 text-xs text-[#546860]">
-                Select any patient row to view front-desk demographics and branch appointments.
+                {t("Select any patient row to view front-desk demographics and branch appointments.")}
               </div>
             )}
           </div>
@@ -966,13 +967,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6 max-w-3xl">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Appointment Scheduling · {assignedBranch.name}
+            {t("Appointment Scheduling ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Book Appointment
+            {t("Book Appointment")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Schedule an outpatient appointment with any active doctor assigned to {assignedBranch.name}. Double-booking is blocked automatically.
+            {t("Schedule an outpatient appointment with any active doctor assigned to")}{' '} {assignedBranch.name}{t(". Double-booking is blocked automatically.")}
           </p>
         </div>
 
@@ -983,7 +984,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Select Patient *
+                {t("Select Patient *")}
               </label>
               <select
                 required
@@ -1001,7 +1002,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Department ({assignedBranch.code})
+                {t("Department (")}{assignedBranch.code})
               </label>
               <select
                 value={bookingDeptId}
@@ -1011,7 +1012,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                 }}
                 className="w-full px-3.5 py-2.5 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="all">All Branch Departments</option>
+                <option value="all">{t("All Branch Departments")}</option>
                 {branchDepartments.map((dept) => (
                   <option key={dept.id} value={dept.id}>
                     {dept.name}
@@ -1022,7 +1023,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Assigned Branch Doctor *
+                {t("Assigned Branch Doctor *")}
               </label>
               <select
                 required
@@ -1043,7 +1044,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Appointment Date *
+                {t("Appointment Date *")}
               </label>
               <WeekStrip min={today} value={bookingDate} onChange={(iso) => {
                   setBookingDate(iso);
@@ -1053,13 +1054,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Visit Reason
+                {t("Visit Reason")}
               </label>
               <input
                 type="text"
                 value={bookingReason}
                 onChange={(e) => setBookingReason(e.target.value)}
-                placeholder="e.g., Cardiology follow-up"
+                placeholder={t("e.g., Cardiology follow-up")}
                 className="w-full px-3.5 py-2.5 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
@@ -1067,7 +1068,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-[#10211B]">
-              Available Time Slots * ({effectiveBookingDoctor?.name ?? 'Select doctor'})
+              {t("Available Time Slots * (")}{effectiveBookingDoctor?.name ?? 'Select doctor'})
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
               {bookingSlots.map((s) => (
@@ -1096,7 +1097,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               onClick={() => onNavigateTab('manage-appointments')}
               className="px-4 py-2 text-xs font-semibold text-[#546860]"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -1104,7 +1105,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 rounded-lg"
             >
               <CalendarCheck className="w-4 h-4" />
-              Confirm Appointment
+              {t("Confirm Appointment")}
             </button>
           </div>
         </form>
@@ -1165,13 +1166,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              Appointment Operations · {assignedBranch.name}
+              {t("Appointment Operations ·")}{' '} {assignedBranch.name}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              Manage Appointments ({filteredAppts.length})
+              {t("Manage Appointments (")}{filteredAppts.length})
             </h1>
             <p className="text-xs text-[#546860] mt-1">
-              Check in arrivals, reschedule slots within {assignedBranch.name}, cancel bookings, or send appointment updates to patients.
+              {t("Check in arrivals, reschedule slots within")}{' '} {assignedBranch.name}{t(", cancel bookings, or send appointment updates to patients.")}
             </p>
           </div>
           <button
@@ -1180,7 +1181,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
           >
             <CalendarCheck className="w-3.5 h-3.5" />
-            Book Appointment
+            {t("Book Appointment")}
           </button>
         </div>
 
@@ -1191,17 +1192,17 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               type="text"
               value={apptSearch}
               onChange={(e) => setApptSearch(e.target.value)}
-              placeholder="Search booking code, patient, doctor..."
+              placeholder={t("Search booking code, patient, doctor...")}
               className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#DCE5E0] rounded-lg"
             />
           </div>
           <select
             value={apptDoctorFilter}
             onChange={(e) => setApptDoctorFilter(e.target.value)}
-            aria-label="Filter appointments by doctor"
+            aria-label={t("Filter appointments by doctor")}
             className="px-2.5 py-1.5 text-xs border border-[#DCE5E0] rounded-lg bg-white"
           >
-            <option value="all">All Branch Doctors</option>
+            <option value="all">{t("All Branch Doctors")}</option>
             {branchDoctors.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -1211,14 +1212,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <select
             value={apptStatusFilter}
             onChange={(e) => setApptStatusFilter(e.target.value)}
-            aria-label="Filter appointments by status"
+            aria-label={t("Filter appointments by status")}
             className="px-2.5 py-1.5 text-xs border border-[#DCE5E0] rounded-lg bg-white"
           >
-            <option value="all">All Statuses</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="checked-in">Checked In</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="all">{t("All Statuses")}</option>
+            <option value="confirmed">{t("Confirmed")}</option>
+            <option value="checked-in">{t("Checked In")}</option>
+            <option value="completed">{t("Completed")}</option>
+            <option value="cancelled">{t("Cancelled")}</option>
           </select>
         </div>
 
@@ -1227,12 +1228,12 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#FAFDFB] border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                  <th className="py-3 px-4">Code</th>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Date &amp; Slot</th>
-                  <th className="py-3 px-4">Doctor</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">{t("Code")}</th>
+                  <th className="py-3 px-4">{t("Patient")}</th>
+                  <th className="py-3 px-4">{t("Date & Slot")}</th>
+                  <th className="py-3 px-4">{t("Doctor")}</th>
+                  <th className="py-3 px-4">{t("Status")}</th>
+                  <th className="py-3 px-4 text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -1267,7 +1268,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                               onClick={() => handleCheckIn(appt)}
                               className="px-2.5 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                             >
-                              Check In
+                              {t("Check In")}
                             </button>
                           )}
                           {appt.status !== 'cancelled' && appt.status !== 'completed' && (
@@ -1276,7 +1277,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                               onClick={() => openReschedule(appt)}
                               className="px-2.5 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                             >
-                              Reschedule
+                              {t("Reschedule")}
                             </button>
                           )}
                           {appt.status !== 'cancelled' && (
@@ -1286,7 +1287,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                                 setUpdateTarget(appt);
                                 setUpdateMessage('');
                               }}
-                              title="Send appointment update to patient"
+                              title={t("Send appointment update to patient")}
                               className="p-1.5 text-[#546860] hover:text-[#0F7655] border border-[#DCE5E0] rounded-lg"
                             >
                               <Send className="w-3.5 h-3.5" />
@@ -1296,7 +1297,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                             <button
                               type="button"
                               onClick={() => cancelAppointment(appt.id)}
-                              title="Cancel appointment"
+                              title={t("Cancel appointment")}
                               className="p-1.5 text-[#546860] hover:text-[#B91C1C] border border-[#DCE5E0] rounded-lg"
                             >
                               <XCircle className="w-3.5 h-3.5" />
@@ -1322,7 +1323,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <form onSubmit={handleRescheduleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Branch Doctor
+                {t("Branch Doctor")}
               </label>
               <select
                 value={rescheduleDoctorId}
@@ -1338,12 +1339,12 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#10211B] mb-1">New Date</label>
+                <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("New Date")}</label>
                 <WeekStrip min={today} value={rescheduleDate} onChange={(iso) => setRescheduleDate(iso)} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                  New Time (24h HH:MM)
+                  {t("New Time (24h HH:MM)")}
                 </label>
                 <input
                   type="time"
@@ -1360,13 +1361,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                 onClick={() => setRescheduleTarget(null)}
                 className="px-4 py-2 text-xs text-[#546860]"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
               >
-                Save Schedule Change
+                {t("Save Schedule Change")}
               </button>
             </div>
           </form>
@@ -1381,7 +1382,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         >
           <form onSubmit={handleSendUpdateSubmit} className="space-y-4">
             <p className="text-xs text-[#546860]">
-              Send an appointment-related update to{' '}
+              {t("Send an appointment-related update to")}{' '}
               <strong>{updateTarget ? getPatient(updateTarget.patientId)?.name : 'patient'}</strong>.
             </p>
             <textarea
@@ -1389,7 +1390,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               rows={3}
               value={updateMessage}
               onChange={(e) => setUpdateMessage(e.target.value)}
-              placeholder="e.g., Please proceed to Floor 2 reception 10 minutes before your slot with your ID."
+              placeholder={t("e.g., Please proceed to Floor 2 reception 10 minutes before your slot with your ID.")}
               className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
             />
             <div className="flex justify-end gap-2">
@@ -1398,14 +1399,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                 onClick={() => setUpdateTarget(null)}
                 className="px-4 py-2 text-xs text-[#546860]"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="submit"
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] rounded-lg"
               >
                 <Send className="w-3.5 h-3.5" />
-                Send Update
+                {t("Send Update")}
               </button>
             </div>
           </form>
@@ -1437,13 +1438,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Front Desk Walk-in Desk · {assignedBranch.name}
+            {t("Front Desk Walk-in Desk ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Walk-in Registration
+            {t("Walk-in Registration")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Register walk-in arrivals directly into a branch doctor&apos;s independent queue with an immediate token number.
+            {t("Register walk-in arrivals directly into a branch doctor's independent queue with an immediate token number.")}
           </p>
         </div>
 
@@ -1453,7 +1454,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Patient *</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Patient *")}</label>
               <select
                 required
                 value={walkInPatientId}
@@ -1469,7 +1470,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Branch Doctor *
+                {t("Branch Doctor *")}
               </label>
               <select
                 required
@@ -1481,7 +1482,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                   const snap = getDoctorQueueSnapshot(state, doc.id);
                   return (
                     <option key={doc.id} value={doc.id}>
-                      {doc.name} ({snap?.waitingEntries.length ?? 0} waiting · ~
+                      {doc.name} ({snap?.waitingEntries.length ?? 0} {t("waiting · ~")}
                       {snap?.estimatedNewWaitMinutes ?? 0}m)
                     </option>
                   );
@@ -1489,25 +1490,25 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#10211B] mb-1">Priority</label>
+              <label className="block text-xs font-semibold text-[#10211B] mb-1">{t("Priority")}</label>
               <select
                 value={walkInPriority}
                 onChange={(e) => setWalkInPriority(e.target.value as 'normal' | 'emergency')}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="normal">Standard Walk-in</option>
-                <option value="emergency">Urgent Triage Priority</option>
+                <option value="normal">{t("Standard Walk-in")}</option>
+                <option value="emergency">{t("Urgent Triage Priority")}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Reason for Visit
+                {t("Reason for Visit")}
               </label>
               <input
                 type="text"
                 value={walkInReason}
                 onChange={(e) => setWalkInReason(e.target.value)}
-                placeholder="e.g., Acute fever / BP check"
+                placeholder={t("e.g., Acute fever / BP check")}
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
               />
             </div>
@@ -1519,7 +1520,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
               <Ticket className="w-4 h-4" />
-              Register Walk-in &amp; Issue Token
+              {t("Register Walk-in & Issue Token")}
             </button>
           </div>
         </form>
@@ -1527,23 +1528,23 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <section className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-[#E8EFEA]">
             <h2 className="text-base font-bold text-[#10211B]">
-              Branch Walk-in Tokens ({branchWalkInsToday.length})
+              {t("Branch Walk-in Tokens (")}{branchWalkInsToday.length})
             </h2>
           </div>
           {branchWalkInsToday.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#546860]">
-              No walk-in tokens issued yet at {assignedBranch.name}.
+              {t("No walk-in tokens issued yet at")}{' '} {assignedBranch.name}.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAFDFB] border-b border-[#E8EFEA] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                    <th className="py-3 px-4">Token</th>
-                    <th className="py-3 px-4">Patient</th>
-                    <th className="py-3 px-4">Doctor</th>
-                    <th className="py-3 px-4">Checked In</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">{t("Token")}</th>
+                    <th className="py-3 px-4">{t("Patient")}</th>
+                    <th className="py-3 px-4">{t("Doctor")}</th>
+                    <th className="py-3 px-4">{t("Checked In")}</th>
+                    <th className="py-3 px-4">{t("Status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -1616,13 +1617,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         )}
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Arrival Verification Desk · {assignedBranch.name}
+            {t("Arrival Verification Desk ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Patient Check-In
+            {t("Patient Check-In")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Confirm arriving patients to enter them into their assigned doctor&apos;s independent live queue and generate their queue token.
+            {t("Confirm arriving patients to enter them into their assigned doctor's independent live queue and generate their queue token.")}
           </p>
         </div>
 
@@ -1632,11 +1633,11 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               <CheckCircle2 className="w-5 h-5 text-[#0F7655] shrink-0 mt-0.5" />
               <div className="text-xs text-[#0B4F39]">
                 <p className="text-sm font-bold">
-                  Checked In: {lastCheckedInInfo.patientName} — Token{' '}
+                  {t("Checked In:")}{' '} {lastCheckedInInfo.patientName} {t("— Token")}{' '}
                   <span className="font-mono">{lastCheckedInInfo.token}</span>
                 </p>
                 <p className="mt-0.5">
-                  Entered {lastCheckedInInfo.doctorName}&apos;s live queue ({lastCheckedInInfo.room}).
+                  {t("Entered")}{' '} {lastCheckedInInfo.doctorName}{t("'s live queue (")}{lastCheckedInInfo.room}).
                 </p>
               </div>
             </div>
@@ -1645,7 +1646,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               onClick={() => setLastCheckedInInfo(null)}
               className="text-xs font-semibold text-[#0F7655] hover:underline shrink-0"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         )}
@@ -1657,7 +1658,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               type="text"
               value={checkInSearch}
               onChange={(e) => setCheckInSearch(e.target.value)}
-              placeholder="Search booking code (MF-...), patient name, MRN, or doctor..."
+              placeholder={t("Search booking code (MF-...), patient name, MRN, or doctor...")}
               className="w-full pl-9 pr-3 py-2 text-sm border border-[#DCE5E0] rounded-lg"
             />
           </div>
@@ -1666,7 +1667,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
           {eligible.length === 0 ? (
             <div className="p-10 text-center text-xs text-[#546860]">
-              No pending confirmed arrivals for today at {assignedBranch.name}.
+              {t("No pending confirmed arrivals for today at")}{' '} {assignedBranch.name}.
             </div>
           ) : (
             <div className="divide-y divide-[#ECF2EE]">
@@ -1697,7 +1698,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg shrink-0"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      Verify &amp; Issue Token
+                      {t("Verify & Issue Token")}
                     </button>
                   </div>
                 );
@@ -1717,13 +1718,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Queue Operations · {assignedBranch.name}
+            {t("Queue Operations ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Live Queue Overview
+            {t("Live Queue Overview")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Real-time view of all authorized doctor queues at {assignedBranch.name}. Consultation room progression (Call/Start/Complete) is controlled by each doctor.
+            {t("Real-time view of all authorized doctor queues at")}{' '} {assignedBranch.name}{t(". Consultation room progression (Call/Start/Complete) is controlled by each doctor.")}
           </p>
         </div>
 
@@ -1744,13 +1745,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Branch Clinician Roster · Read-Only
+            {t("Branch Clinician Roster · Read-Only")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Doctor Availability — {assignedBranch.name}
+            {t("Doctor Availability —")}{' '} {assignedBranch.name}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Live availability, shift hours, consultation suites, and current queue load for doctors assigned to your branch.
+            {t("Live availability, shift hours, consultation suites, and current queue load for doctors assigned to your branch.")}
           </p>
         </div>
 
@@ -1778,17 +1779,17 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div className="bg-[#F6F9F7] rounded-lg px-3 py-2">
-                    <span className="block text-[10px] text-[#647870]">Suite</span>
+                    <span className="block text-[10px] text-[#647870]">{t("Suite")}</span>
                     <span className="font-semibold text-[#10211B]">{doc.roomNumber}</span>
                   </div>
                   <div className="bg-[#F6F9F7] rounded-lg px-3 py-2">
-                    <span className="block text-[10px] text-[#647870]">Waiting</span>
+                    <span className="block text-[10px] text-[#647870]">{t("Waiting")}</span>
                     <span className="font-mono font-bold text-[#0F7655]">
                       {snap?.waitingEntries.length ?? 0}
                     </span>
                   </div>
                   <div className="bg-[#F6F9F7] rounded-lg px-3 py-2">
-                    <span className="block text-[10px] text-[#647870]">Est. New Wait</span>
+                    <span className="block text-[10px] text-[#647870]">{t("Est. New Wait")}</span>
                     <span className="font-mono font-semibold text-[#10211B]">
                       ~{snap?.estimatedNewWaitMinutes ?? 0}m
                     </span>
@@ -1824,13 +1825,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Queue Operations · {assignedBranch.name}
+            {t("Queue Operations ·")}{' '} {assignedBranch.name}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Waiting Patients
+            {t("Waiting Patients")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            All checked-in patients currently waiting at {assignedBranch.name}, ordered strictly by actual doctor queue position.
+            {t("All checked-in patients currently waiting at")}{' '} {assignedBranch.name}{t(", ordered strictly by actual doctor queue position.")}
           </p>
         </div>
 
@@ -1865,14 +1866,14 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#0F7655]" />
             <h2 className="text-sm font-bold text-[#10211B]">
-              Send Appointment Update to Patient ({assignedBranch.name})
+              {t("Send Appointment Update to Patient (")}{assignedBranch.name})
             </h2>
           </div>
           <form onSubmit={handleQuickSend} className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <select
               value={selectedApptId}
               onChange={(e) => setNotifApptId(e.target.value)}
-              aria-label="Select appointment for update notification"
+              aria-label={t("Select appointment for update notification")}
               className="md:col-span-5 px-3 py-2 text-xs border border-[#DCE5E0] rounded-lg bg-white"
             >
               {activeAppts.map((a) => (
@@ -1887,7 +1888,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               required
               value={notifMsg}
               onChange={(e) => setNotifMsg(e.target.value)}
-              placeholder="Write appointment check-in or timing update..."
+              placeholder={t("Write appointment check-in or timing update...")}
               className="md:col-span-5 px-3 py-2 text-xs border border-[#DCE5E0] rounded-lg"
             />
             <button
@@ -1896,7 +1897,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
               className="md:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 rounded-lg"
             >
               <Send className="w-3.5 h-3.5" />
-              Send Update
+              {t("Send Update")}
             </button>
           </form>
         </section>
@@ -1918,13 +1919,13 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
     <div className="space-y-6 max-w-2xl">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-          Receptionist Account &amp; Desk Preferences
+          {t("Receptionist Account & Desk Preferences")}
         </p>
         <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-          Front Desk Settings
+          {t("Front Desk Settings")}
         </h1>
         <p className="text-xs text-[#546860] mt-1">
-          View your assigned hospital branch and configure personal desk display preferences. Hospital-wide configuration is restricted to Hospital Administrators.
+          {t("View your assigned hospital branch and configure personal desk display preferences. Hospital-wide configuration is restricted to Hospital Administrators.")}
         </p>
       </div>
 
@@ -1941,21 +1942,21 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="p-3 bg-[#F6F9F7] rounded-lg">
-            <span className="block text-[#647870]">Assigned Hospital</span>
+            <span className="block text-[#647870]">{t("Assigned Hospital")}</span>
             <span className="font-semibold text-[#10211B]">{assignedHospital.name}</span>
           </div>
           <div className="p-3 bg-[#F6F9F7] rounded-lg">
-            <span className="block text-[#647870]">Assigned Branch</span>
+            <span className="block text-[#647870]">{t("Assigned Branch")}</span>
             <span className="font-semibold text-[#10211B]">
               {assignedBranch.name} ({assignedBranch.code})
             </span>
           </div>
           <div className="p-3 bg-[#F6F9F7] rounded-lg">
-            <span className="block text-[#647870]">Role &amp; Scope</span>
-            <span className="font-semibold text-[#0F7655]">Receptionist · Branch-Isolated</span>
+            <span className="block text-[#647870]">{t("Role & Scope")}</span>
+            <span className="font-semibold text-[#0F7655]">{t("Receptionist · Branch-Isolated")}</span>
           </div>
           <div className="p-3 bg-[#F6F9F7] rounded-lg">
-            <span className="block text-[#647870]">Scheduled Shift</span>
+            <span className="block text-[#647870]">{t("Scheduled Shift")}</span>
             <span className="font-semibold text-[#10211B]">
               {staffProfile?.shift ?? 'Front Desk Shift'}
             </span>
@@ -1964,10 +1965,10 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
 
         <div className="pt-4 border-t border-[#ECF2EE] space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#546860]">
-            Personal Desk Display Preferences
+            {t("Personal Desk Display Preferences")}
           </h3>
           <label className="flex items-center justify-between gap-3 text-sm text-[#10211B] cursor-pointer">
-            <span>Show check-in token confirmation banner after each arrival</span>
+            <span>{t("Show check-in token confirmation banner after each arrival")}</span>
             <input
               type="checkbox"
               checked={autoShowTokenReceipt}
@@ -1976,7 +1977,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
             />
           </label>
           <label className="flex items-center justify-between gap-3 text-sm text-[#10211B] cursor-pointer">
-            <span>Use compact spacing in Patient Search directory</span>
+            <span>{t("Use compact spacing in Patient Search directory")}</span>
             <input
               type="checkbox"
               checked={compactRows}
@@ -1989,7 +1990,7 @@ export const ReceptionistPortal: React.FC<ReceptionistPortalProps> = ({
         <div className="p-3.5 bg-[#FAFDFB] border border-[#E2EAE6] rounded-lg text-xs text-[#546860] flex items-start gap-2">
           <ShieldCheck className="w-4 h-4 text-[#0F7655] shrink-0 mt-0.5" />
           <span>
-            Role boundaries enforced: Receptionist accounts cannot edit clinical notes, create prescriptions, view unrestricted medical records, change hospital configuration, manage doctors/branches, or access pharmacist inventory controls.
+            {t("Role boundaries enforced: Receptionist accounts cannot edit clinical notes, create prescriptions, view unrestricted medical records, change hospital configuration, manage doctors/branches, or access pharmacist inventory controls.")}
           </span>
         </div>
       </section>

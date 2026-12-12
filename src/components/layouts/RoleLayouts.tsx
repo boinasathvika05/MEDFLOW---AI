@@ -105,6 +105,7 @@ import {
 } from '../pharmacy/PharmacyDashboardPortal';
 import { PatientPortal } from '../patient/PatientPortal';
 import { WorkspaceContextSwitcher } from '../common/WorkspaceContextSwitcher';
+import { t } from '../../i18n';
 
 interface NavGroup<T extends string> {
   label: string;
@@ -119,223 +120,223 @@ interface MobileBottomNavItem<T extends string> {
 
 const SUPER_ADMIN_NAV_GROUPS: NavGroup<SuperAdminTab>[] = [
   {
-    label: 'Platform Governance',
+    label: t("Platform Governance"),
     items: [
-      { id: 'overview', label: 'Platform Overview', icon: LayoutDashboard },
-      { id: 'hospitals', label: 'Registered Hospitals', icon: Building2 },
-      { id: 'applications', label: 'Hospital Applications', icon: ClipboardCheck },
-      { id: 'documents', label: 'Document Verification', icon: FileCheck2 },
-      { id: 'branches', label: 'Network Branches', icon: GitBranch },
+      { id: 'overview', label: t("Platform Overview"), icon: LayoutDashboard },
+      { id: 'hospitals', label: t("Registered Hospitals"), icon: Building2 },
+      { id: 'applications', label: t("Hospital Applications"), icon: ClipboardCheck },
+      { id: 'documents', label: t("Document Verification"), icon: FileCheck2 },
+      { id: 'branches', label: t("Network Branches"), icon: GitBranch },
     ],
   },
   {
-    label: 'Access & Oversight',
+    label: t("Access & Oversight"),
     items: [
-      { id: 'hospital-admins', label: 'Hospital Admins', icon: UserCog },
-      { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
-      { id: 'audit-logs', label: 'Audit & Security Logs', icon: History },
-      { id: 'settings', label: 'Platform Settings', icon: Settings },
+      { id: 'hospital-admins', label: t("Hospital Admins"), icon: UserCog },
+      { id: 'analytics', label: t("Platform Analytics"), icon: BarChart3 },
+      { id: 'audit-logs', label: t("Audit & Security Logs"), icon: History },
+      { id: 'settings', label: t("Platform Settings"), icon: Settings },
     ],
   },
 ];
 
 const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
   {
-    label: 'Command',
+    label: t("Command"),
     items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { id: 'hospitals', label: 'Hospitals & Branches', icon: Building2 },
-      { id: 'departments', label: 'Departments', icon: ClipboardList },
-      { id: 'doctors', label: 'Doctors', icon: Stethoscope },
-      { id: 'staff', label: 'Staff Management', icon: UserCheck },
-      { id: 'patients', label: 'Patients', icon: Users },
-      { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
-      { id: 'staff-invites', label: 'Staff Invites & Join', icon: UserCheck },
-      { id: 'hospital-media', label: 'Images & Add-ons', icon: ImagePlus },
-      { id: 'diagnostics', label: 'Diagnostic Reports', icon: FlaskConical },
-      { id: 'doctor-hours', label: 'Doctor Working Hours', icon: Clock },
-      { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
+      { id: 'overview', label: t("Overview"), icon: LayoutDashboard },
+      { id: 'hospitals', label: t("Hospitals & Branches"), icon: Building2 },
+      { id: 'departments', label: t("Departments"), icon: ClipboardList },
+      { id: 'doctors', label: t("Doctors"), icon: Stethoscope },
+      { id: 'staff', label: t("Staff Management"), icon: UserCheck },
+      { id: 'patients', label: t("Patients"), icon: Users },
+      { id: 'patient-requests', label: t("Patient Requests"), icon: UserCheck },
+      { id: 'staff-invites', label: t("Staff Invites & Join"), icon: UserCheck },
+      { id: 'hospital-media', label: t("Images & Add-ons"), icon: ImagePlus },
+      { id: 'diagnostics', label: t("Diagnostic Reports"), icon: FlaskConical },
+      { id: 'doctor-hours', label: t("Doctor Working Hours"), icon: Clock },
+      { id: 'billing', label: t("Billing & Invoices"), icon: Receipt },
     ],
   },
   {
-    label: 'Outpatient & Queue Flow',
+    label: t("Outpatient & Queue Flow"),
     items: [
-      { id: 'appointments', label: 'Appointments', icon: CalendarCheck },
-      { id: 'walkins', label: 'Walk-in Registration', icon: Ticket },
-      { id: 'queues', label: 'Live Queue Management', icon: Activity },
+      { id: 'appointments', label: t("Appointments"), icon: CalendarCheck },
+      { id: 'walkins', label: t("Walk-in Registration"), icon: Ticket },
+      { id: 'queues', label: t("Live Queue Management"), icon: Activity },
     ],
   },
   {
-    label: 'Inpatient & Diagnostics',
+    label: t("Inpatient & Diagnostics"),
     items: [
-      { id: 'beds', label: 'Bed & Room Mgmt', icon: BedDouble },
-      { id: 'surgery', label: 'Surgery Management', icon: Scissors },
-      { id: 'admissions', label: 'Admission & Discharge', icon: ClipboardList },
-      { id: 'laboratory', label: 'Laboratory Mgmt', icon: FlaskConical },
-      { id: 'pharmacy', label: 'Pharmacy Mgmt', icon: Pill },
+      { id: 'beds', label: t("Bed & Room Mgmt"), icon: BedDouble },
+      { id: 'surgery', label: t("Surgery Management"), icon: Scissors },
+      { id: 'admissions', label: t("Admission & Discharge"), icon: ClipboardList },
+      { id: 'laboratory', label: t("Laboratory Mgmt"), icon: FlaskConical },
+      { id: 'pharmacy', label: t("Pharmacy Mgmt"), icon: Pill },
     ],
   },
   {
-    label: 'Engagement & Insights',
+    label: t("Engagement & Insights"),
     items: [
-      { id: 'navigation', label: 'Hospital Navigation', icon: Compass },
-      { id: 'packages', label: 'Packages & Services', icon: Package },
-      { id: 'promotions', label: 'Promotions & Campaigns', icon: Megaphone },
-      { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
-      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
-      { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'navigation', label: t("Hospital Navigation"), icon: Compass },
+      { id: 'packages', label: t("Packages & Services"), icon: Package },
+      { id: 'promotions', label: t("Promotions & Campaigns"), icon: Megaphone },
+      { id: 'notifications', label: t("Notifications"), icon: Bell },
+      { id: 'analytics', label: t("Analytics & Reports"), icon: BarChart3 },
+      { id: 'ai-assistant', label: t("AI Assistant"), icon: Bot },
+      { id: 'settings', label: t("Settings"), icon: Settings },
     ],
   },
 ];
 
 const RECEPTIONIST_NAV_GROUPS: NavGroup<ReceptionistTab>[] = [
   {
-    label: 'Front Desk',
+    label: t("Front Desk"),
     items: [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { id: 'patient-requests', label: 'Patient Requests', icon: UserCheck },
-      { id: 'patient-registration', label: 'Patient Registration', icon: UserPlus },
-      { id: 'patient-search', label: 'Patient Search', icon: Search },
-      { id: 'document-requests', label: 'Document Reminders', icon: Bell },
-      { id: 'billing', label: 'Billing & Invoices', icon: Receipt },
+      { id: 'dashboard', label: t("Dashboard"), icon: LayoutDashboard },
+      { id: 'patient-requests', label: t("Patient Requests"), icon: UserCheck },
+      { id: 'patient-registration', label: t("Patient Registration"), icon: UserPlus },
+      { id: 'patient-search', label: t("Patient Search"), icon: Search },
+      { id: 'document-requests', label: t("Document Reminders"), icon: Bell },
+      { id: 'billing', label: t("Billing & Invoices"), icon: Receipt },
     ],
   },
   {
-    label: 'Appointment Operations',
+    label: t("Appointment Operations"),
     items: [
-      { id: 'book-appointment', label: 'Book Appointment', icon: CalendarCheck },
-      { id: 'manage-appointments', label: 'Manage Appointments', icon: Calendar },
-      { id: 'walkins', label: 'Walk-in Registration', icon: Ticket },
-      { id: 'patient-checkin', label: 'Patient Check-in', icon: UserCheck },
+      { id: 'book-appointment', label: t("Book Appointment"), icon: CalendarCheck },
+      { id: 'manage-appointments', label: t("Manage Appointments"), icon: Calendar },
+      { id: 'walkins', label: t("Walk-in Registration"), icon: Ticket },
+      { id: 'patient-checkin', label: t("Patient Check-in"), icon: UserCheck },
     ],
   },
   {
-    label: 'Queue Operations',
+    label: t("Queue Operations"),
     items: [
-      { id: 'live-queues', label: 'Live Queue Overview', icon: Activity },
-      { id: 'doctor-availability', label: 'Doctor Availability', icon: Stethoscope },
-      { id: 'waiting-patients', label: 'Waiting Patients', icon: Users },
+      { id: 'live-queues', label: t("Live Queue Overview"), icon: Activity },
+      { id: 'doctor-availability', label: t("Doctor Availability"), icon: Stethoscope },
+      { id: 'waiting-patients', label: t("Waiting Patients"), icon: Users },
     ],
   },
   {
-    label: 'Communication',
+    label: t("Communication"),
     items: [
-      { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'notifications', label: t("Notifications"), icon: Bell },
+      { id: 'settings', label: t("Settings"), icon: Settings },
     ],
   },
 ];
 
 const DOCTOR_NAV_GROUPS: NavGroup<DoctorTab>[] = [
   {
-    label: 'Clinician Workspace',
+    label: t("Clinician Workspace"),
     items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { id: 'profile', label: 'My Profile', icon: User },
-      { id: 'schedule', label: 'My Schedule', icon: Calendar },
-      { id: 'appointments', label: "Today's Appointments", icon: CalendarCheck },
-      { id: 'attendance', label: 'Working Hours', icon: Clock },
-      { id: 'prescriptions', label: 'E-Prescriptions', icon: FileText },
-      { id: 'diagnostics', label: 'Diagnostic Reports', icon: FlaskConical },
+      { id: 'overview', label: t("Overview"), icon: LayoutDashboard },
+      { id: 'profile', label: t("My Profile"), icon: User },
+      { id: 'schedule', label: t("My Schedule"), icon: Calendar },
+      { id: 'appointments', label: t("Today's Appointments"), icon: CalendarCheck },
+      { id: 'attendance', label: t("Working Hours"), icon: Clock },
+      { id: 'prescriptions', label: t("E-Prescriptions"), icon: FileText },
+      { id: 'diagnostics', label: t("Diagnostic Reports"), icon: FlaskConical },
     ],
   },
   {
-    label: 'Live Consultation Queue',
+    label: t("Live Consultation Queue"),
     items: [
-      { id: 'queue', label: 'Live Queue', icon: Activity },
-      { id: 'waiting', label: 'Waiting Patients', icon: Users },
-      { id: 'consultation', label: 'Consultation Status', icon: Stethoscope },
-      { id: 'visit-info', label: 'Patient Visit Info', icon: ClipboardList },
+      { id: 'queue', label: t("Live Queue"), icon: Activity },
+      { id: 'waiting', label: t("Waiting Patients"), icon: Users },
+      { id: 'consultation', label: t("Consultation Status"), icon: Stethoscope },
+      { id: 'visit-info', label: t("Patient Visit Info"), icon: ClipboardList },
     ],
   },
   {
-    label: 'Medical Records (Consent)',
+    label: t("Medical Records (Consent)"),
     items: [
-      { id: 'medical-history', label: 'Patient Medical History', icon: FileText },
-      { id: 'doc-access', label: 'Verify & Retrieved Docs', icon: Shield },
+      { id: 'medical-history', label: t("Patient Medical History"), icon: FileText },
+      { id: 'doc-access', label: t("Verify & Retrieved Docs"), icon: Shield },
     ],
   },
   {
-    label: 'Communication & AI',
+    label: t("Communication & AI"),
     items: [
-      { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
-      { id: 'settings', label: 'Settings', icon: Settings },
+      { id: 'notifications', label: t("Notifications"), icon: Bell },
+      { id: 'ai-assistant', label: t("AI Assistant"), icon: Bot },
+      { id: 'settings', label: t("Settings"), icon: Settings },
     ],
   },
 ];
 
 const PHARMACIST_NAV_GROUPS: NavGroup<PharmacistTab>[] = [
   {
-    label: 'Pharmacy Orders',
+    label: t("Pharmacy Orders"),
     items: [
-      { id: 'new-requests', label: 'New Requests', icon: Pill },
-      { id: 'prescription-review', label: 'Prescription Review', icon: ClipboardCheck },
-      { id: 'approved-orders', label: 'Approved Orders', icon: CheckCircle2 },
-      { id: 'preparing-orders', label: 'Preparing Orders', icon: Box },
-      { id: 'ready-pickup', label: 'Ready for Pickup', icon: PackageCheck },
-      { id: 'delivery-orders', label: 'Delivery Orders', icon: Truck },
-      { id: 'completed-orders', label: 'Completed Orders', icon: CheckCircle2 },
-      { id: 'rejected-orders', label: 'Rejected Orders', icon: XCircle },
+      { id: 'new-requests', label: t("New Requests"), icon: Pill },
+      { id: 'prescription-review', label: t("Prescription Review"), icon: ClipboardCheck },
+      { id: 'approved-orders', label: t("Approved Orders"), icon: CheckCircle2 },
+      { id: 'preparing-orders', label: t("Preparing Orders"), icon: Box },
+      { id: 'ready-pickup', label: t("Ready for Pickup"), icon: PackageCheck },
+      { id: 'delivery-orders', label: t("Delivery Orders"), icon: Truck },
+      { id: 'completed-orders', label: t("Completed Orders"), icon: CheckCircle2 },
+      { id: 'rejected-orders', label: t("Rejected Orders"), icon: XCircle },
     ],
   },
   {
-    label: 'Inventory & Billing',
+    label: t("Inventory & Billing"),
     items: [
-      { id: 'inventory', label: 'Inventory Management', icon: Package },
-      { id: 'billing', label: 'Billing', icon: Receipt },
+      { id: 'inventory', label: t("Inventory Management"), icon: Package },
+      { id: 'billing', label: t("Billing"), icon: Receipt },
     ],
   },
   {
-    label: 'Communication',
-    items: [{ id: 'notifications', label: 'Pharmacy Alerts', icon: Bell }],
+    label: t("Communication"),
+    items: [{ id: 'notifications', label: t("Pharmacy Alerts"), icon: Bell }],
   },
 ];
 
 const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
   {
-    label: 'Care & Booking',
+    label: t("Care & Booking"),
     items: [
-      { id: 'home', label: 'Home', icon: Home },
-      { id: 'hospital', label: 'Find Hospital', icon: Building2 },
-      { id: 'doctors', label: 'Find Doctor', icon: Stethoscope },
-      { id: 'departments', label: 'Departments', icon: ClipboardList },
-      { id: 'booking', label: 'Appointment Booking', icon: CalendarCheck },
-      { id: 'appointments', label: 'My Appointments', icon: Calendar },
-      { id: 'my-care', label: 'Prescriptions & Bills', icon: FileText },
+      { id: 'home', label: t("Home"), icon: Home },
+      { id: 'hospital', label: t("Find Hospital"), icon: Building2 },
+      { id: 'doctors', label: t("Find Doctor"), icon: Stethoscope },
+      { id: 'departments', label: t("Departments"), icon: ClipboardList },
+      { id: 'booking', label: t("Appointment Booking"), icon: CalendarCheck },
+      { id: 'appointments', label: t("My Appointments"), icon: Calendar },
+      { id: 'my-care', label: t("Prescriptions & Bills"), icon: FileText },
     ],
   },
   {
-    label: 'Live Visit & Wayfinding',
+    label: t("Live Visit & Wayfinding"),
     items: [
-      { id: 'queue', label: 'My Live Queue', icon: Clock },
-      { id: 'navigation', label: 'Hospital Navigation', icon: Compass },
-      { id: 'packages', label: 'Packages & Services', icon: Package },
+      { id: 'queue', label: t("My Live Queue"), icon: Clock },
+      { id: 'navigation', label: t("Hospital Navigation"), icon: Compass },
+      { id: 'packages', label: t("Packages & Services"), icon: Package },
     ],
   },
   {
-    label: 'Records & Support',
+    label: t("Records & Support"),
     items: [
-      { id: 'admissions', label: 'My Admissions', icon: BedDouble },
-      { id: 'lab-reports', label: 'Lab Reports', icon: FlaskConical },
-      { id: 'pharmacy', label: 'Pharmacy Orders', icon: Pill },
-      { id: 'documents', label: 'My Medical Records', icon: FileText },
-      { id: 'doc-requests', label: 'Document Access Requests', icon: Shield },
-      { id: 'visit-history', label: 'Visit History', icon: History },
-      { id: 'notifications', label: 'Notifications', icon: Bell },
-      { id: 'profile', label: 'Profile', icon: User },
-      { id: 'ai-assistant', label: 'AI Assistant', icon: Bot },
+      { id: 'admissions', label: t("My Admissions"), icon: BedDouble },
+      { id: 'lab-reports', label: t("Lab Reports"), icon: FlaskConical },
+      { id: 'pharmacy', label: t("Pharmacy Orders"), icon: Pill },
+      { id: 'documents', label: t("My Medical Records"), icon: FileText },
+      { id: 'doc-requests', label: t("Document Access Requests"), icon: Shield },
+      { id: 'visit-history', label: t("Visit History"), icon: History },
+      { id: 'notifications', label: t("Notifications"), icon: Bell },
+      { id: 'profile', label: t("Profile"), icon: User },
+      { id: 'ai-assistant', label: t("AI Assistant"), icon: Bot },
     ],
   },
 ];
 
 const PATIENT_MOBILE_BOTTOM_NAV: MobileBottomNavItem<PatientTab>[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'appointments', label: 'Visits', icon: Calendar },
-  { id: 'queue', label: 'Queue', icon: Clock },
-  { id: 'notifications', label: 'Alerts', icon: Bell },
-  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'home', label: t("Home"), icon: Home },
+  { id: 'appointments', label: t("Visits"), icon: Calendar },
+  { id: 'queue', label: t("Queue"), icon: Clock },
+  { id: 'notifications', label: t("Alerts"), icon: Bell },
+  { id: 'profile', label: t("Profile"), icon: User },
 ];
 
 /**
@@ -413,10 +414,10 @@ const DemoModeTopStrip: React.FC = () => {
     <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div className="flex items-center gap-2 min-w-0">
         <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-[#0F172A] rounded shrink-0">
-          DEMO MODE
+          {t("DEMO MODE")}
         </span>
         <span className="font-medium text-amber-950 truncate">
-          {demoServerState?.hospital.name ?? 'Sunrise Multispeciality Hospital'} ({demoServerState?.hospital.registrationNumber ?? 'MFH-2026-000001'}) · Isolated Demo Tenant
+          {demoServerState?.hospital.name ?? 'Sunrise Multispeciality Hospital'} ({demoServerState?.hospital.registrationNumber ?? 'MFH-2026-000001'}{t(") · Isolated Demo Tenant")}
         </span>
       </div>
       <button
@@ -424,7 +425,7 @@ const DemoModeTopStrip: React.FC = () => {
         onClick={() => void openDemoDashboard()}
         className="text-[11px] font-semibold text-[#1D4ED8] hover:underline shrink-0"
       >
-        Return to Demo Dashboard →
+        {t("Return to Demo Dashboard →")}
       </button>
     </div>
   );
@@ -480,7 +481,7 @@ function PortalShell<T extends string>({
           {!collapsed && (
             <div className="min-w-0">
               <p className="text-sm font-display font-bold leading-tight truncate text-[#0F172A]">
-                Waitless Turn
+                {t("Waitless Turn")}
               </p>
               <p className="text-[11px] font-semibold leading-tight truncate text-[#2563EB]">
                 {portalLabel}
@@ -494,7 +495,7 @@ function PortalShell<T extends string>({
             type="button"
             onClick={() => setMobileNavOpen(false)}
             className="p-1.5 rounded-lg text-slate-600 hover:bg-sky-100/70"
-            aria-label="Close navigation"
+            aria-label={t("Close navigation")}
           >
             <X className="w-4 h-4" />
           </button>
@@ -604,7 +605,7 @@ function PortalShell<T extends string>({
           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-red-50 hover:border-red-200 hover:text-[#DC2626] text-xs font-semibold transition-colors"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
-          {!collapsed && <span>Sign Out</span>}
+          {!collapsed && <span>{t("Sign Out")}</span>}
         </button>
       </div>
     </div>
@@ -656,7 +657,7 @@ function PortalShell<T extends string>({
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
+              aria-label={t("Open navigation menu")}
               className="lg:hidden p-2 rounded-xl text-[#0F172A] hover:bg-slate-100"
             >
               <Menu className="w-5 h-5" />
@@ -686,7 +687,7 @@ function PortalShell<T extends string>({
         {/* Mobile Bottom Navigation Bar (Patient Portal): floating glass bar, sliding pill */}
         {mobileBottomNav && mobileBottomNav.length > 0 && (
           <nav
-            aria-label="Mobile quick navigation"
+            aria-label={t("Mobile quick navigation")}
             className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-safe pointer-events-none"
           >
             <div
@@ -764,7 +765,7 @@ export const SuperAdminLayout: React.FC = () => {
       headerRight={
         <div className="flex items-center gap-3 text-xs text-slate-600">
           <span className="hidden sm:inline font-medium text-[#0F172A]">
-            Waitless Turn SaaS Owner Console
+            {t("Waitless Turn SaaS Owner Console")}
           </span>
           <button
             type="button"
@@ -772,7 +773,7 @@ export const SuperAdminLayout: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
-            Applications ({pendingApplicationsCount})
+            {t("Applications (")}{pendingApplicationsCount})
           </button>
         </div>
       }
@@ -868,7 +869,7 @@ export const AdminLayout: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <Activity className="w-3.5 h-3.5" />
-            Live Queues
+            {t("Live Queues")}
           </button>
         </div>
       }
@@ -914,7 +915,7 @@ export const ReceptionistLayout: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <UserCheck className="w-3.5 h-3.5" />
-            Check-In Desk
+            {t("Check-In Desk")}
           </button>
         </div>
       }
@@ -1055,7 +1056,7 @@ export const PatientLayout: React.FC = () => {
             aria-label={`View notifications (${unreadPatientCount} unread)`}
           >
             <Bell className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span className="hidden sm:inline">Alerts</span>
+            <span className="hidden sm:inline">{t("Alerts")}</span>
             {unreadPatientCount > 0 && (
               <span className="font-mono text-[#2563EB] font-bold tabular-nums">
                 ({unreadPatientCount})
@@ -1068,7 +1069,7 @@ export const PatientLayout: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold hover:bg-[#DBEAFE] transition-colors"
           >
             <Clock className="w-3.5 h-3.5" />
-            Live Queue
+            {t("Live Queue")}
           </button>
         </div>
       }

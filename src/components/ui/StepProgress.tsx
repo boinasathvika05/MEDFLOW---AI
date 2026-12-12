@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import { motion } from 'motion/react';
+import { t } from '../../i18n';
 
 /**
  * Numbered step indicator: the connecting line fills and each completed
@@ -69,7 +70,7 @@ export const SegmentBar: React.FC<{ total: number; current: number; label?: stri
   <div>
     <div className="flex items-center justify-between mb-1.5">
       <span className="text-xs font-semibold text-[#0F172A]">
-        Step {Math.min(current + 1, total)} of {total}
+        {t("Step")}{' '} {Math.min(current + 1, total)} {t("of")}{' '} {total}
       </span>
       {label && <span className="text-[11px] text-slate-600">{label}</span>}
     </div>

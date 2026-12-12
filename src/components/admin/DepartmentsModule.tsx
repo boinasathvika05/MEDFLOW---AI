@@ -4,6 +4,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { Department } from '../../types/mediflow';
 import { getDoctorQueueSnapshot } from '../../utils/queueCalculations';
 import { DoctorAvatar, Modal } from '../shared/UIPrimitives';
+import { t } from '../../i18n';
 
 export const DepartmentsModule: React.FC = () => {
   const {
@@ -82,10 +83,10 @@ export const DepartmentsModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#546860]">
-            {activeHospital.name} · {state.departments.length} Specialty Units
+            {activeHospital.name} · {state.departments.length} {t("Specialty Units")}
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-            Department Management
+            {t("Department Management")}
           </h1>
         </div>
         <button
@@ -94,7 +95,7 @@ export const DepartmentsModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Add Department
+          {t("Add Department")}
         </button>
       </div>
 
@@ -143,12 +144,12 @@ export const DepartmentsModule: React.FC = () => {
 
                 <div className="mt-4 pt-3 border-t border-[#ECF2EE]">
                   <div className="flex items-center justify-between text-xs text-[#546860] mb-2">
-                    <span>Assigned Clinicians ({docs.length})</span>
-                    <span className="font-mono tabular-nums">{waitingTotal} waiting</span>
+                    <span>{t("Assigned Clinicians (")}{docs.length})</span>
+                    <span className="font-mono tabular-nums">{waitingTotal} {t("waiting")}</span>
                   </div>
 
                   {docs.length === 0 ? (
-                    <p className="text-xs text-[#7A8E86] italic">No doctors assigned yet.</p>
+                    <p className="text-xs text-[#7A8E86] italic">{t("No doctors assigned yet.")}</p>
                   ) : (
                     <div className="space-y-2">
                       {docs.map((doc) => (
@@ -183,7 +184,7 @@ export const DepartmentsModule: React.FC = () => {
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F7655] hover:text-[#0B5D43]"
                 >
                   <UserCheck className="w-3.5 h-3.5" />
-                  Assign Doctor
+                  {t("Assign Doctor")}
                 </button>
               </div>
             </div>
@@ -202,25 +203,25 @@ export const DepartmentsModule: React.FC = () => {
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Department Name *
+                {t("Department Name *")}
               </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ophthalmology"
+                placeholder={t("Ophthalmology")}
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Code</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Code")}</label>
               <input
                 type="text"
                 maxLength={4}
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="OP"
+                placeholder={t("OP")}
                 className="w-full px-3 py-2 text-sm font-mono border border-[#D4DFD9] rounded-lg focus:outline-none focus:border-[#0F7655]"
               />
             </div>
@@ -228,7 +229,7 @@ export const DepartmentsModule: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Floor</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Floor")}</label>
               <input
                 type="text"
                 value={floor}
@@ -237,7 +238,7 @@ export const DepartmentsModule: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Wing</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Wing")}</label>
               <input
                 type="text"
                 value={wing}
@@ -248,7 +249,7 @@ export const DepartmentsModule: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#3C5048] mb-1">Description</label>
+            <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Description")}</label>
             <textarea
               rows={3}
               value={description}
@@ -263,7 +264,7 @@ export const DepartmentsModule: React.FC = () => {
               onClick={() => setFormOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
@@ -285,7 +286,7 @@ export const DepartmentsModule: React.FC = () => {
         <form onSubmit={handleAssignSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Select Doctor
+              {t("Select Doctor")}
             </label>
             <select
               value={selectedDocToAssign}
@@ -296,7 +297,7 @@ export const DepartmentsModule: React.FC = () => {
                 const currentDept = state.departments.find((d) => d.id === doc.departmentId)?.name;
                 return (
                   <option key={doc.id} value={doc.id}>
-                    {doc.name} (Currently: {currentDept ?? 'None'})
+                    {doc.name} {t("(Currently:")}{' '} {currentDept ?? 'None'})
                   </option>
                 );
               })}
@@ -308,13 +309,13 @@ export const DepartmentsModule: React.FC = () => {
               onClick={() => setAssigningDept(null)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Assign Doctor
+              {t("Assign Doctor")}
             </button>
           </div>
         </form>

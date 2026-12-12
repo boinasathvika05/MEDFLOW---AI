@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { useMediFlow } from '../../context/MediFlowContext';
+import { t } from '../../i18n';
 
 export const SettingsModule: React.FC = () => {
   const { state, activeHospital, updateHospital, updateQueuePolicy, resetDemoData } = useMediFlow();
@@ -47,26 +48,26 @@ export const SettingsModule: React.FC = () => {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-medium text-[#546860]">
-          Hospital Configuration, Queue Policy &amp; Prototype Scope Disclosure
+          {t("Hospital Configuration, Queue Policy & Prototype Scope Disclosure")}
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-          Hospital Settings
+          {t("Hospital Settings")}
         </h1>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <section className="xl:col-span-7 bg-white border border-[#E2EAE6] rounded-xl p-6">
           <h2 className="text-base font-semibold text-[#10211B]">
-            Hospital Identity, Hours &amp; Queue Policy
+            {t("Hospital Identity, Hours & Queue Policy")}
           </h2>
           <p className="text-xs text-[#546860] mt-0.5">
-            Changes update across Admin, Doctor, Patient, Live Queues, and Waitless Turn immediately.
+            {t("Changes update across Admin, Doctor, Patient, Live Queues, and Waitless Turn immediately.")}
           </p>
 
           <form onSubmit={handleSave} className="space-y-4 mt-5">
             <div>
               <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                Active Hospital Name
+                {t("Active Hospital Name")}
               </label>
               <input
                 type="text"
@@ -79,7 +80,7 @@ export const SettingsModule: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Street Address
+                  {t("Street Address")}
                 </label>
                 <input
                   type="text"
@@ -89,7 +90,7 @@ export const SettingsModule: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">City / ZIP</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("City / ZIP")}</label>
                 <input
                   type="text"
                   value={city}
@@ -98,7 +99,7 @@ export const SettingsModule: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">Phone</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Phone")}</label>
                 <input
                   type="text"
                   value={phone}
@@ -107,7 +108,7 @@ export const SettingsModule: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3C5048] mb-1">Email</label>
+                <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Email")}</label>
                 <input
                   type="email"
                   value={email}
@@ -117,7 +118,7 @@ export const SettingsModule: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Outpatient (OPD) Hours
+                  {t("Outpatient (OPD) Hours")}
                 </label>
                 <input
                   type="text"
@@ -128,7 +129,7 @@ export const SettingsModule: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Emergency Desk Hours
+                  {t("Emergency Desk Hours")}
                 </label>
                 <input
                   type="text"
@@ -140,11 +141,11 @@ export const SettingsModule: React.FC = () => {
             </div>
 
             <div className="pt-4 border-t border-[#E8EFEA] space-y-3">
-              <h3 className="text-sm font-semibold text-[#10211B]">Configurable Queue Policies</h3>
+              <h3 className="text-sm font-semibold text-[#10211B]">{t("Configurable Queue Policies")}</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                    Appointment Window (Min)
+                    {t("Appointment Window (Min)")}
                   </label>
                   <input
                     type="number"
@@ -157,7 +158,7 @@ export const SettingsModule: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                    Late Arrival Grace (Min)
+                    {t("Late Arrival Grace (Min)")}
                   </label>
                   <input
                     type="number"
@@ -170,7 +171,7 @@ export const SettingsModule: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                    Congestion Alert (Waiting)
+                    {t("Congestion Alert (Waiting)")}
                   </label>
                   <input
                     type="number"
@@ -184,7 +185,7 @@ export const SettingsModule: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Walk-in Insertion &amp; Queue Scheduling Policy
+                  {t("Walk-in Insertion & Queue Scheduling Policy")}
                 </label>
                 <input
                   type="text"
@@ -200,7 +201,7 @@ export const SettingsModule: React.FC = () => {
                   onChange={(e) => setAllowEmergency(e.target.checked)}
                   className="accent-[#0F7655]"
                 />
-                Allow authorized receptionists to trigger Emergency Queue Priority Override
+                {t("Allow authorized receptionists to trigger Emergency Queue Priority Override")}
               </label>
             </div>
 
@@ -211,14 +212,14 @@ export const SettingsModule: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset All Demo Data
+                {t("Reset All Demo Data")}
               </button>
               <button
                 type="submit"
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
                 <Save className="w-4 h-4" />
-                Save Hospital Settings
+                {t("Save Hospital Settings")}
               </button>
             </div>
           </form>
@@ -229,10 +230,10 @@ export const SettingsModule: React.FC = () => {
             <ShieldCheck className="w-5 h-5 text-[#0F7655] shrink-0 mt-0.5" />
             <div>
               <h2 className="text-base font-semibold text-[#10211B]">
-                Prototype vs. Production Architecture
+                {t("Prototype vs. Production Architecture")}
               </h2>
               <p className="text-xs text-[#546860] mt-0.5">
-                Transparent scope boundary for hospital demonstrations
+                {t("Transparent scope boundary for hospital demonstrations")}
               </p>
             </div>
           </div>
@@ -268,10 +269,10 @@ export const SettingsModule: React.FC = () => {
               <div key={row.capability} className="py-3">
                 <div className="font-semibold text-[#10211B]">{row.capability}</div>
                 <div className="mt-1 text-[#546860]">
-                  <span className="font-medium text-[#0F7655]">Prototype:</span> {row.prototype}
+                  <span className="font-medium text-[#0F7655]">{t("Prototype:")}</span> {row.prototype}
                 </div>
                 <div className="mt-0.5 text-[#647870]">
-                  <span className="font-medium text-[#3C5048]">Production:</span> {row.production}
+                  <span className="font-medium text-[#3C5048]">{t("Production:")}</span> {row.production}
                 </div>
               </div>
             ))}

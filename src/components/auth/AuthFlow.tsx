@@ -40,6 +40,7 @@ import { careApi } from '../../services/careApi';
 import { DEMO_ACCOUNTS, DEMO_DOCTOR_INVITE_TOKEN } from '../../data/demoAccounts';
 import { LandingPage, PortalTarget } from '../landing/LandingPage';
 import { HospitalRegistrationPage } from '../onboarding/HospitalRegistrationPage';
+import { t } from '../../i18n';
 
 type AuthView = 'landing' | PortalTarget;
 
@@ -338,7 +339,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Waitless Turn
+            {t("Back to Waitless Turn")}
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -349,15 +350,15 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-[#2563EB]">
-                    Waitless Turn · Platform Governance
+                    {t("Waitless Turn · Platform Governance")}
                   </div>
                   <h1 className="text-xl font-display font-bold text-[#0F172A]">
-                    Platform Super Admin
+                    {t("Platform Super Admin")}
                   </h1>
                 </div>
               </div>
               <p className="text-xs text-slate-600 mt-3 leading-relaxed">
-                Restricted exclusively to the single verified Waitless Turn application creator via real Firebase Authentication.
+                {t("Restricted exclusively to the single verified Waitless Turn application creator via real Firebase Authentication.")}
               </p>
             </div>
 
@@ -389,7 +390,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             <div className="relative flex items-center py-1">
               <div className="flex-grow border-t border-slate-200" />
               <span className="shrink-0 mx-3 text-[11px] font-medium text-slate-400">
-                Or Firebase Email &amp; Password
+                {t("Or Firebase Email & Password")}
               </span>
               <div className="flex-grow border-t border-slate-200" />
             </div>
@@ -401,17 +402,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <FloatingField label="Platform Owner Email" type="email"
+              <FloatingField label={t("Platform Owner Email")} type="email"
                   required
                   value={saEmail}
                   onChange={(e) => setSaEmail(e.target.value)}
-                  placeholder="owner@organization.org" />
+                  placeholder={t("owner@organization.org")} />
 
-              <FloatingField label="Password" type="password"
+              <FloatingField label={t("Password")} type="password"
                   required
                   value={saPassword}
                   onChange={(e) => setSaPassword(e.target.value)}
-                  placeholder="Enter Firebase account password" />
+                  placeholder={t("Enter Firebase account password")} />
 
               <button
                 type="submit"
@@ -427,7 +428,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 onClick={() => handlePasswordReset(saEmail, setSaError, setSaInfo)}
                 className="w-full text-xs font-medium text-[#2563EB] hover:underline disabled:opacity-50"
               >
-                Send Password Reset Email
+                {t("Send Password Reset Email")}
               </button>
             </form>
 
@@ -437,7 +438,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 onClick={() => void openDemoDashboard()}
                 className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
               >
-                Explore Live Demo (All 6 Portals) →
+                {t("Explore Live Demo (All 6 Portals) →")}
               </button>
               <button
                 type="button"
@@ -446,14 +447,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               >
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-[#1D4ED8] truncate">
-                    Demo Platform Owner (Isolated Demo Tenant)
+                    {t("Demo Platform Owner (Isolated Demo Tenant)")}
                   </div>
                   <div className="text-[11px] font-mono text-slate-600 truncate">
-                    platform.demo@waitlessturn.test
+                    {t("platform.demo@waitlessturn.test")}
                   </div>
                 </div>
                 <span className="text-[11px] font-semibold text-[#1D4ED8] shrink-0">
-                  1-Click Sign In →
+                  {t("1-Click Sign In →")}
                 </span>
               </button>
             </div>
@@ -474,8 +475,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
         ? {
             role: 'admin' as UserRole,
             badge: 'Hospital Operations Command',
-            title: 'Hospital Admin Sign In',
-            desc: 'Sign in with your verified Firebase account assigned by the Platform Super Admin.',
+            title: t("Hospital Admin Sign In"),
+            desc: t("Sign in with your verified Firebase account assigned by the Platform Super Admin."),
             icon: <ShieldCheck className="w-5 h-5" />,
             accentBg: 'bg-[#EFF6FF] text-[#2563EB]',
             btnClass: 'mf-btn-primary',
@@ -484,8 +485,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           ? {
               role: 'receptionist' as UserRole,
               badge: 'Front Desk & Patient Check-In',
-              title: 'Receptionist Sign In',
-              desc: 'Sign in with your branch-assigned Firebase staff email and password.',
+              title: t("Receptionist Sign In"),
+              desc: t("Sign in with your branch-assigned Firebase staff email and password."),
               icon: <ClipboardList className="w-5 h-5" />,
               accentBg: 'bg-[#F0FDF4] text-[#15803D]',
               btnClass: 'bg-[#15803D] hover:bg-[#166534]',
@@ -493,8 +494,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           : {
               role: 'pharmacist' as UserRole,
               badge: 'Branch Pharmacy & Inventory',
-              title: 'Pharmacist Sign In',
-              desc: 'Sign in with your branch pharmacy Firebase account to manage orders and stock.',
+              title: t("Pharmacist Sign In"),
+              desc: t("Sign in with your branch pharmacy Firebase account to manage orders and stock."),
               icon: <Pill className="w-5 h-5" />,
               accentBg: 'bg-[#FAF5FF] text-[#7E22CE]',
               btnClass: 'bg-[#7E22CE] hover:bg-[#6B21A8]',
@@ -510,7 +511,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Waitless Turn
+            {t("Back to Waitless Turn")}
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -558,23 +559,23 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <FloatingField label="Work Email Address" type="email"
+              <FloatingField label={t("Work Email Address")} type="email"
                   required
                   value={staffEmail}
                   onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="name@hospital.org" />
+                  placeholder={t("name@hospital.org")} />
 
-              <FloatingField label="Password" type="password"
+              <FloatingField label={t("Password")} type="password"
                   required
                   value={staffPassword}
                   onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder="Enter your password" />
+                  placeholder={t("Enter your password")} />
 
               {portalMeta.role !== 'patient' && (
-                <FloatingField label="Invite code (first time only)" type="text"
+                <FloatingField label={t("Invite code (first time only)")} type="text"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="XXXX-XXXX-XXXX-XXXX" />
+                    placeholder={t("XXXX-XXXX-XXXX-XXXX")} />
               )}
 
               <button
@@ -592,7 +593,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 onClick={() => handlePasswordReset(staffEmail, setStaffError, setStaffInfo)}
                 className="w-full text-xs font-medium text-[#2563EB] hover:underline disabled:opacity-50"
               >
-                Forgot password? Send Firebase reset email
+                {t("Forgot password? Send Firebase reset email")}
               </button>
             </form>
 
@@ -602,7 +603,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 onClick={() => void openDemoDashboard()}
                 className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
               >
-                Explore Live Demo (Sunrise Multispeciality Hospital) →
+                {t("Explore Live Demo (Sunrise Multispeciality Hospital) →")}
               </button>
               <button
                 type="button"
@@ -634,7 +635,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   </div>
                 </div>
                 <span className="text-[11px] font-semibold text-[#2563EB] shrink-0">
-                  1-Click Sign In →
+                  {t("1-Click Sign In →")}
                 </span>
               </button>
             </div>
@@ -656,7 +657,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Waitless Turn
+            {t("Back to Waitless Turn")}
           </button>
 
           <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -665,8 +666,8 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 <Stethoscope className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-semibold text-[#0F7655]">Clinician Workspace</div>
-                <h1 className="text-xl font-display font-bold text-[#0F172A]">Doctor Portal</h1>
+                <div className="text-xs font-semibold text-[#0F7655]">{t("Clinician Workspace")}</div>
+                <h1 className="text-xl font-display font-bold text-[#0F172A]">{t("Doctor Portal")}</h1>
               </div>
             </div>
 
@@ -682,7 +683,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   docTab === 'signin' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
                 }`}
               >
-                Sign In
+                {t("Sign In")}
               </button>
               <button
                 type="button"
@@ -695,7 +696,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   docTab === 'activate' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
                 }`}
               >
-                Activate Invite
+                {t("Activate Invite")}
               </button>
               <button
                 type="button"
@@ -708,7 +709,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   docTab === 'forgot' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
                 }`}
               >
-                Reset
+                {t("Reset")}
               </button>
             </div>
 
@@ -746,20 +747,20 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   }}
                   className="space-y-3.5"
                 >
-                  <FloatingField label="Clinician Email" type="email"
+                  <FloatingField label={t("Clinician Email")} type="email"
                       required
                       value={docEmail}
                       onChange={(e) => setDocEmail(e.target.value)}
-                      placeholder="doctor@hospital.org" />
-                  <FloatingField label="Password" type="password"
+                      placeholder={t("doctor@hospital.org")} />
+                  <FloatingField label={t("Password")} type="password"
                       required
                       value={docPassword}
                       onChange={(e) => setDocPassword(e.target.value)}
-                      placeholder="Enter your password" />
-                  <FloatingField label="Invite code (first time only)" type="text"
+                      placeholder={t("Enter your password")} />
+                  <FloatingField label={t("Invite code (first time only)")} type="text"
                       value={inviteCode}
                       onChange={(e) => setInviteCode(e.target.value)}
-                      placeholder="XXXX-XXXX-XXXX-XXXX" />
+                      placeholder={t("XXXX-XXXX-XXXX-XXXX")} />
                   <button
                     type="submit"
                     disabled={busy}
@@ -775,7 +776,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                     onClick={() => void openDemoDashboard()}
                     className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
                   >
-                    Explore Live Demo (All 6 Portals) →
+                    {t("Explore Live Demo (All 6 Portals) →")}
                   </button>
                   <button
                     type="button"
@@ -784,14 +785,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#0F172A] truncate">
-                        Dr. Ananya Reddy · General Medicine
+                        {t("Dr. Ananya Reddy · General Medicine")}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500 truncate">
-                        doctor.demo@waitlessturn.test
+                        {t("doctor.demo@waitlessturn.test")}
                       </div>
                     </div>
                     <span className="text-[11px] font-semibold text-[#0F7655] shrink-0">
-                      1-Click Sign In →
+                      {t("1-Click Sign In →")}
                     </span>
                   </button>
                 </div>
@@ -829,14 +830,14 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 className="space-y-3.5"
               >
                 <p className="text-xs text-[#64748B]">
-                  Enter the hospital invitation code issued by your Hospital Admin to activate your Firebase clinician account.
+                  {t("Enter the hospital invitation code issued by your Hospital Admin to activate your Firebase clinician account.")}
                 </p>
-                <FloatingField label="Invitation Token" type="text"
+                <FloatingField label={t("Invitation Token")} type="text"
                     required
                     value={invToken}
                     onChange={(e) => setInvToken(e.target.value)}
-                    placeholder="e.g. DOC-INV-XXXX" />
-                <FloatingField label="Set Password (min 6 characters)" type="password"
+                    placeholder={t("e.g. DOC-INV-XXXX")} />
+                <FloatingField label={t("Set Password (min 6 characters)")} type="password"
                     required
                     minLength={6}
                     value={invPassword}
@@ -857,7 +858,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                     }}
                     className="w-full py-2 text-xs font-semibold text-[#0F7655] bg-[#ECFDF5] hover:bg-[#D1FAE5] rounded-xl transition-colors"
                   >
-                    Fill Demo Invite Token ({pendingInvitations[0]?.token ?? DEMO_DOCTOR_INVITE_TOKEN} · {pendingInvitations[0]?.name ?? 'Dr. Henrik Solberg'})
+                    {t("Fill Demo Invite Token (")}{pendingInvitations[0]?.token ?? DEMO_DOCTOR_INVITE_TOKEN} · {pendingInvitations[0]?.name ?? 'Dr. Henrik Solberg'})
                   </button>
                 )}
               </form>
@@ -871,17 +872,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 }}
                 className="space-y-3.5"
               >
-                <FloatingField label="Registered Clinician Email" type="email"
+                <FloatingField label={t("Registered Clinician Email")} type="email"
                     required
                     value={docEmail}
                     onChange={(e) => setDocEmail(e.target.value)}
-                    placeholder="doctor@hospital.org" />
+                    placeholder={t("doctor@hospital.org")} />
                 <button
                   type="submit"
                   disabled={busy}
                   className="w-full py-2.5 text-sm font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-60 rounded-xl transition-colors"
                 >
-                  Send Firebase Password Reset Email
+                  {t("Send Firebase Password Reset Email")}
                 </button>
               </form>
             )}
@@ -902,7 +903,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0F172A] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Waitless Turn
+          {t("Back to Waitless Turn")}
         </button>
 
         <div className="mf-enter mf-glass-modal rounded-3xl p-7 space-y-5">
@@ -912,9 +913,9 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             </div>
             <div>
               <div className="text-xs font-semibold text-[#2563EB]">
-                Real-Time Firebase Authentication
+                {t("Real-Time Firebase Authentication")}
               </div>
-              <h1 className="text-xl font-display font-bold text-[#0F172A]">Patient Portal</h1>
+              <h1 className="text-xl font-display font-bold text-[#0F172A]">{t("Patient Portal")}</h1>
             </div>
           </div>
 
@@ -930,7 +931,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 patTab === 'phone-otp' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
               }`}
             >
-              SMS OTP
+              {t("SMS OTP")}
             </button>
             <button
               type="button"
@@ -943,7 +944,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 patTab === 'email' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
               }`}
             >
-              Email
+              {t("Email")}
             </button>
             <button
               type="button"
@@ -956,7 +957,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 patTab === 'register' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
               }`}
             >
-              Register
+              {t("Register")}
             </button>
             <button
               type="button"
@@ -969,7 +970,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 patTab === 'recover' ? 'bg-white text-[#0F172A] shadow-xs' : 'text-[#64748B]'
               }`}
             >
-              Reset
+              {t("Reset")}
             </button>
           </div>
 
@@ -1027,7 +1028,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 >
                   <div>
                     <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                      Mobile Number (with Country Code)
+                      {t("Mobile Number (with Country Code)")}
                     </label>
                     <div className="relative">
                       <Smartphone className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1036,12 +1037,12 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                         required
                         value={patPhone}
                         onChange={(e) => setPatPhone(e.target.value)}
-                        placeholder="+919876543210 or +15035550194"
+                        placeholder={t("+919876543210 or +15035550194")}
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#2563EB]"
                       />
                     </div>
                     <p className="text-[11px] text-[#64748B] mt-1">
-                      Delivered via Firebase Phone Authentication (real SMS — no hardcoded OTPs).
+                      {t("Delivered via Firebase Phone Authentication (real SMS — no hardcoded OTPs).")}
                     </p>
                   </div>
                   <button
@@ -1075,7 +1076,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                 >
                   <div>
                     <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                      6-Digit SMS Verification Code
+                      {t("6-Digit SMS Verification Code")}
                     </label>
                     <div className="relative">
                       <KeyRound className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1086,7 +1087,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                         maxLength={6}
                         value={patSmsCode}
                         onChange={(e) => setPatSmsCode(e.target.value.replace(/\D/g, ''))}
-                        placeholder="Enter 6-digit SMS code"
+                        placeholder={t("Enter 6-digit SMS code")}
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono tracking-widest border border-[#CBD5E1] rounded-xl focus:outline-none focus:border-[#2563EB]"
                       />
                     </div>
@@ -1107,7 +1108,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                     }}
                     className="w-full text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
                   >
-                    Change mobile number / Resend OTP
+                    {t("Change mobile number / Resend OTP")}
                   </button>
                 </form>
               )}
@@ -1124,7 +1125,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             >
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1">
-                  Email Address
+                  {t("Email Address")}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1133,16 +1134,16 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                     required
                     value={patEmail}
                     onChange={(e) => setPatEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t("you@example.com")}
                     className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-[#CBD5E1] rounded-xl"
                   />
                 </div>
               </div>
-              <FloatingField label="Password" type="password"
+              <FloatingField label={t("Password")} type="password"
                   required
                   value={patPassword}
                   onChange={(e) => setPatPassword(e.target.value)}
-                  placeholder="Enter your password" />
+                  placeholder={t("Enter your password")} />
               <button
                 type="submit"
                 disabled={busy}
@@ -1181,19 +1182,19 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3"
             >
-              <FloatingField label="Full Name" type="text"
+              <FloatingField label={t("Full Name")} type="text"
                   required
                   value={patRegName}
                   onChange={(e) => setPatRegName(e.target.value)}
-                  placeholder="Your full name" />
+                  placeholder={t("Your full name")} />
               <div className="grid grid-cols-2 gap-3">
-                <FloatingField label="Age" type="number"
+                <FloatingField label={t("Age")} type="number"
                     min={1}
                     max={120}
                     value={patRegAge}
                     onChange={(e) => setPatRegAge(Number(e.target.value) || 30)} />
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">Gender</label>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">{t("Gender")}</label>
                   <select
                     value={patRegGender}
                     onChange={(e) =>
@@ -1201,23 +1202,23 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
                     }
                     className="w-full px-3 py-2 text-sm border border-[#CBD5E1] rounded-xl bg-white"
                   >
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Non-binary">Non-binary</option>
+                    <option value="Female">{t("Female")}</option>
+                    <option value="Male">{t("Male")}</option>
+                    <option value="Non-binary">{t("Non-binary")}</option>
                   </select>
                 </div>
               </div>
-              <FloatingField label="Mobile Number" type="tel"
+              <FloatingField label={t("Mobile Number")} type="tel"
                   required
                   value={patRegPhone}
                   onChange={(e) => setPatRegPhone(e.target.value)}
                   placeholder="+919876543210" />
-              <FloatingField label="Email Address" type="email"
+              <FloatingField label={t("Email Address")} type="email"
                   required
                   value={patRegEmail}
                   onChange={(e) => setPatRegEmail(e.target.value)}
-                  placeholder="you@example.com" />
-              <FloatingField label="Password (min 6 characters)" type="password"
+                  placeholder={t("you@example.com")} />
+              <FloatingField label={t("Password (min 6 characters)")} type="password"
                   required
                   minLength={6}
                   value={patRegPassword}
@@ -1240,17 +1241,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               }}
               className="space-y-3.5"
             >
-              <FloatingField label="Registered Email Address" type="email"
+              <FloatingField label={t("Registered Email Address")} type="email"
                   required
                   value={patEmail}
                   onChange={(e) => setPatEmail(e.target.value)}
-                  placeholder="you@example.com" />
+                  placeholder={t("you@example.com")} />
               <button
                 type="submit"
                 disabled={busy}
                 className="w-full py-2.5 text-sm font-semibold text-white mf-btn-primary disabled:opacity-60 rounded-xl transition-colors"
               >
-                Send Password Reset Email
+                {t("Send Password Reset Email")}
               </button>
             </form>
           )}
@@ -1261,7 +1262,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
               onClick={() => void openDemoDashboard()}
               className="w-full py-2.5 px-3 text-xs font-semibold text-[#0F172A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-xl transition-colors"
             >
-              Explore Live Demo (All 6 Portals) →
+              {t("Explore Live Demo (All 6 Portals) →")}
             </button>
             <button
               type="button"
@@ -1270,17 +1271,17 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
             >
               <div className="min-w-0">
                 <div className="text-xs font-bold text-[#0F172A] truncate">
-                  Kiran Kumar <span className="font-medium text-slate-500">· 9000000001</span>
+                  {t("Kiran Kumar")}{' '} <span className="font-medium text-slate-500">· 9000000001</span>
                 </div>
                 <div className="text-[11px] font-mono text-slate-500 truncate">
-                  patient.demo@waitlessturn.test
+                  {t("patient.demo@waitlessturn.test")}
                 </div>
                 <div className="text-[10px] text-slate-500 truncate">
-                  PAT-1001 · Approved · Token A001 · Sunrise Multispeciality Hospital
+                  {t("PAT-1001 · Approved · Token A001 · Sunrise Multispeciality Hospital")}
                 </div>
               </div>
               <span className="text-[11px] font-semibold text-[#2563EB] shrink-0">
-                1-Click Sign In →
+                {t("1-Click Sign In →")}
               </span>
             </button>
           </div>

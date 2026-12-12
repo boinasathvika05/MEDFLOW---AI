@@ -6,6 +6,7 @@ import { generateTimeSlotsForDoctor } from '../../utils/queueCalculations';
 import { getTodayISO } from '../../data/seedData';
 import { EmptyState, Modal, StatusLabel } from '../shared/UIPrimitives';
 import { WeekStrip } from '../ui/WeekStrip';
+import { t } from '../../i18n';
 
 export const AppointmentsModule: React.FC = () => {
   const {
@@ -134,10 +135,10 @@ export const AppointmentsModule: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#546860]">
-            Outpatient Scheduling · {state.appointments.length} total bookings
+            {t("Outpatient Scheduling ·")}{' '} {state.appointments.length} {t("total bookings")}
           </p>
           <h1 className="text-2xl font-bold tracking-tight text-[#10211B] mt-1">
-            Appointments Management
+            {t("Appointments Management")}
           </h1>
         </div>
         <button
@@ -146,7 +147,7 @@ export const AppointmentsModule: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Book Appointment
+          {t("Book Appointment")}
         </button>
       </div>
 
@@ -158,7 +159,7 @@ export const AppointmentsModule: React.FC = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search booking code, patient, doctor, or reason..."
+            placeholder={t("Search booking code, patient, doctor, or reason...")}
             className="w-full pl-9 pr-3 py-2 text-sm bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg focus:outline-none focus:border-[#0F7655]"
           />
         </div>
@@ -167,10 +168,10 @@ export const AppointmentsModule: React.FC = () => {
           <select
             value={doctorFilter}
             onChange={(e) => setDoctorFilter(e.target.value)}
-            aria-label="Filter by doctor"
+            aria-label={t("Filter by doctor")}
             className="px-3 py-2 text-sm bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-[#10211B]"
           >
-            <option value="all">All Doctors</option>
+            <option value="all">{t("All Doctors")}</option>
             {state.doctors.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -181,23 +182,23 @@ export const AppointmentsModule: React.FC = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | AppointmentStatus)}
-            aria-label="Filter by status"
+            aria-label={t("Filter by status")}
             className="px-3 py-2 text-sm bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-[#10211B]"
           >
-            <option value="all">All Statuses</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="checked-in">Checked In</option>
-            <option value="in-consultation">In Consultation</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="all">{t("All Statuses")}</option>
+            <option value="confirmed">{t("Confirmed")}</option>
+            <option value="checked-in">{t("Checked In")}</option>
+            <option value="in-consultation">{t("In Consultation")}</option>
+            <option value="completed">{t("Completed")}</option>
+            <option value="cancelled">{t("Cancelled")}</option>
           </select>
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState
-          title="No matching appointments"
-          description="Try adjusting your filters or schedule a new appointment."
+          title={t("No matching appointments")}
+          description={t("Try adjusting your filters or schedule a new appointment.")}
           actionLabel="Book Appointment"
           onAction={openBookModal}
         />
@@ -207,12 +208,12 @@ export const AppointmentsModule: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E8EFEA] text-xs font-semibold text-[#546860] bg-[#FAFDFB]">
-                  <th className="py-3 px-4">Code & Slot</th>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Doctor & Dept</th>
-                  <th className="py-3 px-4">Reason</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4">{t("Code & Slot")}</th>
+                  <th className="py-3 px-4">{t("Patient")}</th>
+                  <th className="py-3 px-4">{t("Doctor & Dept")}</th>
+                  <th className="py-3 px-4">{t("Reason")}</th>
+                  <th className="py-3 px-4">{t("Status")}</th>
+                  <th className="py-3 px-4 text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#ECF2EE] text-sm">
@@ -254,7 +255,7 @@ export const AppointmentsModule: React.FC = () => {
                             const qe = state.queueEntries.find((q) => q.id === apt.queueEntryId);
                             return qe ? (
                               <span className="font-mono text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] px-2 py-1 rounded">
-                                Token #{qe.tokenNumber}
+                                {t("Token #")}{qe.tokenNumber}
                               </span>
                             ) : null;
                           })()}
@@ -266,7 +267,7 @@ export const AppointmentsModule: React.FC = () => {
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                               >
                                 <Ticket className="w-3.5 h-3.5" />
-                                Check In
+                                {t("Check In")}
                               </button>
                               <button
                                 type="button"
@@ -276,7 +277,7 @@ export const AppointmentsModule: React.FC = () => {
                                   setReschedSlot('');
                                   setReschedError('');
                                 }}
-                                title="Reschedule"
+                                title={t("Reschedule")}
                                 className="p-1.5 rounded-lg text-[#546860] hover:text-[#10211B] hover:bg-[#ECF3EF]"
                               >
                                 <CalendarClock className="w-4 h-4" />
@@ -284,7 +285,7 @@ export const AppointmentsModule: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => cancelAppointment(apt.id)}
-                                title="Cancel appointment"
+                                title={t("Cancel appointment")}
                                 className="p-1.5 rounded-lg text-[#546860] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60"
                               >
                                 <XCircle className="w-4 h-4" />
@@ -306,8 +307,8 @@ export const AppointmentsModule: React.FC = () => {
       <Modal
         open={bookOpen}
         onClose={() => setBookOpen(false)}
-        title="Schedule Appointment"
-        subtitle="Duplicate slot conflicts for both doctor and patient are automatically blocked"
+        title={t("Schedule Appointment")}
+        subtitle={t("Duplicate slot conflicts for both doctor and patient are automatically blocked")}
         maxWidth="lg"
       >
         <form onSubmit={handleBookSubmit} className="space-y-4">
@@ -319,7 +320,7 @@ export const AppointmentsModule: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Patient *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Patient *")}</label>
               <select
                 value={newPatientId}
                 onChange={(e) => setNewPatientId(e.target.value)}
@@ -334,7 +335,7 @@ export const AppointmentsModule: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Department *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Department *")}</label>
               <select
                 value={newDeptId}
                 onChange={(e) => {
@@ -355,7 +356,7 @@ export const AppointmentsModule: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Doctor *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Doctor *")}</label>
               <select
                 value={selectedBookDoctor?.id ?? ''}
                 onChange={(e) => {
@@ -365,7 +366,7 @@ export const AppointmentsModule: React.FC = () => {
                 className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg bg-white"
               >
                 {deptDoctors.length === 0 ? (
-                  <option value="">No active doctors in department</option>
+                  <option value="">{t("No active doctors in department")}</option>
                 ) : (
                   deptDoctors.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -377,7 +378,7 @@ export const AppointmentsModule: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#3C5048] mb-1">Date *</label>
+              <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("Date *")}</label>
               <WeekStrip min={getTodayISO()} value={newDate} onChange={(iso) => {
                   setNewDate(iso);
                   setNewSlot('');
@@ -387,7 +388,7 @@ export const AppointmentsModule: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-2">
-              Available Time Slots *
+              {t("Available Time Slots *")}
             </label>
             <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
               {availableSlots.map((slot) => (
@@ -412,13 +413,13 @@ export const AppointmentsModule: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Reason for Visit
+              {t("Reason for Visit")}
             </label>
             <input
               type="text"
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
-              placeholder="Routine consultation, follow-up review..."
+              placeholder={t("Routine consultation, follow-up review...")}
               className="w-full px-3 py-2 text-sm border border-[#D4DFD9] rounded-lg"
             />
           </div>
@@ -429,13 +430,13 @@ export const AppointmentsModule: React.FC = () => {
               onClick={() => setBookOpen(false)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Confirm Booking
+              {t("Confirm Booking")}
             </button>
           </div>
         </form>
@@ -455,14 +456,14 @@ export const AppointmentsModule: React.FC = () => {
             </div>
           )}
           <div>
-            <label className="block text-xs font-semibold text-[#3C5048] mb-1">New Date</label>
+            <label className="block text-xs font-semibold text-[#3C5048] mb-1">{t("New Date")}</label>
             <WeekStrip min={getTodayISO()} value={reschedDate} onChange={(iso) => {
                 setReschedDate(iso);
                 setReschedSlot('');
               }} />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-[#3C5048] mb-2">New Time Slot</label>
+            <label className="block text-xs font-semibold text-[#3C5048] mb-2">{t("New Time Slot")}</label>
             <div className="grid grid-cols-4 gap-2">
               {rescheduleSlots.map((slot) => (
                 <button
@@ -489,13 +490,13 @@ export const AppointmentsModule: React.FC = () => {
               onClick={() => setRescheduling(null)}
               className="px-4 py-2 text-sm font-medium text-[#546860] rounded-lg"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               className="px-4 py-2 text-sm font-medium text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
             >
-              Save New Slot
+              {t("Save New Slot")}
             </button>
           </div>
         </form>

@@ -45,6 +45,7 @@ import {
   setHospitalStatusApi,
   updateHospitalSubscriptionApi,
 } from '../../services/apiClient';
+import { t } from '../../i18n';
 
 type ControlCenterModuleId =
   | 'hospital-management'
@@ -70,22 +71,22 @@ const CONTROL_CENTER_MODULES: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'hospital-management', group: 'Hospital Governance', label: '1. Hospital Management', icon: Building2 },
-  { id: 'registration-applications', group: 'Hospital Governance', label: '2. Registration Applications', icon: ClipboardCheck },
-  { id: 'hospital-approval', group: 'Hospital Governance', label: '3. Hospital Approval', icon: CheckCircle2 },
-  { id: 'unique-id-management', group: 'Hospital Governance', label: '4. Unique ID Management', icon: Hash },
-  { id: 'hospital-documents', group: 'Hospital Governance', label: '5. Hospital Documents', icon: FileCheck2 },
-  { id: 'hospital-status', group: 'Hospital Governance', label: '6. Hospital Status Mgmt', icon: Power },
-  { id: 'usage-analytics', group: 'Operations & Commercial', label: '7. Hospital Usage Analytics', icon: BarChart3 },
-  { id: 'hospital-users', group: 'Operations & Commercial', label: '8. Hospital User Mgmt', icon: Users },
-  { id: 'subscriptions', group: 'Operations & Commercial', label: '9. Subscription Management', icon: CreditCard },
-  { id: 'security-center', group: 'Security & Audit', label: '10. Security Center', icon: ShieldCheck },
-  { id: 'audit-center', group: 'Security & Audit', label: '11. Audit Center', icon: History },
-  { id: 'database-health', group: 'Infrastructure Telemetry', label: '12. Database Health', icon: Database },
-  { id: 'storage-health', group: 'Infrastructure Telemetry', label: '13. Storage Health', icon: HardDrive },
-  { id: 'api-health', group: 'Infrastructure Telemetry', label: '14. API Health', icon: Server },
-  { id: 'realtime-health', group: 'Infrastructure Telemetry', label: '15. Realtime Health', icon: Radio },
-  { id: 'platform-analytics', group: 'Executive Overview', label: '16. Platform-Wide Analytics', icon: Activity },
+  { id: 'hospital-management', group: 'Hospital Governance', label: t("1. Hospital Management"), icon: Building2 },
+  { id: 'registration-applications', group: 'Hospital Governance', label: t("2. Registration Applications"), icon: ClipboardCheck },
+  { id: 'hospital-approval', group: 'Hospital Governance', label: t("3. Hospital Approval"), icon: CheckCircle2 },
+  { id: 'unique-id-management', group: 'Hospital Governance', label: t("4. Unique ID Management"), icon: Hash },
+  { id: 'hospital-documents', group: 'Hospital Governance', label: t("5. Hospital Documents"), icon: FileCheck2 },
+  { id: 'hospital-status', group: 'Hospital Governance', label: t("6. Hospital Status Mgmt"), icon: Power },
+  { id: 'usage-analytics', group: 'Operations & Commercial', label: t("7. Hospital Usage Analytics"), icon: BarChart3 },
+  { id: 'hospital-users', group: 'Operations & Commercial', label: t("8. Hospital User Mgmt"), icon: Users },
+  { id: 'subscriptions', group: 'Operations & Commercial', label: t("9. Subscription Management"), icon: CreditCard },
+  { id: 'security-center', group: 'Security & Audit', label: t("10. Security Center"), icon: ShieldCheck },
+  { id: 'audit-center', group: 'Security & Audit', label: t("11. Audit Center"), icon: History },
+  { id: 'database-health', group: 'Infrastructure Telemetry', label: t("12. Database Health"), icon: Database },
+  { id: 'storage-health', group: 'Infrastructure Telemetry', label: t("13. Storage Health"), icon: HardDrive },
+  { id: 'api-health', group: 'Infrastructure Telemetry', label: t("14. API Health"), icon: Server },
+  { id: 'realtime-health', group: 'Infrastructure Telemetry', label: t("15. Realtime Health"), icon: Radio },
+  { id: 'platform-analytics', group: 'Executive Overview', label: t("16. Platform-Wide Analytics"), icon: Activity },
 ];
 
 const PRIVILEGED_SESSION_LIMIT_SEC = 30 * 60;
@@ -268,16 +269,16 @@ export const MediFlowControlCenter: React.FC = () => {
             </div>
             <div>
               <p className="text-[11px] font-mono uppercase tracking-wider text-[#2563EB] font-semibold">
-                Restricted Platform Surface
+                {t("Restricted Platform Surface")}
               </p>
               <h1 className="text-lg font-display font-bold text-[#0F172A]">
-                WAITLESS TURN CONTROL CENTER
+                {t("WAITLESS TURN CONTROL CENTER")}
               </h1>
             </div>
           </div>
 
           <p className="text-xs text-slate-600 leading-relaxed">
-            Single Platform Owner governance console. Public registration is disabled. Server-enforced MFA and 30-minute privileged sessions are mandatory.
+            {t("Single Platform Owner governance console. Public registration is disabled. Server-enforced MFA and 30-minute privileged sessions are mandatory.")}
           </p>
 
           {authError && (
@@ -296,7 +297,7 @@ export const MediFlowControlCenter: React.FC = () => {
           {mfaResolver ? (
             <form onSubmit={handleVerifyMfa} className="space-y-3">
               <label className="block text-xs font-semibold text-[#0F172A]">
-                6-Digit Authenticator Code (MFA)
+                {t("6-Digit Authenticator Code (MFA)")}
                 <input
                   type="text"
                   inputMode="numeric"
@@ -312,7 +313,7 @@ export const MediFlowControlCenter: React.FC = () => {
                 disabled={authLoading}
                 className="w-full py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold"
               >
-                Verify MFA &amp; Enter Control Center
+                {t("Verify MFA & Enter Control Center")}
               </button>
             </form>
           ) : needsMfaEnrollment ? (
@@ -324,19 +325,19 @@ export const MediFlowControlCenter: React.FC = () => {
                   className="w-full py-2.5 rounded-xl mf-btn-primary text-white text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4" />
-                  Enroll TOTP Authenticator App
+                  {t("Enroll TOTP Authenticator App")}
                 </button>
               ) : (
                 <form onSubmit={handleFinishMfaEnroll} className="space-y-3">
                   <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs space-y-1">
-                    <p className="text-slate-600">Manual Authenticator Setup Key:</p>
+                    <p className="text-slate-600">{t("Manual Authenticator Setup Key:")}</p>
                     <p className="font-mono text-[#1D4ED8] font-semibold break-all">{enrollKey}</p>
                   </div>
                   <input
                     type="text"
                     value={enrollCode}
                     onChange={(e) => setEnrollCode(e.target.value)}
-                    placeholder="Enter 6-digit code from Authenticator"
+                    placeholder={t("Enter 6-digit code from Authenticator")}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-sm"
                     required
                   />
@@ -344,7 +345,7 @@ export const MediFlowControlCenter: React.FC = () => {
                     type="submit"
                     className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                   >
-                    Finalize MFA Enrollment
+                    {t("Finalize MFA Enrollment")}
                   </button>
                 </form>
               )}
@@ -353,20 +354,20 @@ export const MediFlowControlCenter: React.FC = () => {
             <form onSubmit={handleEmailSignIn} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[#0F172A] mb-1">
-                  Platform Owner Email
+                  {t("Platform Owner Email")}
                 </label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="owner@mediflow.ai"
+                  placeholder={t("owner@mediflow.ai")}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
                   required
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#0F172A] mb-1">
-                  Password
+                  {t("Password")}
                 </label>
                 <input
                   type="password"
@@ -391,14 +392,14 @@ export const MediFlowControlCenter: React.FC = () => {
                 disabled={authLoading}
                 className="w-full py-2.5 rounded-xl mf-btn-ghost-dark text-xs font-semibold"
               >
-                Sign in with Owner Google Account
+                {t("Sign in with Owner Google Account")}
               </button>
             </form>
           )}
 
           <div className="pt-3 border-t border-slate-200 text-[11px] text-slate-600 space-y-1">
-            <p>Project: {diagnostics.projectId} · App Check: {diagnostics.appCheckInitialized ? 'Active' : diagnostics.recaptchaSiteKeyConfigured ? 'Configured (preview-safe)' : 'Site key pending'}</p>
-            <p>All login attempts and privileged actions are recorded in immutable audit logs.</p>
+            <p>{t("Project:")}{' '} {diagnostics.projectId} {t("· App Check:")}{' '} {diagnostics.appCheckInitialized ? 'Active' : diagnostics.recaptchaSiteKeyConfigured ? 'Configured (preview-safe)' : 'Site key pending'}</p>
+            <p>{t("All login attempts and privileged actions are recorded in immutable audit logs.")}</p>
           </div>
         </div>
       </div>
@@ -481,10 +482,10 @@ export const MediFlowControlCenter: React.FC = () => {
       <aside className="w-72 mf-glass-sidebar border-r flex flex-col shrink-0 sticky top-0 h-screen">
         <div className="px-4 py-4 border-b border-slate-200">
           <p className="text-[10px] font-mono uppercase tracking-widest text-[#2563EB] font-semibold">
-            Platform Governance
+            {t("Platform Governance")}
           </p>
           <p className="text-sm font-display font-bold text-[#0F172A] mt-0.5">
-            WAITLESS TURN CONTROL CENTER
+            {t("WAITLESS TURN CONTROL CENTER")}
           </p>
         </div>
 
@@ -514,7 +515,7 @@ export const MediFlowControlCenter: React.FC = () => {
           <div className="px-1">
             <p className="font-semibold text-[#0F172A] truncate">{authenticatedOwner.email}</p>
             <p className="text-[11px] font-mono text-emerald-700 font-medium">
-              MFA Verified · Session {minsLeft}m {secsLeft}s
+              {t("MFA Verified · Session")}{' '} {minsLeft}m {secsLeft}s
             </p>
           </div>
           <button
@@ -523,7 +524,7 @@ export const MediFlowControlCenter: React.FC = () => {
             className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/80 border border-slate-200 hover:bg-red-50 hover:border-red-200 text-slate-700 hover:text-red-700 font-semibold transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            End Privileged Session
+            {t("End Privileged Session")}
           </button>
         </div>
       </aside>
@@ -533,11 +534,11 @@ export const MediFlowControlCenter: React.FC = () => {
         <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 text-xs">
             <span className="font-semibold text-[#0F172A]">
-              Owner Session Active ({authenticatedOwner.email})
+              {t("Owner Session Active (")}{authenticatedOwner.email})
             </span>
             <span className="text-slate-300">|</span>
             <span className="font-mono text-slate-500">
-              MFA Enforced · Max 30m Window ({minsLeft}:{String(secsLeft).padStart(2, '0')} left)
+              {t("MFA Enforced · Max 30m Window (")}{minsLeft}:{String(secsLeft).padStart(2, '0')} {t("left)")}
             </span>
           </div>
           <button
@@ -546,7 +547,7 @@ export const MediFlowControlCenter: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            Sync Live Data
+            {t("Sync Live Data")}
           </button>
         </header>
 
@@ -559,7 +560,7 @@ export const MediFlowControlCenter: React.FC = () => {
                 onClick={() => setStatusMessage(null)}
                 className="text-blue-600 font-semibold"
               >
-                Dismiss
+                {t("Dismiss")}
               </button>
             </div>
           )}
@@ -570,10 +571,10 @@ export const MediFlowControlCenter: React.FC = () => {
             activeModule === 'hospital-management') && (
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
-                { label: 'Registered Hospitals', value: kpis.totalHospitals ?? 0, sub: `${kpis.approvedHospitals ?? 0} approved` },
-                { label: 'Pending Applications', value: kpis.pendingApplications ?? 0, sub: 'Awaiting owner decision' },
-                { label: 'Platform Users / Patients', value: `${kpis.totalUsers ?? 0} / ${kpis.totalPatients ?? 0}`, sub: `${kpis.totalAppointments ?? 0} total appointments` },
-                { label: 'Settled Platform Revenue', value: `₹${Number(kpis.totalPlatformRevenue ?? 0).toLocaleString()}`, sub: 'PostgreSQL payment ledger' },
+                { label: t("Registered Hospitals"), value: kpis.totalHospitals ?? 0, sub: `${kpis.approvedHospitals ?? 0} approved` },
+                { label: t("Pending Applications"), value: kpis.pendingApplications ?? 0, sub: 'Awaiting owner decision' },
+                { label: t("Platform Users / Patients"), value: `${kpis.totalUsers ?? 0} / ${kpis.totalPatients ?? 0}`, sub: `${kpis.totalAppointments ?? 0} total appointments` },
+                { label: t("Settled Platform Revenue"), value: `₹${Number(kpis.totalPlatformRevenue ?? 0).toLocaleString()}`, sub: 'PostgreSQL payment ledger' },
               ].map((card) => (
                 <div key={card.label} className="bg-white border border-slate-200 rounded-2xl p-4">
                   <p className="text-xs text-slate-500">{card.label}</p>
@@ -594,19 +595,19 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Registered Hospitals ({hospitals.length})
+                  {t("Registered Hospitals (")}{hospitals.length})
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                     <tr>
-                      <th className="px-4 py-3 font-semibold">Unique ID</th>
-                      <th className="px-4 py-3 font-semibold">Hospital Name</th>
-                      <th className="px-4 py-3 font-semibold">City</th>
-                      <th className="px-4 py-3 font-semibold">Onboarding</th>
-                      <th className="px-4 py-3 font-semibold">Operational</th>
-                      <th className="px-4 py-3 font-semibold text-right">Status Actions</th>
+                      <th className="px-4 py-3 font-semibold">{t("Unique ID")}</th>
+                      <th className="px-4 py-3 font-semibold">{t("Hospital Name")}</th>
+                      <th className="px-4 py-3 font-semibold">{t("City")}</th>
+                      <th className="px-4 py-3 font-semibold">{t("Onboarding")}</th>
+                      <th className="px-4 py-3 font-semibold">{t("Operational")}</th>
+                      <th className="px-4 py-3 font-semibold text-right">{t("Status Actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -633,14 +634,14 @@ export const MediFlowControlCenter: React.FC = () => {
                             onClick={() => handleStatusChange(h.id, 'ACTIVATE')}
                             className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100"
                           >
-                            Activate
+                            {t("Activate")}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleStatusChange(h.id, 'SUSPEND')}
                             className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-semibold hover:bg-amber-100"
                           >
-                            Suspend
+                            {t("Suspend")}
                           </button>
                         </td>
                       </tr>
@@ -648,7 +649,7 @@ export const MediFlowControlCenter: React.FC = () => {
                     {hospitals.length === 0 && (
                       <tr>
                         <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                          No hospitals persisted in PostgreSQL yet.
+                          {t("No hospitals persisted in PostgreSQL yet.")}
                         </td>
                       </tr>
                     )}
@@ -664,7 +665,7 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Hospital Registration Applications ({applications.length})
+                  {t("Hospital Registration Applications (")}{applications.length})
                 </h2>
               </div>
               <div className="divide-y divide-slate-100">
@@ -676,7 +677,7 @@ export const MediFlowControlCenter: React.FC = () => {
                     <div>
                       <p className="font-bold text-[#0F172A]">{app.hospital_name}</p>
                       <p className="text-slate-500">
-                        Applicant: {app.applicant_email} · Official: {app.official_email} · Status:{' '}
+                        {t("Applicant:")}{' '} {app.applicant_email} {t("· Official:")}{' '} {app.official_email} {t("· Status:")}{' '}
                         <span className="font-mono font-semibold">{app.status}</span>
                       </p>
                     </div>
@@ -686,27 +687,27 @@ export const MediFlowControlCenter: React.FC = () => {
                         onClick={() => handleDecision(app.id, 'APPROVED')}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {t("Approve")}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDecision(app.id, 'ADDITIONAL_DOCUMENTS_REQUIRED')}
                         className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 font-semibold"
                       >
-                        Request Docs
+                        {t("Request Docs")}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDecision(app.id, 'REJECTED')}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Reject
+                        <XCircle className="w-3.5 h-3.5" /> {t("Reject")}
                       </button>
                     </div>
                   </div>
                 ))}
                 {applications.length === 0 && (
-                  <p className="p-6 text-center text-xs text-slate-500">No applications found.</p>
+                  <p className="p-6 text-center text-xs text-slate-500">{t("No applications found.")}</p>
                 )}
               </div>
             </section>
@@ -717,10 +718,10 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
               <div>
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Hospital Unique ID Sequence (MFH-YYYY-XXXXXX)
+                  {t("Hospital Unique ID Sequence (MFH-YYYY-XXXXXX)")}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Server-generated atomic hospital registration identifiers backed by PostgreSQL sequence.
+                  {t("Server-generated atomic hospital registration identifiers backed by PostgreSQL sequence.")}
                 </p>
               </div>
               <button
@@ -728,7 +729,7 @@ export const MediFlowControlCenter: React.FC = () => {
                 onClick={handleGenerateId}
                 className="px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700"
               >
-                Issue Next Hospital Unique ID
+                {t("Issue Next Hospital Unique ID")}
               </button>
               {generatedIdResult && (
                 <pre className="p-3 rounded-xl mf-glass text-[#0F172A] text-xs font-mono overflow-x-auto">
@@ -743,7 +744,7 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Hospital Verification Documents ({documents.length})
+                  {t("Hospital Verification Documents (")}{documents.length})
                 </h2>
               </div>
               <div className="divide-y divide-slate-100 text-xs">
@@ -752,7 +753,7 @@ export const MediFlowControlCenter: React.FC = () => {
                     <div>
                       <p className="font-semibold text-[#0F172A]">{doc.file_name}</p>
                       <p className="text-slate-500">
-                        {doc.document_type} · Uploaded {doc.uploaded_at}
+                        {doc.document_type} {t("· Uploaded")}{' '} {doc.uploaded_at}
                       </p>
                     </div>
                     <span className="font-mono font-semibold text-slate-700">
@@ -761,7 +762,7 @@ export const MediFlowControlCenter: React.FC = () => {
                   </div>
                 ))}
                 {documents.length === 0 && (
-                  <p className="p-6 text-center text-slate-500">No verification documents uploaded yet.</p>
+                  <p className="p-6 text-center text-slate-500">{t("No verification documents uploaded yet.")}</p>
                 )}
               </div>
             </section>
@@ -772,17 +773,17 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Platform Identity Directory ({users.length} accounts)
+                  {t("Platform Identity Directory (")}{users.length} {t("accounts)")}
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                     <tr>
-                      <th className="px-4 py-3">User</th>
-                      <th className="px-4 py-3">Email</th>
-                      <th className="px-4 py-3">Platform Role</th>
-                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">{t("User")}</th>
+                      <th className="px-4 py-3">{t("Email")}</th>
+                      <th className="px-4 py-3">{t("Platform Role")}</th>
+                      <th className="px-4 py-3">{t("Status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -807,7 +808,7 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Hospital Subscriptions ({subscriptions.length} active plans)
+                  {t("Hospital Subscriptions (")}{subscriptions.length} {t("active plans)")}
                 </h2>
               </div>
               <div className="divide-y divide-slate-100 text-xs">
@@ -818,8 +819,8 @@ export const MediFlowControlCenter: React.FC = () => {
                       <div>
                         <p className="font-bold text-[#0F172A]">{h.name}</p>
                         <p className="text-slate-500">
-                          Plan: <span className="font-mono font-semibold">{sub?.plan_tier || 'STANDARD'}</span> · Status:{' '}
-                          {sub?.status || 'ACTIVE'} · Seats: {sub?.seat_limit || 50}
+                          {t("Plan:")}{' '} <span className="font-mono font-semibold">{sub?.plan_tier || 'STANDARD'}</span> {t("· Status:")}{' '}
+                          {sub?.status || 'ACTIVE'} {t("· Seats:")}{' '} {sub?.seat_limit || 50}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -828,14 +829,14 @@ export const MediFlowControlCenter: React.FC = () => {
                           onClick={() => handleSaveSubscription(h.id, 'STANDARD')}
                           className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold hover:bg-slate-50"
                         >
-                          Set Standard
+                          {t("Set Standard")}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveSubscription(h.id, 'ENTERPRISE')}
                           className="px-3 py-1.5 rounded-lg bg-[#2563EB] text-white font-semibold hover:bg-blue-700"
                         >
-                          Upgrade Enterprise
+                          {t("Upgrade Enterprise")}
                         </button>
                       </div>
                     </div>
@@ -848,30 +849,30 @@ export const MediFlowControlCenter: React.FC = () => {
           {/* Module 10: Security Center */}
           {activeModule === 'security-center' && (
             <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-[#0F172A]">Platform Security Center</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">{t("Platform Security Center")}</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
-                  <p className="font-semibold text-[#0F172A]">Enrolled MFA Factors</p>
+                  <p className="font-semibold text-[#0F172A]">{t("Enrolled MFA Factors")}</p>
                   <p className="text-slate-600">
-                    {getEnrolledMfaFactors().length} factor(s) active on current Firebase owner identity.
+                    {getEnrolledMfaFactors().length} {t("factor(s) active on current Firebase owner identity.")}
                   </p>
                 </div>
                 <div className="p-4 rounded-xl border border-slate-200 space-y-2">
-                  <p className="font-semibold text-[#0F172A]">Emergency Session Revocation</p>
+                  <p className="font-semibold text-[#0F172A]">{t("Emergency Session Revocation")}</p>
                   <p className="text-slate-600">
-                    Invalidates all active JWT tokens issued prior to now in PostgreSQL `user_session_revocations`.
+                    {t("Invalidates all active JWT tokens issued prior to now in PostgreSQL `user_session_revocations`.")}
                   </p>
                   <button
                     type="button"
                     onClick={handleRevokeAll}
                     className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700"
                   >
-                    Revoke All Owner Sessions Now
+                    {t("Revoke All Owner Sessions Now")}
                   </button>
                 </div>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-                <p className="font-semibold text-[#0F172A]">Firebase Configuration Audit</p>
+                <p className="font-semibold text-[#0F172A]">{t("Firebase Configuration Audit")}</p>
                 {getFirebaseAuthDiagnostics().warnings.map((w, idx) => (
                   <p key={idx} className="text-slate-600">• {w}</p>
                 ))}
@@ -884,14 +885,14 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[#0F172A]">
-                  Immutable Audit Trail ({auditLogs.length} entries)
+                  {t("Immutable Audit Trail (")}{auditLogs.length} {t("entries)")}
                 </h2>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={auditFilter}
                     onChange={(e) => setAuditFilter(e.target.value)}
-                    placeholder="Filter by action (e.g. DENIED, AUTH)"
+                    placeholder={t("Filter by action (e.g. DENIED, AUTH)")}
                     className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs"
                   />
                   <button
@@ -902,7 +903,7 @@ export const MediFlowControlCenter: React.FC = () => {
                     }}
                     className="px-3 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-semibold"
                   >
-                    Filter
+                    {t("Filter")}
                   </button>
                 </div>
               </div>
@@ -910,11 +911,11 @@ export const MediFlowControlCenter: React.FC = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                     <tr>
-                      <th className="px-4 py-2.5">Timestamp</th>
-                      <th className="px-4 py-2.5">Actor</th>
-                      <th className="px-4 py-2.5">Action</th>
-                      <th className="px-4 py-2.5">Target</th>
-                      <th className="px-4 py-2.5">Outcome</th>
+                      <th className="px-4 py-2.5">{t("Timestamp")}</th>
+                      <th className="px-4 py-2.5">{t("Actor")}</th>
+                      <th className="px-4 py-2.5">{t("Action")}</th>
+                      <th className="px-4 py-2.5">{t("Target")}</th>
+                      <th className="px-4 py-2.5">{t("Outcome")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -951,11 +952,11 @@ export const MediFlowControlCenter: React.FC = () => {
             <section className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[#2563EB]" /> 12. Database Health
+                  <Database className="w-4 h-4 text-[#2563EB]" /> {t("12. Database Health")}
                 </h3>
-                <p>Configured: {String(health?.database?.configured ?? false)}</p>
-                <p>Connected: {String(health?.database?.connected ?? false)}</p>
-                <p className="font-mono">Latency: {health?.database?.latencyMs ?? '—'} ms</p>
+                <p>{t("Configured:")}{' '} {String(health?.database?.configured ?? false)}</p>
+                <p>{t("Connected:")}{' '} {String(health?.database?.connected ?? false)}</p>
+                <p className="font-mono">{t("Latency:")}{' '} {health?.database?.latencyMs ?? '—'} {t("ms")}</p>
                 {health?.database?.error && (
                   <p className="text-red-600">{health.database.error}</p>
                 )}
@@ -963,9 +964,9 @@ export const MediFlowControlCenter: React.FC = () => {
 
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-[#2563EB]" /> 13. Storage Health
+                  <HardDrive className="w-4 h-4 text-[#2563EB]" /> {t("13. Storage Health")}
                 </h3>
-                <p>Buckets: {health?.storage?.bucketCount ?? 0} (All Private: {String(health?.storage?.allPrivate ?? false)})</p>
+                <p>{t("Buckets:")}{' '} {health?.storage?.bucketCount ?? 0} {t("(All Private:")}{' '} {String(health?.storage?.allPrivate ?? false)})</p>
                 <ul className="font-mono text-[11px] text-slate-600 space-y-0.5">
                   {(health?.storage?.buckets || []).map((b: any) => (
                     <li key={b.id}>• {b.id} ({b.public ? 'PUBLIC!' : 'private'})</li>
@@ -975,19 +976,19 @@ export const MediFlowControlCenter: React.FC = () => {
 
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                  <Server className="w-4 h-4 text-[#2563EB]" /> 14. API Health
+                  <Server className="w-4 h-4 text-[#2563EB]" /> {t("14. API Health")}
                 </h3>
-                <p>Status: {health?.api?.status || 'unknown'}</p>
-                <p className="font-mono">Uptime: {health?.api?.uptimeSeconds ?? 0}s</p>
-                <p className="font-mono">Response: {health?.api?.responseTimeMs ?? 0} ms</p>
+                <p>{t("Status:")}{' '} {health?.api?.status || 'unknown'}</p>
+                <p className="font-mono">{t("Uptime:")}{' '} {health?.api?.uptimeSeconds ?? 0}s</p>
+                <p className="font-mono">{t("Response:")}{' '} {health?.api?.responseTimeMs ?? 0} {t("ms")}</p>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2">
                 <h3 className="font-bold text-[#0F172A] flex items-center gap-2">
-                  <Radio className="w-4 h-4 text-[#2563EB]" /> 15. Realtime Health
+                  <Radio className="w-4 h-4 text-[#2563EB]" /> {t("15. Realtime Health")}
                 </h3>
-                <p>Mode: {health?.realtime?.mode || 'firebase-third-party-auth'}</p>
-                <p>JWT Bridge Active: {String(health?.realtime?.jwtBridgeConfigured ?? false)}</p>
+                <p>{t("Mode:")}{' '} {health?.realtime?.mode || 'firebase-third-party-auth'}</p>
+                <p>{t("JWT Bridge Active:")}{' '} {String(health?.realtime?.jwtBridgeConfigured ?? false)}</p>
               </div>
             </section>
           )}

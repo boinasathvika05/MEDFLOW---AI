@@ -213,6 +213,7 @@ import {
   mapDemoSessionToAuthSession,
 } from '../services/demoStateAdapter';
 import { UserRole } from '../types/mediflow';
+import { t } from '../i18n';
 
 export interface ToastMessage {
   id: string;
@@ -1364,7 +1365,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     if (res.data.mfaRequired) {
       notifyToast(
-        'Multi-Factor Authentication (MFA) is required for staff operations. Enroll TOTP or phone MFA before proceeding.',
+        t("Multi-Factor Authentication (MFA) is required for staff operations. Enroll TOTP or phone MFA before proceeding."),
         'warning'
       );
     }
@@ -1459,7 +1460,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       mode: input.mode === 'firebase-auth' ? 'firebase-auth' : 'simulated-demo',
     };
     setSession(nextSession);
-    notifyToast('Signed in to Waitless Turn Platform Super Admin Console');
+    notifyToast(t("Signed in to Waitless Turn Platform Super Admin Console"));
     return { ok: true, message: 'Signed in as Platform Super Admin.', data: nextSession };
   };
 
@@ -1966,7 +1967,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const cleared = IS_DEMO_MODE ? createSeedData() : createEmptyLiveState();
     stateRef.current = cleared;
     setState(cleared);
-    notifyToast('Signed out securely', 'info');
+    notifyToast(t("Signed out securely"), 'info');
   };
 
   // --- CONTEXT SELECTORS ---
@@ -2027,7 +2028,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       hospitals: prev.hospitals.map((h) => (h.id === id ? { ...h, ...updates } : h)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Hospital details saved');
+    notifyToast(t("Hospital details saved"));
     return { ok: true, message: 'Hospital updated.' };
   };
 
@@ -2087,7 +2088,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Branch configuration updated');
+    notifyToast(t("Branch configuration updated"));
     return { ok: true, message: 'Branch updated.' };
   };
 
@@ -2156,7 +2157,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       doctors: prev.doctors.map((d) => (d.id === id ? { ...d, ...updates } : d)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Doctor record updated');
+    notifyToast(t("Doctor record updated"));
     return { ok: true, message: 'Doctor updated.' };
   };
 
@@ -2297,7 +2298,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       staff: prev.staff.map((s) => (s.id === id ? { ...s, active: !s.active } : s)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Staff status updated', 'info');
+    notifyToast(t("Staff status updated"), 'info');
     return { ok: true, message: 'Staff toggled.' };
   };
 
@@ -2340,7 +2341,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       departments: prev.departments.map((d) => (d.id === id ? { ...d, ...updates } : d)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Department updated');
+    notifyToast(t("Department updated"));
     return { ok: true, message: 'Department updated.' };
   };
 
@@ -2358,7 +2359,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       departments: prev.departments.filter((d) => d.id !== id),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Department removed', 'warning');
+    notifyToast(t("Department removed"), 'warning');
     return { ok: true, message: 'Removed.' };
   };
 
@@ -2370,7 +2371,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       doctors: prev.doctors.map((d) => (d.id === doctorId ? { ...d, departmentId } : d)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Doctor assigned to department');
+    notifyToast(t("Doctor assigned to department"));
     return { ok: true, message: 'Assigned.' };
   };
 
@@ -2407,7 +2408,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         'update patient profile'
       );
     }
-    notifyToast('Patient profile updated');
+    notifyToast(t("Patient profile updated"));
     return { ok: true, message: 'Updated.' };
   };
 
@@ -2441,7 +2442,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Caregiver access revoked', 'info');
+    notifyToast(t("Caregiver access revoked"), 'info');
     return { ok: true, message: 'Removed.' };
   };
 
@@ -2797,7 +2798,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const current = stateRef.current;
     const doctor = current.doctors.find((d) => d.id === input.doctorId);
     if (!doctor) {
-      notifyToast('Select a valid doctor.', 'error');
+      notifyToast(t("Select a valid doctor."), 'error');
       return { ok: false, message: 'Select a valid doctor.' };
     }
     const res = commitQueueEngineResult(
@@ -3029,7 +3030,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       queuePolicy: { ...prev.queuePolicy, ...updates },
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Queue policy configuration saved');
+    notifyToast(t("Queue policy configuration saved"));
     return { ok: true, message: 'Policy updated.' };
   };
 
@@ -3319,7 +3320,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       notifications: [notif, ...prev.notifications],
       lastUpdated: nowISO,
     }));
-    notifyToast('Approved family status notification sent (Simulated)');
+    notifyToast(t("Approved family status notification sent (Simulated)"));
     return { ok: true, message: 'Family notified.' };
   };
 
@@ -3513,7 +3514,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Pharmacy order marked PAID (Demo)');
+    notifyToast(t("Pharmacy order marked PAID (Demo)"));
     return { ok: true, message: 'Paid.' };
   };
 
@@ -3539,7 +3540,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       packages: prev.packages.map((p) => (p.id === id ? { ...p, ...updates } : p)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Package updated');
+    notifyToast(t("Package updated"));
     return { ok: true, message: 'Updated.' };
   };
 
@@ -3551,7 +3552,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       packages: prev.packages.map((p) => (p.id === id ? { ...p, active: !p.active } : p)),
       lastUpdated: new Date().toISOString(),
     }));
-    notifyToast('Package availability updated', 'info');
+    notifyToast(t("Package availability updated"), 'info');
     return { ok: true, message: 'Toggled.' };
   };
 
@@ -3639,7 +3640,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { ...n, read: true };
       }),
     }));
-    notifyToast('Notifications marked read', 'info');
+    notifyToast(t("Notifications marked read"), 'info');
   };
 
   const triggerDemoNotification = (type: NotificationType, doctorId?: string): ActionResult => {
@@ -3708,7 +3709,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     if (!IS_DEMO_MODE) {
       void hydrateFromPostgres();
-      notifyToast('Refreshed authoritative state from PostgreSQL', 'info');
+      notifyToast(t("Refreshed authoritative state from PostgreSQL"), 'info');
       return;
     }
     const fresh = createSeedData();
@@ -3719,7 +3720,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       // ignore
     }
-    notifyToast('All demo hospital data reset to initial seed', 'info');
+    notifyToast(t("All demo hospital data reset to initial seed"), 'info');
   };
 
   const populateDemoDataToSupabase = async (): Promise<
@@ -3883,7 +3884,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       scheduleReconcileTables(['document_access_requests', 'notifications']);
       const reqItem = stateRef.current.documentAccessRequests.find((r) => r.id === input.requestId);
       const code = apiRes.data.oneTimeAuthorizationCode;
-      notifyToast('Authorization code generated by server', 'success');
+      notifyToast(t("Authorization code generated by server"), 'success');
       return {
         ok: true,
         message: 'One-time authorization code generated.',
@@ -4014,7 +4015,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           (s) => s.requestId === targetReqId && s.status === 'ACTIVE'
         );
         const docs = stateRef.current.documents.filter((d) => d.patientId === input.patientId);
-        notifyToast('Patient authorization code verified', 'success');
+        notifyToast(t("Patient authorization code verified"), 'success');
         return {
           ok: true,
           message: 'Authorization verified.',
@@ -4126,7 +4127,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lastUpdated: new Date().toISOString(),
     };
     commitState(next);
-    notifyToast('Updated document access policy', 'success');
+    notifyToast(t("Updated document access policy"), 'success');
     return { ok: true, message: 'Updated.' };
   };
 
@@ -4701,7 +4702,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const hospId = String((apiRes.data.hospital as Record<string, unknown>)?.id || '');
       const hosp = stateRef.current.hospitals.find((h) => h.id === hospId) || stateRef.current.hospitals[0];
       const app = stateRef.current.hospitalApplications.find((a) => a.id === applicationId);
-      notifyToast('Hospital application approved and provisioned in PostgreSQL', 'success');
+      notifyToast(t("Hospital application approved and provisioned in PostgreSQL"), 'success');
       return {
         ok: true,
         message: 'Hospital approved.',
@@ -4992,7 +4993,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
     notifyToast(
-      'Demo Environment reset safely to Sunrise Multispeciality Hospital defaults. Production data untouched.',
+      t("Demo Environment reset safely to Sunrise Multispeciality Hospital defaults. Production data untouched."),
       'success'
     );
     return { ok: true, message: 'Demo environment reset successfully.' };
@@ -5040,7 +5041,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
     logoutWithCleanup();
-    notifyToast('All active sessions across all devices have been revoked.', 'info');
+    notifyToast(t("All active sessions across all devices have been revoked."), 'info');
   };
 
   return (

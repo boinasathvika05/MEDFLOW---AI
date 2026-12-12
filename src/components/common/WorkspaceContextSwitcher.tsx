@@ -6,6 +6,7 @@ import {
   switchWorkspaceContextApi,
   type AuthorizedHospitalContextDto,
 } from '../../services/apiClient';
+import { t } from '../../i18n';
 
 /**
  * Module 10 — Server-Validated Hospital & Branch Context Switcher.
@@ -103,7 +104,7 @@ export const WorkspaceContextSwitcher: React.FC = () => {
       const targetHospital = state.hospitals.find((h) => h.id === hospitalId);
       const resolvedBranchId = branchId || targetHospital?.branches[0]?.id || activeBranch.id;
       setActiveHospitalBranch(hospitalId, resolvedBranchId);
-      notifyToast('Workspace context updated and scoped to authorized branch.', 'success');
+      notifyToast(t("Workspace context updated and scoped to authorized branch."), 'success');
       setOpen(false);
     } finally {
       setSwitching(false);
@@ -122,7 +123,7 @@ export const WorkspaceContextSwitcher: React.FC = () => {
         onClick={() => setOpen((o) => !o)}
         disabled={switching}
         className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#2563EB] text-xs font-medium text-[#0F172A] transition-colors max-w-[260px]"
-        title="Switch authorized hospital or branch workspace"
+        title={t("Switch authorized hospital or branch workspace")}
       >
         {switching ? (
           <RefreshCw className="w-3.5 h-3.5 text-[#2563EB] animate-spin shrink-0" />
@@ -140,23 +141,23 @@ export const WorkspaceContextSwitcher: React.FC = () => {
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div
             role="listbox"
-            aria-label="Authorized hospital and branch contexts"
+            aria-label={t("Authorized hospital and branch contexts")}
             className="absolute right-0 mt-2 w-80 mf-glass-dropdown rounded-2xl z-50 overflow-hidden"
           >
             <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />
-                Authorized Hospital & Branch Contexts
+                {t("Authorized Hospital & Branch Contexts")}
               </div>
               <span className="text-[10px] font-mono text-slate-500">
-                {contexts.length} hospital{contexts.length === 1 ? '' : 's'}
+                {contexts.length} {t("hospital")}{contexts.length === 1 ? '' : 's'}
               </span>
             </div>
 
             <div className="max-h-72 overflow-y-auto p-2 space-y-2">
               {contexts.length === 0 ? (
                 <p className="text-xs text-slate-500 p-3 text-center">
-                  Active workspace: {activeHospital.name} ({activeBranch.name})
+                  {t("Active workspace:")}{' '} {activeHospital.name} ({activeBranch.name})
                 </p>
               ) : (
                 contexts.map((ctx) => (
@@ -172,7 +173,7 @@ export const WorkspaceContextSwitcher: React.FC = () => {
                       </div>
                       {ctx.allBranchesAccess && (
                         <span className="text-[10px] font-semibold text-[#2563EB] shrink-0">
-                          All Branches
+                          {t("All Branches")}
                         </span>
                       )}
                     </div>
@@ -223,7 +224,7 @@ export const WorkspaceContextSwitcher: React.FC = () => {
                               : 'bg-white text-slate-700 hover:bg-[#EFF6FF] border border-slate-200/70'
                           }`}
                         >
-                          <span>Select Hospital</span>
+                          <span>{t("Select Hospital")}</span>
                           {activeHospital.id === ctx.hospitalId && <Check className="w-3.5 h-3.5" />}
                         </button>
                       )}
@@ -235,7 +236,7 @@ export const WorkspaceContextSwitcher: React.FC = () => {
 
             {!hasMultipleOptions && (
               <div className="px-3.5 py-2 border-t border-slate-100 text-[11px] text-slate-500">
-                Branch access is strictly governed by your approved hospital memberships.
+                {t("Branch access is strictly governed by your approved hospital memberships.")}
               </div>
             )}
           </div>

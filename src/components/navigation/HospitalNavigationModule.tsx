@@ -41,6 +41,7 @@ import {
   type IndoorNavNode,
   type PositioningBeaconAnchor,
 } from '../../services/indoorNavigationEngine';
+import { t } from '../../i18n';
 
 interface HospitalNavigationModuleProps {
   isPatientMode?: boolean;
@@ -277,7 +278,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
   const handleAddFloor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFloorName.trim()) {
-      notifyToast('Enter a floor name first.', 'warning');
+      notifyToast(t("Enter a floor name first."), 'warning');
       return;
     }
     setSaving(true);
@@ -326,7 +327,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
           const created = payload.floors.find((f) => f.floorNumber === newFloorNumber);
           if (created) setActiveFloorId(created.id);
         }
-        notifyToast('Floor and floor plan saved to PostgreSQL & Supabase Storage.', 'success');
+        notifyToast(t("Floor and floor plan saved to PostgreSQL & Supabase Storage."), 'success');
       }
       setNewFloorName('');
       setPendingFloorPlanFile(null);
@@ -346,7 +347,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
   const handleAddNode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeFloor || !clickCoords || !nodeName.trim()) {
-      notifyToast('Click a point on the floor map and enter a location name.', 'warning');
+      notifyToast(t("Click a point on the floor map and enter a location name."), 'warning');
       return;
     }
     setSaving(true);
@@ -399,7 +400,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         if (refreshed.ok && refreshed.data) {
           setGraph(refreshed.data as unknown as IndoorNavigationGraph);
         }
-        notifyToast('Navigation node & landmark saved to PostgreSQL.', 'success');
+        notifyToast(t("Navigation node & landmark saved to PostgreSQL."), 'success');
       }
       setNodeName('');
       setNodeDesc('');
@@ -413,7 +414,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
   const handleAddEdge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!edgeFromId || !edgeToId || edgeFromId === edgeToId) {
-      notifyToast('Select two different nodes to connect.', 'warning');
+      notifyToast(t("Select two different nodes to connect."), 'warning');
       return;
     }
     setSaving(true);
@@ -432,7 +433,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
           bidirectional: true,
         };
         setGraph((g) => ({ ...g, edges: [...g.edges, newEdge] }));
-        notifyToast('Navigation path connected.', 'success');
+        notifyToast(t("Navigation path connected."), 'success');
       } else {
         const res = await createIndoorEdgeApi(activeHospital.id, activeBranch.id, {
           fromNodeId: edgeFromId,
@@ -450,7 +451,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         if (refreshed.ok && refreshed.data) {
           setGraph(refreshed.data as unknown as IndoorNavigationGraph);
         }
-        notifyToast('Graph path edge persisted to PostgreSQL.', 'success');
+        notifyToast(t("Graph path edge persisted to PostgreSQL."), 'success');
       }
     } finally {
       setSaving(false);
@@ -464,7 +465,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         nodes: g.nodes.filter((n) => n.nodeId !== nodeId),
         edges: g.edges.filter((e) => e.fromNodeId !== nodeId && e.toNodeId !== nodeId),
       }));
-      notifyToast('Node removed from map.', 'info');
+      notifyToast(t("Node removed from map."), 'info');
       return;
     }
     const res = await deleteIndoorNodeApi(activeHospital.id, activeBranch.id, nodeId);
@@ -474,7 +475,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         nodes: g.nodes.filter((n) => n.nodeId !== nodeId),
         edges: g.edges.filter((e) => e.fromNodeId !== nodeId && e.toNodeId !== nodeId),
       }));
-      notifyToast('Node deleted from PostgreSQL.', 'success');
+      notifyToast(t("Node deleted from PostgreSQL."), 'success');
     } else {
       notifyToast(res.error || 'Unable to delete node.', 'error');
     }
@@ -483,7 +484,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
   const handleRegisterBeacon = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeFloor || !beaconHwId.trim()) {
-      notifyToast('Enter a hardware identifier for the beacon anchor.', 'warning');
+      notifyToast(t("Enter a hardware identifier for the beacon anchor."), 'warning');
       return;
     }
     const coords = clickCoords ?? { x: 50, y: 50 };
@@ -503,7 +504,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         ],
       }));
       setBeaconHwId('');
-      notifyToast('Beacon anchor registered for future BLE/Wi-Fi/UWB IPS pairing.', 'success');
+      notifyToast(t("Beacon anchor registered for future BLE/Wi-Fi/UWB IPS pairing."), 'success');
       return;
     }
     const res = await registerIndoorBeaconApi(activeHospital.id, activeBranch.id, {
@@ -515,7 +516,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
     });
     if (res.ok) {
       setBeaconHwId('');
-      notifyToast('Positioning beacon anchor saved to PostgreSQL.', 'success');
+      notifyToast(t("Positioning beacon anchor saved to PostgreSQL."), 'success');
     } else {
       notifyToast(res.error || 'Unable to register beacon anchor.', 'error');
     }
@@ -527,13 +528,13 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#2563EB]">
-            Waitless Turn Indoor Navigation · Graph Wayfinding Engine
+            {t("Waitless Turn Indoor Navigation · Graph Wayfinding Engine")}
           </p>
           <h1 className="text-2xl font-display font-bold text-[#0F172A] tracking-tight mt-0.5">
             {isPatientMode ? 'Hospital Indoor Wayfinding' : 'Indoor Map Studio & Wayfinding'}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            {activeHospital.name} ({activeBranch.name}) — Multi-floor shortest-path &amp; wheelchair-accessible routing.
+            {activeHospital.name} ({activeBranch.name}{t(") — Multi-floor shortest-path & wheelchair-accessible routing.")}
           </p>
         </div>
 
@@ -549,7 +550,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
-                Map Management Studio
+                {t("Map Management Studio")}
               </button>
               <button
                 type="button"
@@ -560,7 +561,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
               >
-                Patient Wayfinding View
+                {t("Patient Wayfinding View")}
               </button>
             </div>
           )}
@@ -573,7 +574,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               className="accent-[#2563EB]"
             />
             <Accessibility className="w-4 h-4 text-[#2563EB]" />
-            Wheelchair / Elevator-Only
+            {t("Wheelchair / Elevator-Only")}
           </label>
         </div>
       </div>
@@ -583,29 +584,29 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         <div className="flex items-start gap-3">
           <Building2 className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-[#0F172A]">Branch Campus &amp; Entrances</p>
+            <p className="font-semibold text-[#0F172A]">{t("Branch Campus & Entrances")}</p>
             <p className="text-slate-600 mt-0.5">{activeBranch.address}</p>
             <p className="text-slate-500 mt-0.5">
-              Entrances: {(activeBranch.entrances || ['Main Entrance']).join(' · ')}
+              {t("Entrances:")}{' '} {(activeBranch.entrances || ['Main Entrance']).join(' · ')}
             </p>
           </div>
         </div>
         <div className="flex items-start gap-3">
           <Car className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-[#0F172A]">Parking &amp; Exits</p>
+            <p className="font-semibold text-[#0F172A]">{t("Parking & Exits")}</p>
             <p className="text-slate-600 mt-0.5">{activeBranch.parkingInfo || 'Patient drop-off at Main Entrance'}</p>
             <p className="text-slate-500 mt-0.5">
-              Exits: {(activeBranch.exits || ['Main Exit']).join(' · ')}
+              {t("Exits:")}{' '} {(activeBranch.exits || ['Main Exit']).join(' · ')}
             </p>
           </div>
         </div>
         <div className="flex items-start gap-3">
           <Compass className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-[#0F172A]">Static Floor-Map Routing Notice</p>
+            <p className="font-semibold text-[#0F172A]">{t("Static Floor-Map Routing Notice")}</p>
             <p className="text-slate-600 mt-0.5">
-              Uses verified floor-plan graphs (A* / Dijkstra) and interactive step guidance rather than live indoor GPS. Ready for future BLE / Wi-Fi RTT / UWB beacon pairing ({graph.beacons?.length ?? 0} anchors registered).
+              {t("Uses verified floor-plan graphs (A* / Dijkstra) and interactive step guidance rather than live indoor GPS. Ready for future BLE / Wi-Fi RTT / UWB beacon pairing (")}{graph.beacons?.length ?? 0} {t("anchors registered).")}
             </p>
           </div>
         </div>
@@ -624,27 +625,27 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
                   <Layers className="w-4 h-4 text-[#2563EB]" />
-                  1. Floors &amp; Floor-Plan Upload
+                  {t("1. Floors & Floor-Plan Upload")}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     type="number"
                     value={newFloorNumber}
                     onChange={(e) => setNewFloorNumber(Number(e.target.value))}
-                    placeholder="Floor #"
+                    placeholder={t("Floor #")}
                     className="px-2.5 py-2 text-xs border border-slate-200 rounded-xl"
                   />
                   <input
                     type="text"
                     value={newFloorName}
                     onChange={(e) => setNewFloorName(e.target.value)}
-                    placeholder="e.g. Floor 2 Cardiology"
+                    placeholder={t("e.g. Floor 2 Cardiology")}
                     className="col-span-2 px-2.5 py-2 text-xs border border-slate-200 rounded-xl"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[11px] text-slate-600">
-                    Width (m)
+                    {t("Width (m)")}
                     <input
                       type="number"
                       min={10}
@@ -654,7 +655,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     />
                   </label>
                   <label className="text-[11px] text-slate-600">
-                    Depth (m)
+                    {t("Depth (m)")}
                     <input
                       type="number"
                       min={10}
@@ -682,7 +683,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Save Floor &amp; Plan
+                  {t("Save Floor & Plan")}
                 </button>
               </form>
 
@@ -694,7 +695,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
                     <MapPin className="w-4 h-4 text-[#2563EB]" />
-                    2. Add Navigation Node
+                    {t("2. Add Navigation Node")}
                   </span>
                   <span className="text-[11px] font-mono text-slate-500">
                     {clickCoords ? `X:${clickCoords.x} Y:${clickCoords.y}` : 'Click map'}
@@ -704,7 +705,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   type="text"
                   value={nodeName}
                   onChange={(e) => setNodeName(e.target.value)}
-                  placeholder="Room, Department, Elevator, Pharmacy..."
+                  placeholder={t("Room, Department, Elevator, Pharmacy...")}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
                 />
                 <div className="grid grid-cols-2 gap-2">
@@ -726,14 +727,14 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                       onChange={(e) => setNodeWheelchair(e.target.checked)}
                       className="accent-[#2563EB]"
                     />
-                    Wheelchair OK
+                    {t("Wheelchair OK")}
                   </label>
                 </div>
                 <input
                   type="text"
                   value={nodeDesc}
                   onChange={(e) => setNodeDesc(e.target.value)}
-                  placeholder="Optional landmark cue (e.g. Next to Information Desk)"
+                  placeholder={t("Optional landmark cue (e.g. Next to Information Desk)")}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl"
                 />
                 <div className="flex items-center justify-between gap-2">
@@ -756,7 +757,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                       onChange={(e) => setNodePublic(e.target.checked)}
                       className="accent-[#2563EB]"
                     />
-                    Public
+                    {t("Public")}
                   </label>
                 </div>
                 <button
@@ -765,7 +766,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Place Node on Active Floor
+                  {t("Place Node on Active Floor")}
                 </button>
               </form>
 
@@ -776,14 +777,14 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0F172A]">
                   <Link2 className="w-4 h-4 text-[#2563EB]" />
-                  3. Connect Navigation Points
+                  {t("3. Connect Navigation Points")}
                 </div>
                 <select
                   value={edgeFromId}
                   onChange={(e) => setEdgeFromId(e.target.value)}
                   className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                 >
-                  <option value="">From Node...</option>
+                  <option value="">{t("From Node...")}</option>
                   {graph.nodes.map((n) => (
                     <option key={n.nodeId} value={n.nodeId}>
                       {n.locationName} ({graph.floors.find((f) => f.id === n.floorId)?.floorName})
@@ -795,7 +796,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   onChange={(e) => setEdgeToId(e.target.value)}
                   className="w-full px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                 >
-                  <option value="">To Node...</option>
+                  <option value="">{t("To Node...")}</option>
                   {graph.nodes.map((n) => (
                     <option key={n.nodeId} value={n.nodeId}>
                       {n.locationName} ({graph.floors.find((f) => f.id === n.floorId)?.floorName})
@@ -808,7 +809,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     min={1}
                     value={edgeDistance}
                     onChange={(e) => setEdgeDistance(Number(e.target.value))}
-                    placeholder="Distance (m)"
+                    placeholder={t("Distance (m)")}
                     className="px-2.5 py-2 text-xs border border-slate-200 rounded-xl"
                   />
                   <select
@@ -816,10 +817,10 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     onChange={(e) => setEdgeTransition(e.target.value as EdgeTransitionType)}
                     className="px-2.5 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                   >
-                    <option value="WALKWAY">Walkway</option>
-                    <option value="ELEVATOR">Elevator (Floor Change)</option>
-                    <option value="STAIRS">Stairs (No Wheelchair)</option>
-                    <option value="RAMP">Accessible Ramp</option>
+                    <option value="WALKWAY">{t("Walkway")}</option>
+                    <option value="ELEVATOR">{t("Elevator (Floor Change)")}</option>
+                    <option value="STAIRS">{t("Stairs (No Wheelchair)")}</option>
+                    <option value="RAMP">{t("Accessible Ramp")}</option>
                   </select>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-slate-600">
@@ -830,14 +831,14 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     onChange={(e) => setEdgeWheelchair(e.target.checked)}
                     className="accent-[#2563EB]"
                   />
-                  Wheelchair-accessible segment
+                  {t("Wheelchair-accessible segment")}
                 </label>
                 <button
                   type="submit"
                   disabled={saving}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[#0F172A] text-xs font-semibold hover:bg-slate-100"
                 >
-                  Connect Path Segment
+                  {t("Connect Path Segment")}
                 </button>
               </form>
 
@@ -848,7 +849,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               >
                 <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A]">
                   <Radio className="w-4 h-4 text-[#2563EB]" />
-                  Future IPS Beacon Anchor (BLE / Wi-Fi / UWB)
+                  {t("Future IPS Beacon Anchor (BLE / Wi-Fi / UWB)")}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -858,16 +859,16 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     }
                     className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white"
                   >
-                    <option value="BLE_IBEACON">BLE iBeacon</option>
-                    <option value="BLE_EDDYSTONE">BLE Eddystone</option>
-                    <option value="WIFI_RTT">Wi-Fi RTT</option>
-                    <option value="UWB">UWB Anchor</option>
+                    <option value="BLE_IBEACON">{t("BLE iBeacon")}</option>
+                    <option value="BLE_EDDYSTONE">{t("BLE Eddystone")}</option>
+                    <option value="WIFI_RTT">{t("Wi-Fi RTT")}</option>
+                    <option value="UWB">{t("UWB Anchor")}</option>
                   </select>
                   <input
                     type="text"
                     value={beaconHwId}
                     onChange={(e) => setBeaconHwId(e.target.value)}
-                    placeholder="MAC / UUID"
+                    placeholder={t("MAC / UUID")}
                     className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -875,7 +876,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   type="submit"
                   className="w-full py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  Register Beacon Anchor
+                  {t("Register Beacon Anchor")}
                 </button>
               </form>
             </>
@@ -884,7 +885,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
               <div className="space-y-2.5">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Starting Location
+                  {t("Starting Location")}
                   <select
                     value={startNodeId}
                     onChange={(e) => setStartNodeId(e.target.value)}
@@ -899,7 +900,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                 </label>
 
                 <label className="block text-xs font-semibold text-slate-700">
-                  Destination
+                  {t("Destination")}
                   <select
                     value={endNodeId}
                     onChange={(e) => {
@@ -924,7 +925,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Cardiology, Pharmacy, Lab, Elevator..."
+                  placeholder={t("Search Cardiology, Pharmacy, Lab, Elevator...")}
                   className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB]"
                 />
               </div>
@@ -1004,7 +1005,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               {route?.reachable && (
                 <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-slate-700">
                   <span className="font-semibold text-[#0F172A]">
-                    {remainingDistanceMeters} m remaining
+                    {remainingDistanceMeters} {t("m remaining")}
                   </span>
                   <span className="text-slate-300">|</span>
                   <span>~{formatDuration(route.estimatedDurationSeconds)}</span>
@@ -1233,7 +1234,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     }}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
-                    Next Step <ArrowRight className="w-3.5 h-3.5" />
+                    {t("Next Step")}{' '} <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
@@ -1243,14 +1244,14 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                       if (route.nodes[0]) setActiveFloorId(route.nodes[0].floorId);
                     }}
                     className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
-                    title="Reset route position"
+                    title={t("Reset route position")}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
                 <div className="text-xs text-slate-500">
-                  Total: <span className="font-semibold text-[#0F172A] tabular-nums">{route.totalDistanceMeters} m</span> ·{' '}
+                  {t("Total:")}{' '} <span className="font-semibold text-[#0F172A] tabular-nums">{route.totalDistanceMeters} m</span> ·{' '}
                   {route.floorsTraversed.join(' → ')} ·{' '}
                   {route.wheelchairAccessible ? 'Wheelchair Accessible' : 'Includes Stairs'}
                 </div>
@@ -1284,13 +1285,13 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                     </div>
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center text-slate-300 text-xs gap-2">
-                      <Camera className="w-4 h-4" /> No photo uploaded for this point yet
+                      <Camera className="w-4 h-4" /> {t("No photo uploaded for this point yet")}
                     </div>
                   )}
                   <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/70 to-transparent text-white">
                     <p className="text-sm font-semibold">{cur.locationName}</p>
                     <p className="text-[11px] opacity-80">
-                      Point {Math.min(activeStepIdx + 1, route.nodes.length)} of {route.nodes.length}
+                      {t("Point")}{' '} {Math.min(activeStepIdx + 1, route.nodes.length)} {t("of")}{' '} {route.nodes.length}
                       {cur.description ? ` · ${cur.description}` : ''}
                     </p>
                   </div>
@@ -1308,11 +1309,11 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                   <Navigation className="w-4 h-4 text-[#2563EB]" />
-                  Turn-by-Turn Indoor Directions ({route.steps.length} steps)
+                  {t("Turn-by-Turn Indoor Directions (")}{route.steps.length} {t("steps)")}
                 </h2>
                 <span className="text-xs text-slate-500 flex items-center gap-1">
                   <Footprints className="w-3.5 h-3.5" />
-                  Step {Math.min(activeStepIdx + 1, Math.max(1, route.steps.length))} of {Math.max(1, route.steps.length)}
+                  {t("Step")}{' '} {Math.min(activeStepIdx + 1, Math.max(1, route.steps.length))} {t("of")}{' '} {Math.max(1, route.steps.length)}
                 </span>
               </div>
 
@@ -1367,7 +1368,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
           {studioMode === 'studio' && !isPatientMode && currentFloorNodes.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Nodes on {activeFloor?.floorName} ({currentFloorNodes.length})
+                {t("Nodes on")}{' '} {activeFloor?.floorName} ({currentFloorNodes.length})
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {currentFloorNodes.map((node) => (
@@ -1385,7 +1386,7 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
                       type="button"
                       onClick={() => handleDeleteNode(node.nodeId)}
                       className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                      title="Delete node"
+                      title={t("Delete node")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

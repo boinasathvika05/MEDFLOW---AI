@@ -1,5 +1,5 @@
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
+import { loadLocale } from './i18n';
 import './index.css';
 import './glass-theme.css';
 import { getFirebaseApp } from './lib/firebaseClient';
@@ -20,4 +20,8 @@ document.addEventListener('pointerdown', (ev) => {
   window.setTimeout(() => dot.remove(), 650);
 });
 
-createRoot(document.getElementById('root')!).render(<App />);
+// Load the chosen language first: module-level labels call t() when App's modules evaluate.
+void loadLocale().then(async () => {
+  const { default: App } = await import('./App.tsx');
+  createRoot(document.getElementById('root')!).render(<App />);
+});

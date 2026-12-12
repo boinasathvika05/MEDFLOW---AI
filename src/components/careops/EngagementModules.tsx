@@ -3,6 +3,7 @@ import { AlertCircle, BellRing, ImagePlus, Loader2, MessageCircle, Trash2 } from
 import { useMediFlow } from '../../context/MediFlowContext';
 import { careApi, type GalleryImage, type HospitalFeatureState, type ReminderRow, type WhatsAppPref } from '../../services/careApi';
 import { CinematicHero } from '../common/CinematicHero';
+import { t } from '../../i18n';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5';
 const input = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm';
@@ -46,7 +47,7 @@ export const HospitalMediaModule: React.FC = () => {
   }, [hospitalId, activeBranch.id]);
   useEffect(() => { if (live) void load(); }, [live, load]);
 
-  if (!live) return <div className={`${card} text-sm text-slate-600`}>Hospital images are available with live sign-in.</div>;
+  if (!live) return <div className={`${card} text-sm text-slate-600`}>{t("Hospital images are available with live sign-in.")}</div>;
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -77,18 +78,18 @@ export const HospitalMediaModule: React.FC = () => {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-base font-display font-bold text-[#0F172A] flex items-center gap-2"><ImagePlus className="w-4 h-4 text-[#2563EB]" /> Hospital images</h2>
-        <p className="text-xs text-slate-600 mt-0.5">Up to 8 photos (JPG or PNG, 5 MB each). Patients see them as a slow, cinematic slideshow on your hospital page.</p>
+        <h2 className="text-base font-display font-bold text-[#0F172A] flex items-center gap-2"><ImagePlus className="w-4 h-4 text-[#2563EB]" /> {t("Hospital images")}</h2>
+        <p className="text-xs text-slate-600 mt-0.5">{t("Up to 8 photos (JPG or PNG, 5 MB each). Patients see them as a slow, cinematic slideshow on your hospital page.")}</p>
       </div>
       <Err msg={error} />
 
-      <CinematicHero images={images} title={activeHospital.name} subtitle="Preview of what patients see" />
+      <CinematicHero images={images} title={activeHospital.name} subtitle={t("Preview of what patients see")} />
 
       <div className={`${card} space-y-3`}>
         <div className="flex flex-wrap items-center gap-2">
-          <input className={`${input} sm:max-w-xs`} placeholder="Caption (optional)" value={caption} maxLength={120} onChange={(e) => setCaption(e.target.value)} />
+          <input className={`${input} sm:max-w-xs`} placeholder={t("Caption (optional)")} value={caption} maxLength={120} onChange={(e) => setCaption(e.target.value)} />
           <label className={`${btn} cursor-pointer ${busy || images.length >= 8 ? 'opacity-50 pointer-events-none' : ''}`}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} Add photo
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} {t("Add photo")}
             <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={onFile} />
           </label>
           <span className="text-xs text-slate-500">{images.length}/8</span>
@@ -98,7 +99,7 @@ export const HospitalMediaModule: React.FC = () => {
             {images.map((img) => (
               <li key={img.id} className="relative overflow-hidden rounded-xl border border-slate-200">
                 <img src={img.url} alt={img.caption || 'Hospital'} className="h-24 w-full object-cover" />
-                <button type="button" aria-label="Remove photo" onClick={() => void remove(img.id)} className="absolute right-1.5 top-1.5 rounded-md bg-white/90 p-1 text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" aria-label={t("Remove photo")} onClick={() => void remove(img.id)} className="absolute right-1.5 top-1.5 rounded-md bg-white/90 p-1 text-rose-700"><Trash2 className="w-3.5 h-3.5" /></button>
                 {img.caption && <p className="truncate px-2 py-1 text-[11px] text-slate-600">{img.caption}</p>}
               </li>
             ))}
@@ -107,18 +108,18 @@ export const HospitalMediaModule: React.FC = () => {
       </div>
 
       <div className={`${card} space-y-2`}>
-        <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><BellRing className="w-4 h-4 text-[#2563EB]" /> Add-ons on your plan</h3>
+        <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><BellRing className="w-4 h-4 text-[#2563EB]" /> {t("Add-ons on your plan")}</h3>
         <ul className="text-sm text-slate-700 space-y-1">
-          <li>Advanced analytics: <b>{features?.analyticsAddon ? 'On' : 'Off'}</b></li>
-          <li>WhatsApp appointment reminders: <b>{features?.whatsappReminders ? 'On' : 'Off'}</b>{features?.whatsappReminders && !features.whatsappConfigured ? ' (waiting for WhatsApp sender setup)' : ''}</li>
+          <li>{t("Advanced analytics:")}{' '} <b>{features?.analyticsAddon ? 'On' : 'Off'}</b></li>
+          <li>{t("WhatsApp appointment reminders:")}{' '} <b>{features?.whatsappReminders ? 'On' : 'Off'}</b>{features?.whatsappReminders && !features.whatsappConfigured ? ' (waiting for WhatsApp sender setup)' : ''}</li>
         </ul>
-        {(!features?.analyticsAddon || !features?.whatsappReminders) && <p className="text-xs text-slate-500">To switch an add-on on, contact the Waitless Turn team.</p>}
+        {(!features?.analyticsAddon || !features?.whatsappReminders) && <p className="text-xs text-slate-500">{t("To switch an add-on on, contact the Waitless Turn team.")}</p>}
       </div>
 
       {features?.whatsappReminders && (
         <div className={card}>
-          <h3 className="text-sm font-bold text-[#0F172A] mb-2">Recent reminders</h3>
-          {reminders.length === 0 ? <p className="text-xs text-slate-600">No reminders queued yet. They are created when a patient books an appointment.</p> : (
+          <h3 className="text-sm font-bold text-[#0F172A] mb-2">{t("Recent reminders")}</h3>
+          {reminders.length === 0 ? <p className="text-xs text-slate-600">{t("No reminders queued yet. They are created when a patient books an appointment.")}</p> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {reminders.slice(0, 20).map((r) => (
                 <li key={r.id} className="py-1.5 flex flex-wrap justify-between gap-2">
@@ -147,17 +148,17 @@ export const HospitalFeatureToggles: React.FC<{ hospitalId: string }> = ({ hospi
     if (r.ok && r.data) setF((cur) => ({ ...(cur ?? { analyticsAddon: false, whatsappReminders: false }), ...r.data! }));
     else setError(r.error || 'Could not save.');
   };
-  if (!f && !error) return <p className="text-xs text-slate-500">Loading add-ons…</p>;
+  if (!f && !error) return <p className="text-xs text-slate-500">{t("Loading add-ons…")}</p>;
   return (
     <div className="space-y-1.5">
       <Err msg={error} />
       <label className="flex items-center gap-2 text-sm text-slate-800">
         <input type="checkbox" checked={Boolean(f?.analyticsAddon)} onChange={(e) => void set({ analyticsAddon: e.target.checked })} />
-        Analytics add-on (₹6,000 / month)
+        {t("Analytics add-on (₹6,000 / month)")}
       </label>
       <label className="flex items-center gap-2 text-sm text-slate-800">
         <input type="checkbox" checked={Boolean(f?.whatsappReminders)} onChange={(e) => void set({ whatsappReminders: e.target.checked })} />
-        WhatsApp reminders
+        {t("WhatsApp reminders")}
       </label>
     </div>
   );
@@ -186,17 +187,17 @@ export const WhatsAppCard: React.FC = () => {
   };
   return (
     <div className={`${card} space-y-3`}>
-      <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><MessageCircle className="w-4 h-4 text-[#0F7655]" /> WhatsApp appointment reminders</h3>
-      <p className="text-xs text-slate-600">Get a message a day before and two hours before your visit. Only hospitals that offer this will send them. You can turn it off any time.</p>
+      <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2"><MessageCircle className="w-4 h-4 text-[#0F7655]" /> {t("WhatsApp appointment reminders")}</h3>
+      <p className="text-xs text-slate-600">{t("Get a message a day before and two hours before your visit. Only hospitals that offer this will send them. You can turn it off any time.")}</p>
       <div className="flex flex-wrap gap-2">
-        <input className={`${input} sm:max-w-[14rem]`} inputMode="tel" placeholder="Mobile number" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="WhatsApp mobile number" />
-        <select className={`${input} sm:max-w-[10rem]`} value={pref.language} onChange={(e) => setPref({ ...pref, language: e.target.value as WhatsAppPref['language'] })} aria-label="Reminder language">
-          <option value="en">English</option>
+        <input className={`${input} sm:max-w-[14rem]`} inputMode="tel" placeholder={t("Mobile number")} value={phone} onChange={(e) => setPhone(e.target.value)} aria-label={t("WhatsApp mobile number")} />
+        <select className={`${input} sm:max-w-[10rem]`} value={pref.language} onChange={(e) => setPref({ ...pref, language: e.target.value as WhatsAppPref['language'] })} aria-label={t("Reminder language")}>
+          <option value="en">{t("English")}</option>
           <option value="te">తెలుగు</option>
           <option value="hi">हिन्दी</option>
         </select>
         {pref.consent
-          ? <button type="button" className={btnGhost} disabled={busy} onClick={() => void save(false)}>Turn off</button>
+          ? <button type="button" className={btnGhost} disabled={busy} onClick={() => void save(false)}>{t("Turn off")}</button>
           : null}
         <button type="button" className={btn} disabled={busy || phone.trim().length < 10} onClick={() => void save(true)}>{pref.consent ? 'Update' : 'Turn on reminders'}</button>
       </div>

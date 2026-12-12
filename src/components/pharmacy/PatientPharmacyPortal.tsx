@@ -24,6 +24,7 @@ import { buildSafeDemoPdfDataUrl, validateMedicalUploadFile } from '../../servic
 import { Modal, StatusLabel } from '../shared/UIPrimitives';
 import { Paginated } from '../ui/Pagination';
 import { FileReadProgress } from '../ui/FileReadProgress';
+import { t } from '../../i18n';
 
 interface PatientPharmacyPortalProps {
   patientId: string;
@@ -282,13 +283,13 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Smart Hospital Pharmacy
+            {t("Smart Hospital Pharmacy")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Pharmacy Orders &amp; Medicine Ordering
+            {t("Pharmacy Orders & Medicine Ordering")}
           </h1>
           <p className="text-xs text-[#546860] mt-1">
-            Upload prescriptions or search branch formulary stock. Every order is verified by a hospital pharmacist before billing and fulfilment.
+            {t("Upload prescriptions or search branch formulary stock. Every order is verified by a hospital pharmacist before billing and fulfilment.")}
           </p>
         </div>
         {onNavigateToPharmacy && (
@@ -298,7 +299,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
           >
             <MapPin className="w-3.5 h-3.5" />
-            Directions to Pharmacy
+            {t("Directions to Pharmacy")}
           </button>
         )}
       </div>
@@ -308,8 +309,8 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
         {(
           [
             { id: 'orders', label: `My Pharmacy Orders (${myOrders.length})`, icon: Package },
-            { id: 'upload-rx', label: 'Method 1: Upload Prescription', icon: Upload },
-            { id: 'search-meds', label: 'Method 2: Search Medicines', icon: Search },
+            { id: 'upload-rx', label: t("Method 1: Upload Prescription"), icon: Upload },
+            { id: 'search-meds', label: t("Method 2: Search Medicines"), icon: Search },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -338,7 +339,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
       {activeTab !== 'orders' && (
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div>
-            <label className="block font-semibold text-[#3C5048] mb-1">Hospital</label>
+            <label className="block font-semibold text-[#3C5048] mb-1">{t("Hospital")}</label>
             <select
               value={selectedHospitalId}
               onChange={(e) => {
@@ -359,7 +360,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-[#3C5048] mb-1">Hospital Branch</label>
+            <label className="block font-semibold text-[#3C5048] mb-1">{t("Hospital Branch")}</label>
             <select
               value={selectedBranchId}
               onChange={(e) => {
@@ -376,7 +377,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-[#3C5048] mb-1">Branch Pharmacy</label>
+            <label className="block font-semibold text-[#3C5048] mb-1">{t("Branch Pharmacy")}</label>
             <div className="px-3 py-2 bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg font-semibold text-[#0F7655] flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{selectedStore?.name ?? 'Select branch'}</span>
@@ -390,7 +391,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
         <div className="space-y-4">
           {myOrders.length === 0 ? (
             <div className="bg-white border border-[#DCE5E0] rounded-xl p-8 text-center text-xs text-[#546860]">
-              You have no pharmacy orders yet. Upload a prescription or search available medicines to place a request.
+              {t("You have no pharmacy orders yet. Upload a prescription or search available medicines to place a request.")}
             </div>
           ) : (
             <Paginated items={myOrders} pageSize={6}>{(pageItems) => pageItems.map((order) => {
@@ -419,9 +420,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs text-[#647870] mt-0.5">
-                        Method: {order.orderMethod === 'UPLOAD_PRESCRIPTION' ? 'Uploaded Prescription' : 'Medicine Search'} ·
-                        Fulfilment: {order.fulfilmentMode === 'HOME_DELIVERY' ? 'Home Delivery' : 'Hospital Pickup'} ·
-                        Updated: {new Date(order.updatedAt).toLocaleString()}
+                        {t("Method:")}{' '} {order.orderMethod === 'UPLOAD_PRESCRIPTION' ? 'Uploaded Prescription' : 'Medicine Search'} {t("· Fulfilment:")}{' '} {order.fulfilmentMode === 'HOME_DELIVERY' ? 'Home Delivery' : 'Hospital Pickup'} {t("· Updated:")}{' '} {new Date(order.updatedAt).toLocaleString()}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -436,7 +435,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                       <div className="flex items-center gap-1.5 text-[#0B5D43]">
                         <FileText className="w-3.5 h-3.5" />
                         <span>
-                          Prescription: <strong className="font-mono">{order.prescription.fileName}</strong>
+                          {t("Prescription:")}{' '} <strong className="font-mono">{order.prescription.fileName}</strong>
                           {order.prescription.verifiedByPharmacist
                             ? ` (Verified by ${order.prescription.verifiedByPharmacist})`
                             : ' (Pending pharmacist verification)'}
@@ -448,7 +447,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                         {order.items.map((it) => (
                           <div key={it.id} className="flex items-center justify-between gap-2">
                             <span className="text-[#10211B]">
-                              {it.medicineName} {it.strength} · Req: {it.requestedQty}
+                              {it.medicineName} {it.strength} {t("· Req:")}{' '} {it.requestedQty}
                               {order.reviewedAt ? ` · Approved: ${it.approvedQty}` : ''}
                             </span>
                             <span className="font-mono text-[#3C5048]">
@@ -459,17 +458,17 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                       </div>
                     ) : (
                       <p className="text-[#546860]">
-                        Awaiting pharmacist review of uploaded prescription to finalize medicine items and bill.
+                        {t("Awaiting pharmacist review of uploaded prescription to finalize medicine items and bill.")}
                       </p>
                     )}
                     {order.clarificationMessage && (
                       <div className="text-[#B45309] pt-1">
-                        <strong>Pharmacist Clarification:</strong> {order.clarificationMessage}
+                        <strong>{t("Pharmacist Clarification:")}</strong> {order.clarificationMessage}
                       </div>
                     )}
                     {order.rejectionReason && (
                       <div className="text-[#B91C1C] pt-1">
-                        <strong>Rejection Reason:</strong> {order.rejectionReason}
+                        <strong>{t("Rejection Reason:")}</strong> {order.rejectionReason}
                       </div>
                     )}
                   </div>
@@ -478,12 +477,12 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                   {order.fulfilmentMode === 'PICKUP' && order.pickupInstructions && (
                     <div className="p-3.5 bg-[#ECF6F2] border border-[#CDE6DA] rounded-lg text-xs text-[#0B5D43] space-y-1">
                       <div className="font-bold uppercase tracking-wider text-[11px]">
-                        Pickup Details — Order {order.orderNumber}
+                        {t("Pickup Details — Order")}{' '} {order.orderNumber}
                       </div>
                       <p>{order.pickupInstructions}</p>
                       {bill && (
                         <p className="font-mono">
-                          Bill {bill.billNumber}: ${bill.totalAmount.toFixed(2)} ({bill.paymentStatus})
+                          {t("Bill")}{' '} {bill.billNumber}: ${bill.totalAmount.toFixed(2)} ({bill.paymentStatus})
                         </p>
                       )}
                     </div>
@@ -494,14 +493,14 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                     <div className="p-3.5 bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg text-xs space-y-1">
                       <div className="font-bold text-[#10211B] flex items-center gap-1.5">
                         <Truck className="w-3.5 h-3.5 text-[#0F7655]" />
-                        Home Delivery Status: <StatusLabel status={order.delivery.status} />
+                        {t("Home Delivery Status:")}{' '} <StatusLabel status={order.delivery.status} />
                       </div>
                       <p className="text-[#546860]">
-                        Address: {order.delivery.address} · Contact: {order.delivery.contactPhone}
+                        {t("Address:")}{' '} {order.delivery.address} {t("· Contact:")}{' '} {order.delivery.contactPhone}
                       </p>
                       {order.delivery.assignedPersonnelName && (
                         <p className="text-[#0B5D43]">
-                          Delivery Personnel: <strong>{order.delivery.assignedPersonnelName}</strong> ({order.delivery.assignedPersonnelPhone})
+                          {t("Delivery Personnel:")}{' '} <strong>{order.delivery.assignedPersonnelName}</strong> ({order.delivery.assignedPersonnelPhone})
                         </p>
                       )}
                     </div>
@@ -517,7 +516,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
                         >
                           <CreditCard className="w-3.5 h-3.5" />
-                          Pay Bill (${bill.totalAmount.toFixed(2)})
+                          {t("Pay Bill ($")}{bill.totalAmount.toFixed(2)})
                         </button>
                       )}
                       {bill && (
@@ -528,7 +527,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0F7655] bg-[#ECF6F2] hover:bg-[#DDF0E8] rounded-lg"
                           >
                             <FileText className="w-3.5 h-3.5" />
-                            View Itemized Bill
+                            {t("View Itemized Bill")}
                           </button>
                           <button
                             type="button"
@@ -536,7 +535,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#3C5048] bg-[#F1F6F3] hover:bg-[#E2ECE7] rounded-lg"
                           >
                             <Download className="w-3.5 h-3.5" />
-                            Download Bill
+                            {t("Download Bill")}
                           </button>
                         </>
                       )}
@@ -549,7 +548,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                         onClick={() => cancelPharmacyOrder(order.id, 'Cancelled by patient')}
                         className="text-xs font-semibold text-[#B91C1C] hover:underline"
                       >
-                        Cancel Order
+                        {t("Cancel Order")}
                       </button>
                     )}
                   </div>
@@ -568,10 +567,10 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
         >
           <div>
             <h2 className="text-base font-bold text-[#10211B]">
-              Upload Prescription for Pharmacist Verification
+              {t("Upload Prescription for Pharmacist Verification")}
             </h2>
             <p className="text-xs text-[#546860] mt-0.5">
-              Supported formats: PDF, JPG, PNG (max 10 MB). Pharmacist reviews stock &amp; generates your itemized bill.
+              {t("Supported formats: PDF, JPG, PNG (max 10 MB). Pharmacist reviews stock & generates your itemized bill.")}
             </p>
           </div>
 
@@ -583,7 +582,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Prescription File (PDF, JPG, or PNG) *
+              {t("Prescription File (PDF, JPG, or PNG) *")}
             </label>
             <input
               type="file"
@@ -594,11 +593,11 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               <FileReadProgress pct={readPct} fileName={readName} />
             {rxFile ? (
               <p className="text-xs text-[#0F7655] font-mono mt-1">
-                Attached: {rxFile.fileName} ({Math.round(rxFile.fileSizeBytes / 1024)} KB)
+                {t("Attached:")}{' '} {rxFile.fileName} ({Math.round(rxFile.fileSizeBytes / 1024)} {t("KB)")}
               </p>
             ) : (
               <p className="text-[11px] text-[#647870] mt-1">
-                No file chosen yet — submitting will attach a valid demo PDF prescription for testing.
+                {t("No file chosen yet — submitting will attach a valid demo PDF prescription for testing.")}
               </p>
             )}
           </div>
@@ -609,12 +608,12 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               [
                 {
                   mode: 'PICKUP' as const,
-                  title: 'Hospital Pharmacy Pickup',
+                  title: t("Hospital Pharmacy Pickup"),
                   desc: `Collect at ${selectedStore?.counterLocation ?? 'Pharmacy Counter'} (No delivery fee)`,
                 },
                 {
                   mode: 'HOME_DELIVERY' as const,
-                  title: 'Home Delivery',
+                  title: t("Home Delivery"),
                   desc: `Delivered from ${selectedStore?.name ?? 'Pharmacy'} ($${selectedStore?.deliveryFeeDemo ?? 6} fee)`,
                 },
               ]
@@ -639,7 +638,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-[#F6F9F7] border border-[#E2EAE6] rounded-xl">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Delivery Address *
+                  {t("Delivery Address *")}
                 </label>
                 <input
                   type="text"
@@ -651,7 +650,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Contact Phone *
+                  {t("Contact Phone *")}
                 </label>
                 <input
                   type="text"
@@ -663,13 +662,13 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-                  Delivery Instructions
+                  {t("Delivery Instructions")}
                 </label>
                 <input
                   type="text"
                   value={deliveryInstructions}
                   onChange={(e) => setDeliveryInstructions(e.target.value)}
-                  placeholder="Gate code, drop-off preference..."
+                  placeholder={t("Gate code, drop-off preference...")}
                   className="w-full px-3 py-2 text-xs bg-white border border-[#D4DFD9] rounded-lg"
                 />
               </div>
@@ -678,13 +677,13 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-[#3C5048] mb-1">
-              Optional Notes for Pharmacist
+              {t("Optional Notes for Pharmacist")}
             </label>
             <textarea
               rows={2}
               value={patientInstructions}
               onChange={(e) => setPatientInstructions(e.target.value)}
-              placeholder="Any allergy reminders, generic preference, or pickup timing..."
+              placeholder={t("Any allergy reminders, generic preference, or pickup timing...")}
               className="w-full px-3 py-2 text-xs border border-[#D4DFD9] rounded-lg"
             />
           </div>
@@ -694,7 +693,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
           >
             <Upload className="w-4 h-4" />
-            Submit Prescription Request
+            {t("Submit Prescription Request")}
           </button>
         </form>
       )}
@@ -711,7 +710,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                   type="text"
                   value={medSearch}
                   onChange={(e) => setMedSearch(e.target.value)}
-                  placeholder="Search by medicine name, generic name, brand, or category..."
+                  placeholder={t("Search by medicine name, generic name, brand, or category...")}
                   className="w-full pl-9 pr-3 py-2 text-xs bg-[#F6F9F7] border border-[#DCE5E0] rounded-lg"
                 />
               </div>
@@ -750,7 +749,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                         </span>
                         <StatusLabel status={stockStatus} />
                         <span className="font-mono text-[#647870]">
-                          {item.availableQuantity} in stock
+                          {item.availableQuantity} {t("in stock")}
                         </span>
                       </div>
                     </div>
@@ -794,7 +793,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                           onClick={() => setCart((prev) => ({ ...prev, [item.id]: 1 }))}
                           className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-40 rounded-lg"
                         >
-                          Add to Request
+                          {t("Add to Request")}
                         </button>
                       )}
                     </div>
@@ -811,7 +810,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
           >
             <h3 className="text-sm font-bold text-[#10211B] flex items-center gap-2">
               <ShoppingCart className="w-4 h-4 text-[#0F7655]" />
-              Medicine Request Cart ({cartItems.length})
+              {t("Medicine Request Cart (")}{cartItems.length})
             </h3>
 
             {rxError && (
@@ -822,7 +821,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
 
             {cartItems.length === 0 ? (
               <p className="text-xs text-[#647870]">
-                Select medicines from {selectedStore?.name} to build your request.
+                {t("Select medicines from")}{' '} {selectedStore?.name} {t("to build your request.")}
               </p>
             ) : (
               <div className="divide-y divide-[#EDF2EF] text-xs">
@@ -833,7 +832,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                         {inv.name} {inv.strength}
                       </div>
                       <div className="text-[#647870]">
-                        Qty {qty} × ${inv.unitPrice.toFixed(2)}
+                        {t("Qty")}{' '} {qty} × ${inv.unitPrice.toFixed(2)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -852,7 +851,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                   </div>
                 ))}
                 <div className="pt-2 flex justify-between font-bold text-[#10211B]">
-                  <span>Estimated Subtotal</span>
+                  <span>{t("Estimated Subtotal")}</span>
                   <span className="font-mono">${cartSubtotal.toFixed(2)}</span>
                 </div>
               </div>
@@ -861,7 +860,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
             {cartRequiresRx && (
               <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-lg space-y-2 text-xs">
                 <p className="font-semibold text-[#92400E]">
-                  Prescription Required (Rx-only medicine in cart)
+                  {t("Prescription Required (Rx-only medicine in cart)")}
                 </p>
                 <input
                   type="file"
@@ -886,24 +885,24 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                     }
                     className="text-[11px] font-semibold text-[#0F7655] underline"
                   >
-                    Attach Sample Valid PDF Prescription (Demo)
+                    {t("Attach Sample Valid PDF Prescription (Demo)")}
                   </button>
                 )}
                 {rxFile && (
-                  <p className="text-[11px] font-mono text-[#0F7655]">Attached: {rxFile.fileName}</p>
+                  <p className="text-[11px] font-mono text-[#0F7655]">{t("Attached:")}{' '} {rxFile.fileName}</p>
                 )}
               </div>
             )}
 
             <div className="space-y-2 text-xs">
-              <label className="block font-semibold text-[#3C5048]">Fulfilment</label>
+              <label className="block font-semibold text-[#3C5048]">{t("Fulfilment")}</label>
               <select
                 value={fulfilmentMode}
                 onChange={(e) => setFulfilmentMode(e.target.value as PharmacyFulfilmentMode)}
                 className="w-full px-3 py-2 border border-[#D4DFD9] rounded-lg bg-white"
               >
-                <option value="PICKUP">Hospital Pharmacy Pickup</option>
-                <option value="HOME_DELIVERY">Home Delivery (+${selectedStore?.deliveryFeeDemo ?? 6})</option>
+                <option value="PICKUP">{t("Hospital Pharmacy Pickup")}</option>
+                <option value="HOME_DELIVERY">{t("Home Delivery (+$")}{selectedStore?.deliveryFeeDemo ?? 6})</option>
               </select>
               {fulfilmentMode === 'HOME_DELIVERY' && (
                 <>
@@ -912,7 +911,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                     required
                     value={deliveryAddress}
                     onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Delivery address *"
+                    placeholder={t("Delivery address *")}
                     className="w-full px-3 py-2 border border-[#D4DFD9] rounded-lg"
                   />
                   <input
@@ -920,7 +919,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                     required
                     value={deliveryPhone}
                     onChange={(e) => setDeliveryPhone(e.target.value)}
-                    placeholder="Contact phone *"
+                    placeholder={t("Contact phone *")}
                     className="w-full px-3 py-2 border border-[#D4DFD9] rounded-lg"
                   />
                 </>
@@ -932,7 +931,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               disabled={cartItems.length === 0}
               className="w-full py-2.5 text-xs font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-40 rounded-lg"
             >
-              Submit Request for Pharmacist Review
+              {t("Submit Request for Pharmacist Review")}
             </button>
           </form>
         </div>
@@ -950,44 +949,44 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
           <div className="space-y-4 text-xs">
             <div className="p-4 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg space-y-1.5">
               <div className="flex justify-between">
-                <span>Subtotal</span>
+                <span>{t("Subtotal")}</span>
                 <span className="font-mono">${payingBill.subtotal.toFixed(2)}</span>
               </div>
               {payingBill.discountAmount > 0 && (
                 <div className="flex justify-between text-[#0F7655]">
-                  <span>Discount</span>
+                  <span>{t("Discount")}</span>
                   <span className="font-mono">-${payingBill.discountAmount.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between">
-                <span>Tax ({payingBill.taxRatePercent}%)</span>
+                <span>{t("Tax (")}{payingBill.taxRatePercent}%)</span>
                 <span className="font-mono">${payingBill.taxAmount.toFixed(2)}</span>
               </div>
               {payingBill.deliveryFee > 0 && (
                 <div className="flex justify-between">
-                  <span>Delivery Fee</span>
+                  <span>{t("Delivery Fee")}</span>
                   <span className="font-mono">${payingBill.deliveryFee.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between pt-2 border-t border-[#DCE5E0] text-sm font-bold text-[#10211B]">
-                <span>Total Payable</span>
+                <span>{t("Total Payable")}</span>
                 <span className="font-mono text-[#0F7655]">${payingBill.totalAmount.toFixed(2)}</span>
               </div>
             </div>
 
             <div>
               <label className="block font-semibold text-[#3C5048] mb-1">
-                Authorized Payment Method (Simulated)
+                {t("Authorized Payment Method (Simulated)")}
               </label>
               <select
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value as PharmacyPaymentRecord['method'])}
                 className="w-full px-3 py-2 border border-[#D4DFD9] rounded-lg bg-white"
               >
-                <option value="CARD_SIMULATED">Credit / Debit Card (Simulated)</option>
-                <option value="UPI_SIMULATED">Instant Bank / UPI (Simulated)</option>
-                <option value="HOSPITAL_WALLET">Hospital Patient Account Balance</option>
-                <option value="PAY_AT_COUNTER">Authorized Counter Pre-Settlement</option>
+                <option value="CARD_SIMULATED">{t("Credit / Debit Card (Simulated)")}</option>
+                <option value="UPI_SIMULATED">{t("Instant Bank / UPI (Simulated)")}</option>
+                <option value="HOSPITAL_WALLET">{t("Hospital Patient Account Balance")}</option>
+                <option value="PAY_AT_COUNTER">{t("Authorized Counter Pre-Settlement")}</option>
               </select>
             </div>
 
@@ -997,7 +996,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                 onClick={() => setPayingOrderId(null)}
                 className="px-4 py-2 font-medium text-[#546860] rounded-lg"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
@@ -1012,7 +1011,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Confirm Payment (${payingBill.totalAmount.toFixed(2)})
+                {t("Confirm Payment ($")}{payingBill.totalAmount.toFixed(2)})
               </button>
             </div>
           </div>
@@ -1031,24 +1030,24 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3 bg-[#F6F9F7] border border-[#E2EAE6] rounded-lg p-3">
               <div>
-                <span className="text-[#647870] block">Patient</span>
+                <span className="text-[#647870] block">{t("Patient")}</span>
                 <span className="font-semibold text-[#10211B]">
                   {viewingBill.patientName} ({viewingBill.patientMrn})
                 </span>
               </div>
               <div>
-                <span className="text-[#647870] block">Payment Status</span>
+                <span className="text-[#647870] block">{t("Payment Status")}</span>
                 <StatusLabel status={viewingBill.paymentStatus} />
               </div>
             </div>
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E5ECE8] text-[#546860]">
-                  <th className="py-2">Medicine</th>
-                  <th className="py-2">Strength</th>
-                  <th className="py-2 text-right">Qty</th>
-                  <th className="py-2 text-right">Unit</th>
-                  <th className="py-2 text-right">Total</th>
+                  <th className="py-2">{t("Medicine")}</th>
+                  <th className="py-2">{t("Strength")}</th>
+                  <th className="py-2 text-right">{t("Qty")}</th>
+                  <th className="py-2 text-right">{t("Unit")}</th>
+                  <th className="py-2 text-right">{t("Total")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
@@ -1066,23 +1065,23 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
               </tbody>
             </table>
             <div className="border-t border-[#DCE5E0] pt-3 space-y-1 text-right">
-              <div>Subtotal: <span className="font-mono">${viewingBill.subtotal.toFixed(2)}</span></div>
+              <div>{t("Subtotal:")}{' '} <span className="font-mono">${viewingBill.subtotal.toFixed(2)}</span></div>
               {viewingBill.discountAmount > 0 && (
                 <div className="text-[#0F7655]">
-                  Discount: <span className="font-mono">-${viewingBill.discountAmount.toFixed(2)}</span>
+                  {t("Discount:")}{' '} <span className="font-mono">-${viewingBill.discountAmount.toFixed(2)}</span>
                 </div>
               )}
               <div>
-                Tax ({viewingBill.taxRatePercent}%):{' '}
+                {t("Tax (")}{viewingBill.taxRatePercent}%):{' '}
                 <span className="font-mono">${viewingBill.taxAmount.toFixed(2)}</span>
               </div>
               {viewingBill.deliveryFee > 0 && (
                 <div>
-                  Delivery Fee: <span className="font-mono">${viewingBill.deliveryFee.toFixed(2)}</span>
+                  {t("Delivery Fee:")}{' '} <span className="font-mono">${viewingBill.deliveryFee.toFixed(2)}</span>
                 </div>
               )}
               <div className="text-sm font-bold text-[#10211B] pt-1">
-                Total: <span className="font-mono text-[#0F7655]">${viewingBill.totalAmount.toFixed(2)}</span>
+                {t("Total:")}{' '} <span className="font-mono text-[#0F7655]">${viewingBill.totalAmount.toFixed(2)}</span>
               </div>
             </div>
             <div className="flex justify-end">
@@ -1092,7 +1091,7 @@ export const PatientPharmacyPortal: React.FC<PatientPharmacyPortalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 font-semibold text-white bg-[#0F7655] hover:bg-[#0B5D43] rounded-lg"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download Bill
+                {t("Download Bill")}
               </button>
             </div>
           </div>

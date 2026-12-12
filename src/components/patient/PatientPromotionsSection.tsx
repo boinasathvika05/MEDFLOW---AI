@@ -4,6 +4,7 @@ import { useMediFlow } from '../../context/MediFlowContext';
 import { getAuthorizedPatientPromotions } from '../../services/onboardingEngine';
 import { PatientTab, PromotionCategory } from '../../types/mediflow';
 import { sanitizeDisplayUrl } from '../../utils/sanitization';
+import { t } from '../../i18n';
 
 interface PatientPromotionsSectionProps {
   hospitalId: string;
@@ -13,10 +14,10 @@ interface PatientPromotionsSectionProps {
 }
 
 const CATEGORY_META: Record<PromotionCategory, { label: string; accent: string }> = {
-  'preventive-campaign': { label: 'Preventive Care', accent: 'text-[#16A34A]' },
-  'health-package': { label: 'Health Package', accent: 'text-[#2563EB]' },
-  'department-awareness': { label: 'Hospital Service', accent: 'text-[#7C3AED]' },
-  'hospital-announcement': { label: 'Hospital Update', accent: 'text-[#D97706]' },
+  'preventive-campaign': { label: t("Preventive Care"), accent: 'text-[#16A34A]' },
+  'health-package': { label: t("Health Package"), accent: 'text-[#2563EB]' },
+  'department-awareness': { label: t("Hospital Service"), accent: 'text-[#7C3AED]' },
+  'hospital-announcement': { label: t("Hospital Update"), accent: 'text-[#D97706]' },
 };
 
 const PromotionBannerImage: React.FC<{ src?: string; title: string }> = ({ src, title }) => {
@@ -58,7 +59,7 @@ export const PatientPromotionsSection: React.FC<PatientPromotionsSectionProps> =
   const visibleList = compact ? promotions.slice(0, 3) : promotions;
 
   return (
-    <section aria-label="Hospital Health Campaigns and Announcements" className="space-y-3.5">
+    <section aria-label={t("Hospital Health Campaigns and Announcements")} className="space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center">
@@ -66,10 +67,10 @@ export const PatientPromotionsSection: React.FC<PatientPromotionsSectionProps> =
           </div>
           <div>
             <h2 className="text-base font-bold text-[#0F172A]">
-              Health Campaigns & Hospital Announcements
+              {t("Health Campaigns & Hospital Announcements")}
             </h2>
             <p className="text-xs text-[#64748B]">
-              Informational wellness offers from your registered hospital — kept separate from clinical queue alerts.
+              {t("Informational wellness offers from your registered hospital — kept separate from clinical queue alerts.")}
             </p>
           </div>
         </div>
@@ -89,7 +90,7 @@ export const PatientPromotionsSection: React.FC<PatientPromotionsSectionProps> =
                   <span className={`font-semibold ${meta.accent}`}>{meta.label}</span>
                   <span className="text-[#94A3B8] inline-flex items-center gap-1 tabular-nums">
                     <Calendar className="w-3 h-3" />
-                    Until {promo.validUntil}
+                    {t("Until")}{' '} {promo.validUntil}
                   </span>
                 </div>
                 <h3 className="text-sm font-bold text-[#0F172A] mt-1.5 leading-snug">

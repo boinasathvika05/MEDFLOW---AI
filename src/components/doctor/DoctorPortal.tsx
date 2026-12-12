@@ -22,6 +22,7 @@ import { NotificationsModule } from '../admin/NotificationsModule';
 import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { DiagnosticsModule, DoctorAttendanceModule, DoctorPrescriptionsModule } from '../careops/CareOpsModules';
 import { DoctorMedicalAccessModule } from '../records/DoctorMedicalAccessModule';
+import { t } from '../../i18n';
 
 interface DoctorPortalProps {
   activeTab: DoctorTab;
@@ -74,7 +75,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
   if (!doctor || !snapshot) {
     return (
       <div className="bg-white border border-[#DCE5E0] rounded-xl p-8 text-center text-sm text-[#546860]">
-        No clinician profile is bound to this session.
+        {t("No clinician profile is bound to this session.")}
       </div>
     );
   }
@@ -109,7 +110,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
     return (
       <div className="space-y-4">
         <div className="p-3.5 rounded-xl bg-[#F0F7F4] border border-[#CFE5DA] text-xs text-[#0B5D43]">
-          <strong>Explicit Consultation Control:</strong> Call the next patient (<strong>CALLED</strong>), then click <strong>Start Consultation</strong> once they enter {doctor.roomNumber}. Completing a consultation updates all remaining queue positions, wait estimates, and notifications without auto-starting the next patient.
+          <strong>{t("Explicit Consultation Control:")}</strong> {t("Call the next patient (")}<strong>{t("CALLED")}</strong>{t("), then click")}{' '} <strong>{t("Start Consultation")}</strong> {t("once they enter")}{' '} {doctor.roomNumber}{t(". Completing a consultation updates all remaining queue positions, wait estimates, and notifications without auto-starting the next patient.")}
         </div>
         <LiveQueuesModule lockedDoctorId={doctor.id} />
       </div>
@@ -137,9 +138,9 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Clinician Identity
+            {t("Clinician Identity")}
           </p>
-          <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">My Profile</h1>
+          <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">{t("My Profile")}</h1>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-6 space-y-5">
           <div className="flex flex-wrap items-center gap-4 border-b border-[#E5ECE8] pb-5">
@@ -155,35 +156,35 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                 {doctor.specialization} · {dept?.name} · {doctor.roomNumber}
               </p>
               <p className="text-xs font-mono text-[#0F7655] mt-1">
-                Reg: {doctor.registrationNumber} · {doctor.experience} years experience · {activeHospital.name}
+                {t("Reg:")}{' '} {doctor.registrationNumber} · {doctor.experience} {t("years experience ·")}{' '} {activeHospital.name}
               </p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div>
-              <p className="text-xs text-[#546860]">Registered Email</p>
+              <p className="text-xs text-[#546860]">{t("Registered Email")}</p>
               <p className="font-medium text-[#10211B]">{doctor.email}</p>
             </div>
             <div>
-              <p className="text-xs text-[#546860]">Contact Phone</p>
+              <p className="text-xs text-[#546860]">{t("Contact Phone")}</p>
               <p className="font-mono text-[#10211B]">{doctor.phone}</p>
             </div>
             <div>
-              <p className="text-xs text-[#546860]">Working Days &amp; Hours</p>
+              <p className="text-xs text-[#546860]">{t("Working Days & Hours")}</p>
               <p className="font-medium text-[#10211B]">
                 {doctor.workingDays.join(', ')} · {doctor.startTime} – {doctor.endTime}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#546860]">Consultation Fee &amp; Avg. Duration</p>
+              <p className="text-xs text-[#546860]">{t("Consultation Fee & Avg. Duration")}</p>
               <p className="font-mono text-[#10211B]">
-                ${doctor.consultationFee} · {doctor.consultationDuration} min / patient
+                ${doctor.consultationFee} · {doctor.consultationDuration} {t("min / patient")}
               </p>
             </div>
           </div>
           <div className="pt-3 border-t border-[#E5ECE8]">
             <label className="block text-xs font-semibold text-[#10211B] mb-1.5">
-              Outpatient Bio Summary
+              {t("Outpatient Bio Summary")}
             </label>
             <textarea
               rows={3}
@@ -197,7 +198,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
             >
               <Save className="w-3.5 h-3.5" />
-              Save Profile Summary
+              {t("Save Profile Summary")}
             </button>
           </div>
         </div>
@@ -210,13 +211,13 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Clinician Timing &amp; Queue Estimation
+            {t("Clinician Timing & Queue Estimation")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            My Schedule, Breaks &amp; Consultation Duration
+            {t("My Schedule, Breaks & Consultation Duration")}
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Updating your average consultation duration recalculates estimated patient wait times live across your queue.
+            {t("Updating your average consultation duration recalculates estimated patient wait times live across your queue.")}
           </p>
         </div>
 
@@ -224,7 +225,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Estimated Consultation Duration (Minutes)
+                {t("Estimated Consultation Duration (Minutes)")}
               </label>
               <input
                 type="number"
@@ -237,7 +238,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Daily Break Window
+                {t("Daily Break Window")}
               </label>
               <input
                 type="text"
@@ -249,7 +250,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Current Availability Status
+                {t("Current Availability Status")}
               </label>
               <select
                 value={doctor.availability}
@@ -258,15 +259,15 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                 }
                 className="w-full px-3 py-2 text-sm border border-[#DCE5E0] rounded-lg bg-white"
               >
-                <option value="available">Available</option>
-                <option value="busy">Busy (In Consultation)</option>
-                <option value="on-break">On Break</option>
-                <option value="off-duty">Off Duty</option>
+                <option value="available">{t("Available")}</option>
+                <option value="busy">{t("Busy (In Consultation)")}</option>
+                <option value="on-break">{t("On Break")}</option>
+                <option value="off-duty">{t("Off Duty")}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#10211B] mb-1">
-                Add Upcoming Leave Date
+                {t("Add Upcoming Leave Date")}
               </label>
               <input
                 type="date"
@@ -279,7 +280,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
 
           {(doctor.leaveDates ?? []).length > 0 && (
             <div className="text-xs text-[#546860]">
-              Recorded Leave Dates:{' '}
+              {t("Recorded Leave Dates:")}{' '}
               <strong className="text-[#10211B]">{(doctor.leaveDates ?? []).join(', ')}</strong>
             </div>
           )}
@@ -289,7 +290,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
           >
             <Save className="w-4 h-4" />
-            Save Schedule &amp; Recalculate Queue
+            {t("Save Schedule & Recalculate Queue")}
           </button>
         </form>
       </div>
@@ -304,7 +305,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             {today} · {doctor.roomNumber}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Today&apos;s Appointments ({todayAppointments.length})
+            {t("Today's Appointments (")}{todayAppointments.length})
           </h1>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl overflow-hidden">
@@ -312,11 +313,11 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F6F9F7] border-b border-[#E5ECE8] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                  <th className="px-4 py-3">Time</th>
-                  <th className="px-4 py-3">Booking Code</th>
-                  <th className="px-4 py-3">Patient</th>
-                  <th className="px-4 py-3">Reason</th>
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">{t("Time")}</th>
+                  <th className="px-4 py-3">{t("Booking Code")}</th>
+                  <th className="px-4 py-3">{t("Patient")}</th>
+                  <th className="px-4 py-3">{t("Reason")}</th>
+                  <th className="px-4 py-3">{t("Status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
@@ -354,10 +355,10 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              Active Waiting Room · {doctor.roomNumber}
+              {t("Active Waiting Room ·")}{' '} {doctor.roomNumber}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-              My Live Waiting List
+              {t("My Live Waiting List")}
             </h1>
           </div>
           <button
@@ -372,7 +373,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 text-white text-sm font-semibold"
           >
             <Play className="w-4 h-4" />
-            Call Next Waiting Patient
+            {t("Call Next Waiting Patient")}
           </button>
         </div>
 
@@ -392,10 +393,10 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Active Consultation Room · {doctor.roomNumber} · {snapshot.sessionLabel}
+            {t("Active Consultation Room ·")}{' '} {doctor.roomNumber} · {snapshot.sessionLabel}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Consultation Status
+            {t("Consultation Status")}
           </h1>
         </div>
 
@@ -405,30 +406,30 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-4">
                 <div>
                   <p className="text-xs font-mono font-bold text-[#0F7655]">
-                    ACTIVE QUEUE {cur.tokenNumber} · {curVisit?.visitCode ?? 'OPD Visit'}
+                    {t("ACTIVE QUEUE")}{' '} {cur.tokenNumber} · {curVisit?.visitCode ?? 'OPD Visit'}
                   </p>
                   <h2 className="text-2xl font-bold text-[#10211B] mt-1">{curPatient.name}</h2>
                   <p className="text-sm text-[#546860] mt-0.5">
-                    {curPatient.mrn} · {curPatient.age} yrs · {curPatient.gender} · Blood {curPatient.bloodGroup}
+                    {curPatient.mrn} · {curPatient.age} {t("yrs ·")}{' '} {curPatient.gender} {t("· Blood")}{' '} {curPatient.bloodGroup}
                   </p>
                 </div>
                 <div className="text-right">
                   <StatusLabel status={cur.extendedStatus} className="text-sm" />
                   <p className="text-xs text-[#546860] mt-1">
-                    Started {cur.startedAt ? formatTimeShort(cur.startedAt) : 'Now'}
+                    {t("Started")}{' '} {cur.startedAt ? formatTimeShort(cur.startedAt) : 'Now'}
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                 <div className="p-4 rounded-xl bg-[#F6F9F7] border border-[#E5ECE8]">
-                  <p className="text-xs font-semibold text-[#546860]">Reason for Visit</p>
+                  <p className="text-xs font-semibold text-[#546860]">{t("Reason for Visit")}</p>
                   <p className="text-[#10211B] font-medium mt-1">{cur.reason}</p>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F6F9F7] border border-[#E5ECE8]">
-                  <p className="text-xs font-semibold text-[#546860]">Queue Synchronization</p>
+                  <p className="text-xs font-semibold text-[#546860]">{t("Queue Synchronization")}</p>
                   <p className="text-xs text-[#0B5D43] mt-1">
-                    Completing marks this consultation <strong>COMPLETED</strong>, updates remaining waiting positions, recalculates dynamic wait estimates, and prepares you to explicitly call the next patient.
+                    {t("Completing marks this consultation")}{' '} <strong>{t("COMPLETED")}</strong>{t(", updates remaining waiting positions, recalculates dynamic wait estimates, and prepares you to explicitly call the next patient.")}
                   </p>
                 </div>
               </div>
@@ -439,7 +440,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Complete Consultation
+                {t("Complete Consultation")}
               </button>
             </>
           ) : called && calledPatient ? (
@@ -447,7 +448,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5ECE8] pb-4">
                 <div>
                   <p className="text-xs font-mono font-bold text-[#0F7655]">
-                    CALLED TO ROOM · QUEUE {called.tokenNumber}
+                    {t("CALLED TO ROOM · QUEUE")}{' '} {called.tokenNumber}
                   </p>
                   <h2 className="text-2xl font-bold text-[#10211B] mt-1">{calledPatient.name}</h2>
                   <p className="text-sm text-[#546860] mt-0.5">
@@ -464,7 +465,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-sm font-semibold"
                 >
                   <Play className="w-4 h-4" />
-                  Start Consultation
+                  {t("Start Consultation")}
                 </button>
                 <button
                   type="button"
@@ -472,7 +473,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B45309] hover:bg-[#FFFBEB]"
                 >
                   <SkipForward className="w-4 h-4" />
-                  Skip Patient
+                  {t("Skip Patient")}
                 </button>
                 <button
                   type="button"
@@ -480,16 +481,16 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-[#DCE5E0] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
                 >
                   <UserX className="w-4 h-4" />
-                  Mark No-Show
+                  {t("Mark No-Show")}
                 </button>
               </div>
             </div>
           ) : (
             <div className="text-center py-8 space-y-3">
               <Stethoscope className="w-9 h-9 text-[#0F7655] mx-auto" />
-              <h2 className="text-lg font-semibold text-[#10211B]">No Active Consultation</h2>
+              <h2 className="text-lg font-semibold text-[#10211B]">{t("No Active Consultation")}</h2>
               <p className="text-sm text-[#546860]">
-                {snapshot.waitingEntries.length} patient(s) waiting in your queue.
+                {snapshot.waitingEntries.length} {t("patient(s) waiting in your queue.")}
               </p>
               <button
                 type="button"
@@ -498,7 +499,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 text-white text-sm font-semibold"
               >
                 <Play className="w-4 h-4" />
-                Call Next Patient
+                {t("Call Next Patient")}
               </button>
             </div>
           )}
@@ -512,13 +513,13 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
       <div className="space-y-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Authorized Visit Lifecycle Records
+            {t("Authorized Visit Lifecycle Records")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Patient Visit Information ({doctorVisits.length})
+            {t("Patient Visit Information (")}{doctorVisits.length})
           </h1>
           <p className="text-sm text-[#546860] mt-1">
-            Scoped strictly to visits assigned to {doctor.name}, displaying live Visit status and Consultation status.
+            {t("Scoped strictly to visits assigned to")}{' '} {doctor.name}{t(", displaying live Visit status and Consultation status.")}
           </p>
         </div>
 
@@ -527,11 +528,11 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-[#F6F9F7] border-b border-[#E5ECE8] text-[11px] font-semibold uppercase tracking-wider text-[#546860]">
-                  <th className="px-4 py-3">Visit Code</th>
-                  <th className="px-4 py-3">Patient</th>
-                  <th className="px-4 py-3">Visit Status</th>
-                  <th className="px-4 py-3">Consultation Status</th>
-                  <th className="px-4 py-3">Reason</th>
+                  <th className="px-4 py-3">{t("Visit Code")}</th>
+                  <th className="px-4 py-3">{t("Patient")}</th>
+                  <th className="px-4 py-3">{t("Visit Status")}</th>
+                  <th className="px-4 py-3">{t("Consultation Status")}</th>
+                  <th className="px-4 py-3">{t("Reason")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EDF2EF]">
@@ -568,18 +569,18 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
       <div className="space-y-6 max-w-2xl">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-            Clinician Preferences
+            {t("Clinician Preferences")}
           </p>
           <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
-            Doctor Portal Settings
+            {t("Doctor Portal Settings")}
           </h1>
         </div>
         <div className="bg-white border border-[#DCE5E0] rounded-xl p-6 space-y-4 text-sm">
           <p className="text-[#546860]">
-            Signed in as <strong className="text-[#10211B]">{doctor.name}</strong> ({doctor.email}). Administrative controls (hospital settings, other doctors&apos; records, billing, and surgery scheduling) are strictly isolated from the Doctor Portal.
+            {t("Signed in as")}{' '} <strong className="text-[#10211B]">{doctor.name}</strong> ({doctor.email}{t("). Administrative controls (hospital settings, other doctors' records, billing, and surgery scheduling) are strictly isolated from the Doctor Portal.")}
           </p>
           <div className="pt-3 border-t border-[#E5ECE8] space-y-3">
-            <p className="text-xs font-semibold text-[#10211B]">Report Queue Delay Broadcast</p>
+            <p className="text-xs font-semibold text-[#10211B]">{t("Report Queue Delay Broadcast")}</p>
             <div className="flex flex-wrap gap-2">
               <input
                 type="number"
@@ -600,7 +601,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
                 onClick={() => reportDoctorDelay(doctor.id, delayMinutes, delayReason)}
                 className="px-4 py-2 rounded-lg bg-[#0F7655] text-white text-xs font-semibold"
               >
-                Update Delay
+                {t("Update Delay")}
               </button>
             </div>
           </div>
@@ -622,13 +623,13 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
           />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F7655]">
-              Clinician Dashboard · {dept?.name} · {doctor.roomNumber}
+              {t("Clinician Dashboard ·")}{' '} {dept?.name} · {doctor.roomNumber}
             </p>
             <h1 className="text-2xl font-bold text-[#10211B] tracking-tight mt-0.5">
               {doctor.name}
             </h1>
             <p className="text-xs text-[#546860] mt-0.5">
-              {doctor.startTime} – {doctor.endTime} · {doctor.consultationDuration} min avg consultation · Status:{' '}
+              {doctor.startTime} – {doctor.endTime} · {doctor.consultationDuration} {t("min avg consultation · Status:")}{' '}
               <StatusLabel status={doctor.availability} />
             </p>
           </div>
@@ -642,7 +643,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
             >
               <CheckCircle2 className="w-4 h-4" />
-              Complete {snapshot.currentEntry.tokenNumber}
+              {t("Complete")}{' '} {snapshot.currentEntry.tokenNumber}
             </button>
           ) : snapshot.calledEntry ? (
             <button
@@ -651,7 +652,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] text-white text-xs font-semibold"
             >
               <Stethoscope className="w-4 h-4" />
-              Start Consultation ({snapshot.calledEntry.tokenNumber})
+              {t("Start Consultation (")}{snapshot.calledEntry.tokenNumber})
             </button>
           ) : (
             <button
@@ -661,7 +662,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F7655] hover:bg-[#0B5D43] disabled:opacity-45 text-white text-xs font-semibold"
             >
               <Play className="w-4 h-4" />
-              Call Next Patient
+              {t("Call Next Patient")}
             </button>
           )}
           {snapshot.meta.isPaused ? (
@@ -671,7 +672,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#ECF6F2] text-[#0F7655] text-xs font-semibold"
             >
               <PlayCircle className="w-4 h-4" />
-              Resume Queue
+              {t("Resume Queue")}
             </button>
           ) : (
             <button
@@ -680,7 +681,7 @@ export const DoctorPortal: React.FC<DoctorPortalProps> = ({ activeTab }) => {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFFBEB] text-[#B45309] text-xs font-semibold"
             >
               <PauseCircle className="w-4 h-4" />
-              Pause Queue
+              {t("Pause Queue")}
             </button>
           )}
         </div>
