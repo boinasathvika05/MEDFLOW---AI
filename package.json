@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "@photo-sphere-viewer/core": "^5.15.1",
+    "@photo-sphere-viewer/markers-plugin": "^5.15.1",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",

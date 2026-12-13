@@ -390,3 +390,11 @@ html[lang='hi'] body :not(code):not(pre):not(.font-mono) {
   font-family: 'Noto Sans Devanagari', 'Nirmala UI', system-ui, sans-serif;
   line-height: 1.5;
 }
+
+/* 360 virtual tour hotspots */
+.wt-hotspot { position: relative; display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; cursor: pointer; }
+.wt-hotspot-dot { position: relative; z-index: 1; display: flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 9999px; background: rgba(37,99,235,0.92); color: #fff; font-size: 16px; box-shadow: 0 6px 18px rgba(15,23,42,0.45); border: 2px solid rgba(255,255,255,0.9); transition: transform .2s ease; }
+.wt-hotspot:hover .wt-hotspot-dot { transform: scale(1.12); }
+.wt-hotspot-ring { position: absolute; inset: 0; border-radius: 9999px; border: 2px solid rgba(255,255,255,0.8); animation: wt-hotspot-pulse 2s ease-out infinite; }
+@keyframes wt-hotspot-pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wt-hotspot-ring { animation: none; opacity: 0.5; } }

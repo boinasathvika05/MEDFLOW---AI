@@ -45,7 +45,7 @@ var require_main = __commonJS({
     var fs4 = __require("fs");
     var path4 = __require("path");
     var os = __require("os");
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var TIPS = [
       "\u25C8 encrypted .env [www.dotenvx.com]",
       "\u25C8 secrets for agents [www.dotenvx.com]",
@@ -289,7 +289,7 @@ var require_main = __commonJS({
       const authTag = ciphertext.subarray(-16);
       ciphertext = ciphertext.subarray(12, -16);
       try {
-        const aesgcm = crypto21.createDecipheriv("aes-256-gcm", key, nonce);
+        const aesgcm = crypto22.createDecipheriv("aes-256-gcm", key, nonce);
         aesgcm.setAuthTag(authTag);
         return `${aesgcm.update(ciphertext)}${aesgcm.final()}`;
       } catch (error62) {
@@ -19737,14 +19737,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports, module) {
     "use strict";
     module.exports = etag;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var Stats = __require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash2 = crypto21.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash2 = crypto22.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash2 + '"';
     }
@@ -21637,7 +21637,7 @@ var require_application = __commonJS({
   "node_modules/express/lib/application.js"(exports, module) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router17 = require_router();
+    var Router18 = require_router();
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
@@ -21702,7 +21702,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router17({
+        this._router = new Router18({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -22653,11 +22653,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports) {
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     exports.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto21.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto22.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -22666,7 +22666,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac3) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto21.createHash("sha1").update(str).digest("hex");
+      return crypto22.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -23566,7 +23566,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router17 = require_router();
+    var Router18 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23589,7 +23589,7 @@ var require_express = __commonJS({
     exports.request = req;
     exports.response = res;
     exports.Route = Route;
-    exports.Router = Router17;
+    exports.Router = Router18;
     exports.json = bodyParser.json;
     exports.query = require_query();
     exports.raw = bodyParser.raw;
@@ -35202,22 +35202,22 @@ var require_crypto2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto21.createHash("sha256").update(str).digest("base64");
+        return crypto22.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto21.randomBytes(count).toString("base64");
+        return crypto22.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto21.createVerify("RSA-SHA256");
+        const verifier = crypto22.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto21.createSign("RSA-SHA256");
+        const signer = crypto22.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -35235,7 +35235,7 @@ var require_crypto2 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto21.createHash("sha256").update(str).digest("hex");
+        return crypto22.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -35247,7 +35247,7 @@ var require_crypto2 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto21.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto22.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -36128,10 +36128,10 @@ var require_oauth2client = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto21 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto21.randomBytesBase64(96);
+        const crypto22 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto22.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto21.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto22.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -36572,7 +36572,7 @@ var require_oauth2client = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto21 = (0, crypto_1.createCrypto)();
+        const crypto22 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -36585,7 +36585,7 @@ var require_oauth2client = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto21.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto22.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -36596,7 +36596,7 @@ var require_oauth2client = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto21.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto22.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -36613,7 +36613,7 @@ var require_oauth2client = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto21.verify(cert2, signed, signature);
+        const verified = await crypto22.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -36988,14 +36988,14 @@ var require_buffer_equal_constant_time = __commonJS({
 var require_jwa = __commonJS({
   "node_modules/jwa/index.js"(exports, module) {
     var Buffer4 = require_safe_buffer().Buffer;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
     var util = __require("util");
     var MSG_INVALID_ALGORITHM = '"%s" is not a valid algorithm.\n  Supported algorithms are:\n  "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512" and "none".';
     var MSG_INVALID_SECRET = "secret must be a string or buffer";
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
-    var supportsKeyObjects = typeof crypto21.createPublicKey === "function";
+    var supportsKeyObjects = typeof crypto22.createPublicKey === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -37085,17 +37085,17 @@ var require_jwa = __commonJS({
       return function sign(thing, secret) {
         checkIsSecretKey(secret);
         thing = normalizeInput(thing);
-        var hmac2 = crypto21.createHmac("sha" + bits, secret);
+        var hmac2 = crypto22.createHmac("sha" + bits, secret);
         var sig2 = (hmac2.update(thing), hmac2.digest("base64"));
         return fromBase64(sig2);
       };
     }
     var bufferEqual;
-    var timingSafeEqual2 = "timingSafeEqual" in crypto21 ? function timingSafeEqual3(a, b) {
+    var timingSafeEqual2 = "timingSafeEqual" in crypto22 ? function timingSafeEqual3(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
-      return crypto21.timingSafeEqual(a, b);
+      return crypto22.timingSafeEqual(a, b);
     } : function timingSafeEqual3(a, b) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
@@ -37112,7 +37112,7 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto21.createSign("RSA-SHA" + bits);
+        var signer = crypto22.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign(privateKey, "base64"));
         return fromBase64(sig2);
       };
@@ -37122,7 +37122,7 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto21.createVerify("RSA-SHA" + bits);
+        var verifier = crypto22.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify(publicKey, signature, "base64");
       };
@@ -37131,11 +37131,11 @@ var require_jwa = __commonJS({
       return function sign(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto21.createSign("RSA-SHA" + bits);
+        var signer = crypto22.createSign("RSA-SHA" + bits);
         var sig2 = (signer.update(thing), signer.sign({
           key: privateKey,
-          padding: crypto21.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto21.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto22.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto22.constants.RSA_PSS_SALTLEN_DIGEST
         }, "base64"));
         return fromBase64(sig2);
       };
@@ -37145,12 +37145,12 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase64(signature);
-        var verifier = crypto21.createVerify("RSA-SHA" + bits);
+        var verifier = crypto22.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify({
           key: publicKey,
-          padding: crypto21.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto21.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto22.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto22.constants.RSA_PSS_SALTLEN_DIGEST
         }, signature, "base64");
       };
     }
@@ -39729,14 +39729,14 @@ var require_awsrequestsigner = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto21, key, msg) {
-      return await crypto21.signWithHmacSha256(key, msg);
+    async function sign(crypto22, key, msg) {
+      return await crypto22.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto21, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto21, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto21, kDate, region);
-      const kService = await sign(crypto21, kRegion, serviceName);
-      const kSigning = await sign(crypto21, kService, "aws4_request");
+    async function getSigningKey(crypto22, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto22, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto22, kDate, region);
+      const kService = await sign(crypto22, kRegion, serviceName);
+      const kSigning = await sign(crypto22, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -40706,7 +40706,7 @@ var require_gdchclient = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client();
@@ -40897,7 +40897,7 @@ var require_gdchclient = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto21.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto22.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -41779,24 +41779,24 @@ var require_googleauth = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto21 = (0, crypto_1.createCrypto)();
+        const crypto22 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto21.sign(client.key, data);
+          const sign = await crypto22.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto21, creds.client_email, data, endpoint);
+        return this.signBlob(crypto22, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto21, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto22, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto21.encodeBase64StringUtf8(data)
+            payload: crypto22.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -47216,8 +47216,8 @@ var require_crypto_signer = __commonJS({
        * @inheritDoc
        */
       sign(buffer) {
-        const crypto21 = __require("node:crypto");
-        const sign = crypto21.createSign("RSA-SHA256");
+        const crypto22 = __require("node:crypto");
+        const sign = crypto22.createSign("RSA-SHA256");
         sign.update(buffer);
         return Promise.resolve(sign.sign(this.credential.privateKey));
       }
@@ -65446,22 +65446,22 @@ var require_crypto5 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.NodeCrypto = void 0;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var NodeCrypto = class {
       async sha256DigestBase64(str) {
-        return crypto21.createHash("sha256").update(str).digest("base64");
+        return crypto22.createHash("sha256").update(str).digest("base64");
       }
       randomBytesBase64(count) {
-        return crypto21.randomBytes(count).toString("base64");
+        return crypto22.randomBytes(count).toString("base64");
       }
       async verify(pubkey, data, signature) {
-        const verifier = crypto21.createVerify("RSA-SHA256");
+        const verifier = crypto22.createVerify("RSA-SHA256");
         verifier.update(data);
         verifier.end();
         return verifier.verify(pubkey, signature, "base64");
       }
       async sign(privateKey, data) {
-        const signer = crypto21.createSign("RSA-SHA256");
+        const signer = crypto22.createSign("RSA-SHA256");
         signer.update(data);
         signer.end();
         return signer.sign(privateKey, "base64");
@@ -65479,7 +65479,7 @@ var require_crypto5 = __commonJS({
        *   string in hexadecimal encoding.
        */
       async sha256DigestHex(str) {
-        return crypto21.createHash("sha256").update(str).digest("hex");
+        return crypto22.createHash("sha256").update(str).digest("hex");
       }
       /**
        * Computes the HMAC hash of a message using the provided crypto key and the
@@ -65491,7 +65491,7 @@ var require_crypto5 = __commonJS({
        */
       async signWithHmacSha256(key, msg) {
         const cryptoKey = typeof key === "string" ? key : toBuffer(key);
-        return toArrayBuffer(crypto21.createHmac("sha256", cryptoKey).update(msg).digest());
+        return toArrayBuffer(crypto22.createHmac("sha256", cryptoKey).update(msg).digest());
       }
     };
     exports.NodeCrypto = NodeCrypto;
@@ -66182,10 +66182,10 @@ var require_oauth2client2 = __commonJS({
        * https://github.com/googleapis/google-auth-library-nodejs/blob/main/samples/oauth2-codeVerifier.js
        */
       async generateCodeVerifierAsync() {
-        const crypto21 = (0, crypto_1.createCrypto)();
-        const randomString2 = crypto21.randomBytesBase64(96);
+        const crypto22 = (0, crypto_1.createCrypto)();
+        const randomString2 = crypto22.randomBytesBase64(96);
         const codeVerifier = randomString2.replace(/\+/g, "~").replace(/=/g, "_").replace(/\//g, "-");
-        const unencodedCodeChallenge = await crypto21.sha256DigestBase64(codeVerifier);
+        const unencodedCodeChallenge = await crypto22.sha256DigestBase64(codeVerifier);
         const codeChallenge = unencodedCodeChallenge.split("=")[0].replace(/\+/g, "-").replace(/\//g, "_");
         return { codeVerifier, codeChallenge };
       }
@@ -66626,7 +66626,7 @@ var require_oauth2client2 = __commonJS({
        * @return Returns a promise resolving to LoginTicket on verification.
        */
       async verifySignedJwtWithCertsAsync(jwt2, certs, requiredAudience, issuers, maxExpiry) {
-        const crypto21 = (0, crypto_1.createCrypto)();
+        const crypto22 = (0, crypto_1.createCrypto)();
         if (!maxExpiry) {
           maxExpiry = _OAuth2Client.DEFAULT_MAX_TOKEN_LIFETIME_SECS_;
         }
@@ -66639,7 +66639,7 @@ var require_oauth2client2 = __commonJS({
         let envelope;
         let payload;
         try {
-          envelope = JSON.parse(crypto21.decodeBase64StringUtf8(segments[0]));
+          envelope = JSON.parse(crypto22.decodeBase64StringUtf8(segments[0]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token envelope: ${segments[0]}': ${err.message}`;
@@ -66650,7 +66650,7 @@ var require_oauth2client2 = __commonJS({
           throw new Error("Can't parse token envelope: " + segments[0]);
         }
         try {
-          payload = JSON.parse(crypto21.decodeBase64StringUtf8(segments[1]));
+          payload = JSON.parse(crypto22.decodeBase64StringUtf8(segments[1]));
         } catch (err) {
           if (err instanceof Error) {
             err.message = `Can't parse token payload '${segments[0]}`;
@@ -66667,7 +66667,7 @@ var require_oauth2client2 = __commonJS({
         if (envelope.alg === "ES256") {
           signature = formatEcdsa.joseToDer(signature, "ES256").toString("base64");
         }
-        const verified = await crypto21.verify(cert2, signed, signature);
+        const verified = await crypto22.verify(cert2, signed, signature);
         if (!verified) {
           throw new Error("Invalid token signature: " + jwt2);
         }
@@ -69237,14 +69237,14 @@ var require_awsrequestsigner2 = __commonJS({
       }
     };
     exports.AwsRequestSigner = AwsRequestSigner;
-    async function sign(crypto21, key, msg) {
-      return await crypto21.signWithHmacSha256(key, msg);
+    async function sign(crypto22, key, msg) {
+      return await crypto22.signWithHmacSha256(key, msg);
     }
-    async function getSigningKey(crypto21, key, dateStamp, region, serviceName) {
-      const kDate = await sign(crypto21, `AWS4${key}`, dateStamp);
-      const kRegion = await sign(crypto21, kDate, region);
-      const kService = await sign(crypto21, kRegion, serviceName);
-      const kSigning = await sign(crypto21, kService, "aws4_request");
+    async function getSigningKey(crypto22, key, dateStamp, region, serviceName) {
+      const kDate = await sign(crypto22, `AWS4${key}`, dateStamp);
+      const kRegion = await sign(crypto22, kDate, region);
+      const kService = await sign(crypto22, kRegion, serviceName);
+      const kSigning = await sign(crypto22, kService, "aws4_request");
       return kSigning;
     }
     async function generateAuthenticationHeaderMap(options) {
@@ -70210,7 +70210,7 @@ var require_gdchclient2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GdchClient = exports.GDCH_SERVICE_ACCOUNT_TYPE = void 0;
-    var crypto21 = __require("crypto");
+    var crypto22 = __require("crypto");
     var fs4 = __require("fs");
     var https2 = __require("https");
     var oauth2client_1 = require_oauth2client2();
@@ -70401,7 +70401,7 @@ var require_gdchclient2 = __commonJS({
         const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
         const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
         const signingInput = `${encodedHeader}.${encodedPayload}`;
-        const signature = crypto21.sign("sha256", Buffer.from(signingInput), {
+        const signature = crypto22.sign("sha256", Buffer.from(signingInput), {
           key: this.privateKey,
           dsaEncoding: "ieee-p1363"
         });
@@ -71264,24 +71264,24 @@ var require_googleauth2 = __commonJS({
           const signed = await client.sign(data);
           return signed.signedBlob;
         }
-        const crypto21 = (0, crypto_1.createCrypto)();
+        const crypto22 = (0, crypto_1.createCrypto)();
         if (client instanceof jwtclient_1.JWT && client.key) {
-          const sign = await crypto21.sign(client.key, data);
+          const sign = await crypto22.sign(client.key, data);
           return sign;
         }
         const creds = await this.getCredentials();
         if (!creds.client_email) {
           throw new Error("Cannot sign data without `client_email`.");
         }
-        return this.signBlob(crypto21, creds.client_email, data, endpoint);
+        return this.signBlob(crypto22, creds.client_email, data, endpoint);
       }
-      async signBlob(crypto21, emailOrUniqueId, data, endpoint) {
+      async signBlob(crypto22, emailOrUniqueId, data, endpoint) {
         const url2 = new URL(endpoint + `${emailOrUniqueId}:signBlob`);
         const res = await this.request({
           method: "POST",
           url: url2.href,
           data: {
-            payload: crypto21.encodeBase64StringUtf8(data)
+            payload: crypto22.encodeBase64StringUtf8(data)
           },
           retry: true,
           retryConfig: {
@@ -75454,7 +75454,7 @@ var require_websocket_server = __commonJS({
 })();
 
 // server.ts
-var import_express17 = __toESM(require_express2(), 1);
+var import_express18 = __toESM(require_express2(), 1);
 import fs3 from "fs";
 import http3 from "http";
 import path3 from "path";
@@ -147414,7 +147414,7 @@ function createAnalyticsAndControlCenterRouter(auth) {
         res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
-      const branchScope = user.platformRole === "platform_super_admin" ? { allBranches: true, branchIds: [] } : getAuthorizedBranchScopeForHospital(user, hospitalId, ["hospital_admin"]);
+      const branchScope2 = user.platformRole === "platform_super_admin" ? { allBranches: true, branchIds: [] } : getAuthorizedBranchScopeForHospital(user, hospitalId, ["hospital_admin"]);
       const periodRaw = String(req.query.period || "monthly").toLowerCase();
       const period = periodRaw === "daily" || periodRaw === "annual" ? periodRaw : "monthly";
       const { startIso, endIso, prevStartIso, prevEndIso } = resolvePeriodRange(
@@ -147440,7 +147440,7 @@ function createAnalyticsAndControlCenterRouter(auth) {
         }
       }
       const branchId = requestedBranchId;
-      const scopedBranchIds = branchId ? [branchId] : !branchScope.allBranches && branchScope.branchIds.length > 0 ? branchScope.branchIds : null;
+      const scopedBranchIds = branchId ? [branchId] : !branchScope2.allBranches && branchScope2.branchIds.length > 0 ? branchScope2.branchIds : null;
       const branchFilter = (query, col = "branch_id") => {
         if (branchId) return query.eq(col, branchId);
         if (scopedBranchIds) return query.in(col, scopedBranchIds);
@@ -147687,7 +147687,7 @@ function createAnalyticsAndControlCenterRouter(auth) {
         res.status(decision.status).json({ error: decision.reason, code: decision.code });
         return;
       }
-      const branchScope = user.platformRole === "platform_super_admin" ? { allBranches: true, branchIds: [] } : getAuthorizedBranchScopeForHospital(user, hospitalId, ["hospital_admin"]);
+      const branchScope2 = user.platformRole === "platform_super_admin" ? { allBranches: true, branchIds: [] } : getAuthorizedBranchScopeForHospital(user, hospitalId, ["hospital_admin"]);
       const sb = getSupabaseServerClient();
       if (!sb) {
         res.status(503).json({ error: "PostgreSQL database is not configured." });
@@ -147708,8 +147708,8 @@ function createAnalyticsAndControlCenterRouter(auth) {
       let apptQuery = sb.from("appointments").select("id, booking_code, appointment_date, time_slot, status, branch_id, created_at").eq("hospital_id", hospitalId).order("created_at", { ascending: false }).limit(500);
       if (branchId) {
         apptQuery = apptQuery.eq("branch_id", branchId);
-      } else if (!branchScope.allBranches && branchScope.branchIds.length > 0) {
-        apptQuery = apptQuery.in("branch_id", branchScope.branchIds);
+      } else if (!branchScope2.allBranches && branchScope2.branchIds.length > 0) {
+        apptQuery = apptQuery.in("branch_id", branchScope2.branchIds);
       }
       const { data: rows, error: error62 } = await apptQuery;
       if (error62) {
@@ -152765,6 +152765,13 @@ var REQUIRED_STORAGE_BUCKETS = [
     allowedMimeTypes: ["image/jpeg", "image/png"]
   },
   {
+    id: "hospital-tours",
+    public: false,
+    fileSizeLimit: 25 * 1024 * 1024,
+    // 25 MB (360 degree panoramas)
+    allowedMimeTypes: ["image/jpeg", "image/webp"]
+  },
+  {
     id: "patient-avatars",
     public: false,
     fileSizeLimit: 5 * 1024 * 1024,
@@ -152977,6 +152984,26 @@ async function revokePrivateDocument(params) {
   if (!sb || !scopeCheck.ok) return false;
   const { error: error62 } = await sb.storage.from(params.bucket).remove([scopeCheck.cleanPath]);
   return !error62;
+}
+async function createPrivateSignedUploadTarget(params) {
+  const sb = getSupabaseServerClient();
+  if (!sb) return { ok: false, status: 503, error: "Permanent Supabase Storage is not configured." };
+  const scope = verifyStoragePathScope(params.storagePath, params.expectedPrefix);
+  if (!scope.ok) return { ok: false, status: 403, error: scope.error };
+  const { data, error: error62 } = await sb.storage.from(params.bucket).createSignedUploadUrl(scope.cleanPath);
+  if (error62 || !data?.token) {
+    return { ok: false, status: 502, error: `Failed to issue signed upload target: ${error62?.message || "unknown error"}` };
+  }
+  return { ok: true, path: scope.cleanPath, token: data.token };
+}
+async function privateObjectExists(bucket, storagePath) {
+  const sb = getSupabaseServerClient();
+  if (!sb) return false;
+  const idx = storagePath.lastIndexOf("/");
+  const dir = storagePath.slice(0, idx);
+  const name = storagePath.slice(idx + 1);
+  const { data } = await sb.storage.from(bucket).list(dir, { search: name, limit: 5 });
+  return Boolean(data?.some((o) => o.name === name));
 }
 
 // server/routes/healthRoutes.ts
@@ -156806,9 +156833,400 @@ function createFeaturesRouter(auth) {
   return router;
 }
 
-// server/routes/platformRoutes.ts
+// server/routes/tourRoutes.ts
 var import_express15 = __toESM(require_express2(), 1);
-import crypto19 from "crypto";
+import crypto19 from "node:crypto";
+
+// src/utils/panorama.ts
+function validatePanoramaSize(widthPx, heightPx) {
+  if (!Number.isInteger(widthPx) || !Number.isInteger(heightPx)) return "Image size is invalid.";
+  if (widthPx < 2e3 || heightPx < 1e3) return "The panorama is too small. Use at least 2000 x 1000 pixels (6000 x 3000 recommended).";
+  if (widthPx > 16384 || heightPx > 8192) return "The panorama is too large. Use at most 16384 x 8192 pixels.";
+  if (Math.abs(widthPx - 2 * heightPx) > 4) return "A 360 degree photo must be 2:1 (width twice the height).";
+  return null;
+}
+
+// server/routes/tourRoutes.ts
+var TOUR_MIME_EXT = { "image/jpeg": "jpg", "image/webp": "webp" };
+var branchScope = (hospitalId, branchId) => `${hospitalId}/virtual-tour/${branchId}/`;
+var Schemas5 = {
+  sceneParams: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, sceneId: uuidSchema }).strict(),
+  hotspotParams: external_exports.object({ hospitalId: uuidSchema, branchId: uuidSchema, hotspotId: uuidSchema }).strict(),
+  uploadTarget: external_exports.object({ contentType: external_exports.enum(["image/jpeg", "image/webp"]) }).strict(),
+  asset: external_exports.object({
+    storagePath: external_exports.string().min(10).max(300),
+    contentType: external_exports.enum(["image/jpeg", "image/webp"]),
+    widthPx: external_exports.number().int(),
+    heightPx: external_exports.number().int(),
+    sizeBytes: external_exports.number().int().min(1).max(26214400).optional()
+  }),
+  createScene: external_exports.object({
+    storagePath: external_exports.string().min(10).max(300),
+    contentType: external_exports.enum(["image/jpeg", "image/webp"]),
+    widthPx: external_exports.number().int(),
+    heightPx: external_exports.number().int(),
+    sizeBytes: external_exports.number().int().min(1).max(26214400).optional(),
+    floorId: uuidSchema,
+    nodeId: uuidSchema.nullable().optional(),
+    title: external_exports.string().trim().min(1).max(80),
+    description: external_exports.string().trim().max(300).optional(),
+    initialYaw: external_exports.number().min(-360).max(360).optional()
+  }).strict(),
+  updateScene: external_exports.object({
+    title: external_exports.string().trim().min(1).max(80).optional(),
+    description: external_exports.string().trim().max(300).nullable().optional(),
+    floorId: uuidSchema.optional(),
+    nodeId: uuidSchema.nullable().optional(),
+    initialYaw: external_exports.number().min(-360).max(360).optional(),
+    sortOrder: external_exports.number().int().min(0).max(1e3).optional(),
+    published: external_exports.boolean().optional()
+  }).strict().refine((b) => Object.keys(b).length > 0, { message: "Nothing to change." }),
+  replaceImage: external_exports.object({
+    storagePath: external_exports.string().min(10).max(300),
+    contentType: external_exports.enum(["image/jpeg", "image/webp"]),
+    widthPx: external_exports.number().int(),
+    heightPx: external_exports.number().int(),
+    sizeBytes: external_exports.number().int().min(1).max(26214400).optional()
+  }).strict(),
+  createHotspot: external_exports.object({
+    fromSceneId: uuidSchema,
+    toSceneId: uuidSchema,
+    yaw: external_exports.number().min(-360).max(360),
+    pitch: external_exports.number().min(-90).max(90).default(0),
+    label: external_exports.string().trim().max(60).optional()
+  }).strict()
+};
+function createTourRouter(auth) {
+  const router = (0, import_express15.Router)();
+  const writeLimiter = createRateLimiter({ windowMs: 15 * 60 * 1e3, maxRequests: 120, keyPrefix: "tour-write" });
+  const readLimiter = createRateLimiter({ windowMs: 5 * 60 * 1e3, maxRequests: 300, keyPrefix: "tour-read" });
+  const noDb = (res) => res.status(503).json({ error: "PostgreSQL database is not configured." });
+  const adminOnly = auth.requireBranchAccess(["hospital_admin"], { allowSuperAdmin: true });
+  const viewerAccess = auth.requireApprovedPatientHospitalAccess({
+    allowStaffRoles: ["hospital_admin", "doctor", "receptionist", "pharmacist"],
+    allowSuperAdmin: true
+  });
+  const base = "/api/hospitals/:hospitalId/branches/:branchId/tour";
+  const audit = (req, action, targetType, targetId, hospitalId, branchId) => recordAuditLog({
+    actorUid: req.authUser.uid,
+    actorEmail: req.authUser.email,
+    actorRole: req.authUser.platformRole,
+    action,
+    targetType,
+    targetId,
+    hospitalId,
+    branchId,
+    outcome: "SUCCESS",
+    requestId: req.requestId
+  });
+  async function checkAsset(hospitalId, branchId, a) {
+    if (!a.storagePath.startsWith(branchScope(hospitalId, branchId)) || !/^[a-zA-Z0-9._/-]+$/.test(a.storagePath) || a.storagePath.includes("..")) {
+      return "The upload does not belong to this hospital branch.";
+    }
+    const ext = TOUR_MIME_EXT[a.contentType];
+    if (!a.storagePath.endsWith(`.${ext}`)) return "File type does not match the upload.";
+    const sizeErr = validatePanoramaSize(a.widthPx, a.heightPx);
+    if (sizeErr) return sizeErr;
+    if (!await privateObjectExists("hospital-tours", a.storagePath)) return "The photo was not uploaded. Please try again.";
+    return null;
+  }
+  async function insertAsset(sb, hospitalId, uid, a) {
+    return sb.from("indoor_tour_assets").insert({
+      hospital_id: hospitalId,
+      storage_path: a.storagePath,
+      content_type: a.contentType,
+      width_px: a.widthPx,
+      height_px: a.heightPx,
+      size_bytes: a.sizeBytes ?? null,
+      uploaded_by_uid: uid
+    }).select("id").single();
+  }
+  router.post(
+    `${base}/upload-target`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas5.uploadTarget }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const ext = TOUR_MIME_EXT[req.body.contentType];
+      const storagePath = `${branchScope(hospitalId, branchId)}${crypto19.randomUUID()}.${ext}`;
+      const target = await createPrivateSignedUploadTarget({ bucket: "hospital-tours", storagePath, expectedPrefix: branchScope(hospitalId, branchId) });
+      if (!target.ok) return res.status(target.status).json({ error: target.error });
+      res.json({ bucket: "hospital-tours", path: target.path, token: target.token });
+    }
+  );
+  router.get(
+    `${base}/admin`,
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    adminOnly,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const [floors, nodes, scenes] = await Promise.all([
+        sb.from("indoor_floors").select("id, floor_number, floor_name").eq("hospital_id", hospitalId).eq("branch_id", branchId).eq("is_active", true).order("floor_number"),
+        sb.from("indoor_navigation_nodes").select("id, floor_id, location_name, location_type").eq("hospital_id", hospitalId).eq("branch_id", branchId).order("location_name"),
+        sb.from("indoor_tour_scenes").select("id, floor_id, node_id, title, description, initial_yaw, sort_order, published").eq("hospital_id", hospitalId).eq("branch_id", branchId).order("sort_order").order("created_at")
+      ]);
+      const ids = (scenes.data ?? []).map((s2) => s2.id);
+      const hotspots = ids.length ? await sb.from("indoor_tour_hotspots").select("id, from_scene_id, to_scene_id, yaw, pitch, label").eq("hospital_id", hospitalId).in("from_scene_id", ids) : { data: [] };
+      res.json({ floors: floors.data ?? [], nodes: nodes.data ?? [], scenes: scenes.data ?? [], hotspots: hotspots.data ?? [] });
+    }
+  );
+  router.post(
+    `${base}/scenes`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas5.createScene }),
+    async (req, res) => {
+      const user = req.authUser;
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const b = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const bad = await checkAsset(hospitalId, branchId, b);
+      if (bad) return res.status(400).json({ error: bad });
+      const asset = await insertAsset(sb, hospitalId, user.uid, b);
+      if (asset.error || !asset.data) {
+        await revokePrivateDocument({ bucket: "hospital-tours", storagePath: b.storagePath });
+        return res.status(409).json({ error: "Could not save the photo." });
+      }
+      const scene = await sb.from("indoor_tour_scenes").insert({
+        hospital_id: hospitalId,
+        branch_id: branchId,
+        floor_id: b.floorId,
+        node_id: b.nodeId ?? null,
+        asset_id: asset.data.id,
+        title: b.title,
+        description: b.description ?? null,
+        initial_yaw: b.initialYaw ?? 0,
+        created_by_uid: user.uid
+      }).select("id").single();
+      if (scene.error || !scene.data) {
+        await sb.from("indoor_tour_assets").delete().eq("id", asset.data.id);
+        await revokePrivateDocument({ bucket: "hospital-tours", storagePath: b.storagePath });
+        return res.status(400).json({ error: scene.error?.message?.includes("does not belong") ? scene.error.message : "Could not save the scene." });
+      }
+      await audit(req, "TOUR_SCENE_CREATED", "indoor_tour_scenes", scene.data.id, hospitalId, branchId);
+      res.status(201).json({ id: scene.data.id });
+    }
+  );
+  router.patch(
+    `${base}/scenes/:sceneId`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: Schemas5.sceneParams, query: RouteSchemas.emptyQuery, body: Schemas5.updateScene }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const sceneId = String(req.params.sceneId);
+      const b = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const patch = {};
+      if (b.title !== void 0) patch.title = b.title;
+      if (b.description !== void 0) patch.description = b.description;
+      if (b.floorId !== void 0) patch.floor_id = b.floorId;
+      if (b.nodeId !== void 0) patch.node_id = b.nodeId;
+      if (b.initialYaw !== void 0) patch.initial_yaw = b.initialYaw;
+      if (b.sortOrder !== void 0) patch.sort_order = b.sortOrder;
+      if (b.published !== void 0) patch.published = b.published;
+      const { data, error: error62 } = await sb.from("indoor_tour_scenes").update(patch).eq("id", sceneId).eq("hospital_id", hospitalId).eq("branch_id", branchId).select("id").maybeSingle();
+      if (error62) return res.status(400).json({ error: error62.message.includes("does not belong") ? error62.message : "Could not update the scene." });
+      if (!data) return res.status(404).json({ error: "Scene not found." });
+      await audit(req, b.published === void 0 ? "TOUR_SCENE_UPDATED" : b.published ? "TOUR_SCENE_PUBLISHED" : "TOUR_SCENE_UNPUBLISHED", "indoor_tour_scenes", sceneId, hospitalId, branchId);
+      res.json({ ok: true });
+    }
+  );
+  router.post(
+    `${base}/scenes/:sceneId/replace-image`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: Schemas5.sceneParams, query: RouteSchemas.emptyQuery, body: Schemas5.replaceImage }),
+    async (req, res) => {
+      const user = req.authUser;
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const sceneId = String(req.params.sceneId);
+      const b = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: scene } = await sb.from("indoor_tour_scenes").select("id, asset_id").eq("id", sceneId).eq("hospital_id", hospitalId).eq("branch_id", branchId).maybeSingle();
+      if (!scene) return res.status(404).json({ error: "Scene not found." });
+      const bad = await checkAsset(hospitalId, branchId, b);
+      if (bad) return res.status(400).json({ error: bad });
+      const asset = await insertAsset(sb, hospitalId, user.uid, b);
+      if (asset.error || !asset.data) {
+        await revokePrivateDocument({ bucket: "hospital-tours", storagePath: b.storagePath });
+        return res.status(409).json({ error: "Could not save the photo." });
+      }
+      await sb.from("indoor_tour_scenes").update({ asset_id: asset.data.id }).eq("id", sceneId).eq("hospital_id", hospitalId);
+      const { data: old } = await sb.from("indoor_tour_assets").select("id, storage_path").eq("id", scene.asset_id).maybeSingle();
+      if (old) {
+        await sb.from("indoor_tour_assets").delete().eq("id", old.id);
+        await revokePrivateDocument({ bucket: "hospital-tours", storagePath: old.storage_path });
+      }
+      await audit(req, "TOUR_SCENE_IMAGE_REPLACED", "indoor_tour_scenes", sceneId, hospitalId, branchId);
+      res.json({ ok: true });
+    }
+  );
+  router.delete(
+    `${base}/scenes/:sceneId`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: Schemas5.sceneParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const sceneId = String(req.params.sceneId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: scene } = await sb.from("indoor_tour_scenes").select("id, asset_id").eq("id", sceneId).eq("hospital_id", hospitalId).eq("branch_id", branchId).maybeSingle();
+      if (!scene) return res.status(404).json({ error: "Scene not found." });
+      const { data: asset } = await sb.from("indoor_tour_assets").select("id, storage_path").eq("id", scene.asset_id).maybeSingle();
+      await sb.from("indoor_tour_scenes").delete().eq("id", sceneId).eq("hospital_id", hospitalId);
+      if (asset) {
+        await sb.from("indoor_tour_assets").delete().eq("id", asset.id);
+        await revokePrivateDocument({ bucket: "hospital-tours", storagePath: asset.storage_path });
+      }
+      await audit(req, "TOUR_SCENE_DELETED", "indoor_tour_scenes", sceneId, hospitalId, branchId);
+      res.json({ ok: true });
+    }
+  );
+  router.post(
+    `${base}/hotspots`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery, body: Schemas5.createHotspot }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const b = req.body;
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: both } = await sb.from("indoor_tour_scenes").select("id").eq("hospital_id", hospitalId).eq("branch_id", branchId).in("id", [b.fromSceneId, b.toSceneId]);
+      if ((both ?? []).length !== 2) return res.status(400).json({ error: "Both scenes must belong to this hospital branch." });
+      const { data, error: error62 } = await sb.from("indoor_tour_hotspots").insert({ hospital_id: hospitalId, from_scene_id: b.fromSceneId, to_scene_id: b.toSceneId, yaw: b.yaw, pitch: b.pitch, label: b.label ?? null }).select("id").single();
+      if (error62 || !data) return res.status(400).json({ error: /at most 12/.test(error62?.message ?? "") ? "A scene can have at most 12 hotspots." : "Could not save the hotspot." });
+      await audit(req, "TOUR_HOTSPOT_CREATED", "indoor_tour_hotspots", data.id, hospitalId, branchId);
+      res.status(201).json({ id: data.id });
+    }
+  );
+  router.delete(
+    `${base}/hotspots/:hotspotId`,
+    auth.authenticateFirebaseUser,
+    writeLimiter,
+    adminOnly,
+    validateRequest({ params: Schemas5.hotspotParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const hotspotId = String(req.params.hotspotId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: hs } = await sb.from("indoor_tour_hotspots").select("id, from_scene_id").eq("id", hotspotId).eq("hospital_id", hospitalId).maybeSingle();
+      if (!hs) return res.status(404).json({ error: "Hotspot not found." });
+      const { data: scene } = await sb.from("indoor_tour_scenes").select("id").eq("id", hs.from_scene_id).eq("branch_id", branchId).maybeSingle();
+      if (!scene) return res.status(404).json({ error: "Hotspot not found." });
+      await sb.from("indoor_tour_hotspots").delete().eq("id", hotspotId).eq("hospital_id", hospitalId);
+      await audit(req, "TOUR_HOTSPOT_DELETED", "indoor_tour_hotspots", hotspotId, hospitalId, branchId);
+      res.json({ ok: true });
+    }
+  );
+  router.get(
+    `${base}/admin/scenes/:sceneId/image`,
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    adminOnly,
+    validateRequest({ params: Schemas5.sceneParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => sendImage(req, res, false)
+  );
+  router.get(
+    base,
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    viewerAccess,
+    validateRequest({ params: RouteSchemas.hospitalBranchParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => {
+      const hospitalId = String(req.params.hospitalId);
+      const branchId = String(req.params.branchId);
+      const sb = getSupabaseServerClient();
+      if (!sb) return noDb(res);
+      const { data: scenes } = await sb.from("indoor_tour_scenes").select("id, floor_id, node_id, title, description, initial_yaw, sort_order").eq("hospital_id", hospitalId).eq("branch_id", branchId).eq("published", true).order("sort_order").order("created_at");
+      const list = scenes ?? [];
+      if (!list.length) return res.json({ floors: [], scenes: [], hotspots: [], destinations: [] });
+      const ids = list.map((s2) => s2.id);
+      const floorIds = [...new Set(list.map((s2) => s2.floor_id))];
+      const nodeIds = [...new Set(list.map((s2) => s2.node_id).filter((x2) => Boolean(x2)))];
+      const [floors, hotspots, nodes] = await Promise.all([
+        sb.from("indoor_floors").select("id, floor_number, floor_name").in("id", floorIds).order("floor_number"),
+        // Only links between published scenes are shown, so a draft is never reachable.
+        sb.from("indoor_tour_hotspots").select("id, from_scene_id, to_scene_id, yaw, pitch, label").eq("hospital_id", hospitalId).in("from_scene_id", ids).in("to_scene_id", ids),
+        nodeIds.length ? sb.from("indoor_navigation_nodes").select("id, location_name, location_type, floor_id").in("id", nodeIds).eq("is_public", true) : Promise.resolve({ data: [] })
+      ]);
+      res.json({ floors: floors.data ?? [], scenes: list, hotspots: hotspots.data ?? [], destinations: nodes.data ?? [] });
+    }
+  );
+  router.get(
+    `${base}/scenes/:sceneId/image`,
+    auth.authenticateFirebaseUser,
+    readLimiter,
+    viewerAccess,
+    validateRequest({ params: Schemas5.sceneParams, query: RouteSchemas.emptyQuery }),
+    async (req, res) => sendImage(req, res, true)
+  );
+  async function sendImage(req, res, publishedOnly) {
+    const hospitalId = String(req.params.hospitalId);
+    const branchId = String(req.params.branchId);
+    const sceneId = String(req.params.sceneId);
+    const sb = getSupabaseServerClient();
+    if (!sb) {
+      noDb(res);
+      return;
+    }
+    let q = sb.from("indoor_tour_scenes").select("id, asset_id").eq("id", sceneId).eq("hospital_id", hospitalId).eq("branch_id", branchId);
+    if (publishedOnly) q = q.eq("published", true);
+    const { data: scene } = await q.maybeSingle();
+    if (!scene) {
+      res.status(404).json({ error: "Scene not found." });
+      return;
+    }
+    const { data: asset } = await sb.from("indoor_tour_assets").select("storage_path").eq("id", scene.asset_id).maybeSingle();
+    if (!asset) {
+      res.status(404).json({ error: "Scene image not found." });
+      return;
+    }
+    const signed = await createPrivateSignedUrl({
+      bucket: "hospital-tours",
+      storagePath: asset.storage_path,
+      expectedPrefix: `${hospitalId}/`,
+      docId: sceneId,
+      audienceUid: req.authUser.uid,
+      ttlSeconds: 300
+    });
+    if (!signed.ok) {
+      res.status(signed.status).json({ error: signed.error });
+      return;
+    }
+    res.json({ url: signed.signedUrl, expiresAt: signed.expiresAt });
+  }
+  return router;
+}
+
+// server/routes/platformRoutes.ts
+var import_express16 = __toESM(require_express2(), 1);
+import crypto20 from "crypto";
 var SECURITY_FEED_ACTIONS = [
   "AUTH_NEW_DEVICE_LOGIN",
   "AUTH_LOGIN_FAILURE_RECORDED",
@@ -156827,7 +157245,7 @@ var SECURITY_FEED_ACTIONS = [
   "AUDIT_CHAIN_VERIFIED"
 ];
 function createPlatformRouter(auth) {
-  const router = (0, import_express15.Router)();
+  const router = (0, import_express16.Router)();
   const onboardingAppLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 15,
@@ -156890,8 +157308,8 @@ function createPlatformRouter(auth) {
         return;
       }
       const mediflowRegNumber = data;
-      const hospitalUuid = crypto19.randomUUID();
-      const branchUuid = crypto19.randomUUID();
+      const hospitalUuid = crypto20.randomUUID();
+      const branchUuid = crypto20.randomUUID();
       const branchCode = `BR-${mediflowRegNumber.slice(-4)}-01`;
       await recordAuditLog({
         actorUid: user.uid,
@@ -157667,8 +158085,8 @@ function createPlatformRouter(auth) {
 }
 
 // server/routes/workspaceRoutes.ts
-var import_express16 = __toESM(require_express2(), 1);
-import crypto20 from "crypto";
+var import_express17 = __toESM(require_express2(), 1);
+import crypto21 from "crypto";
 var PHARMACY_TERMINAL_STATUSES = /* @__PURE__ */ new Set(["DISPENSED", "COMPLETED", "CANCELLED", "REJECTED"]);
 var PHARMACY_ORDER_TRANSITIONS = {
   REQUESTED: ["IN_REVIEW", "CLARIFICATION_REQUIRED", "READY_FOR_PAYMENT", "CANCELLED", "REJECTED"],
@@ -158146,7 +158564,7 @@ async function fetchScopedWorkspaceTables(user, requestedTables) {
   return result;
 }
 function createWorkspaceRouter(auth) {
-  const router = (0, import_express16.Router)();
+  const router = (0, import_express17.Router)();
   const appointmentCreateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1e3,
     maxRequests: 25,
@@ -158427,7 +158845,7 @@ function createWorkspaceRouter(auth) {
         email: String(email3).trim().toLowerCase(),
         phone: typeof phone === "string" ? phone.trim() : null,
         specialization: typeof specialization === "string" ? specialization.trim() : "General Medicine",
-        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
+        license_number: typeof licenseNumber === "string" && licenseNumber.trim() ? licenseNumber.trim() : `LIC-${crypto21.randomBytes(3).toString("hex").toUpperCase()}`,
         consultation_fee_cents: feeCents,
         room_number: typeof roomNumber === "string" ? roomNumber.trim() : "OPD-1",
         availability_status: "Available",
@@ -158535,7 +158953,7 @@ function createWorkspaceRouter(auth) {
         });
         return;
       }
-      const bookingCode = `APT-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`;
+      const bookingCode = `APT-${crypto21.randomBytes(3).toString("hex").toUpperCase()}`;
       const { data, error: error62 } = await sb.from("appointments").insert({
         hospital_id: hospitalId,
         branch_id: branchId,
@@ -158985,7 +159403,7 @@ function createWorkspaceRouter(auth) {
         branch_id: branchId,
         pharmacy_store_id: pharmacyStoreId,
         patient_id: effectivePatientId,
-        order_code: `RX-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
+        order_code: `RX-${crypto21.randomBytes(3).toString("hex").toUpperCase()}`,
         fulfilment_mode: normalizedMode,
         delivery_address: deliveryAddress?.trim() || null,
         status: "REQUESTED",
@@ -159092,7 +159510,7 @@ function createWorkspaceRouter(auth) {
         hospital_id: hospitalId,
         branch_id: branchId,
         pharmacy_store_id: String(pharmacyStoreId),
-        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto20.randomBytes(3).toString("hex").toUpperCase()}`,
+        sku: typeof sku === "string" && sku.trim() ? sku.trim().toUpperCase() : `SKU-${crypto21.randomBytes(3).toString("hex").toUpperCase()}`,
         medicine_name: String(medicineName).trim(),
         generic_name: typeof genericName === "string" ? genericName.trim() : null,
         dosage_form: typeof dosageForm === "string" && dosageForm.trim() ? dosageForm.trim() : "Tablet",
@@ -159239,15 +159657,15 @@ var __filename = fileURLToPath(import.meta.url);
 var __dirname = path3.dirname(__filename);
 function createApp(authDeps) {
   ensureFirebaseAdminInitialized();
-  const app2 = (0, import_express17.default)();
+  const app2 = (0, import_express18.default)();
   app2.disable("x-powered-by");
   app2.set("trust proxy", 1);
   app2.use(requestIdMiddleware);
   app2.use(securityHeadersMiddleware);
   app2.use(corsMiddleware);
-  const smallJson = import_express17.default.json({ limit: "100kb" });
-  const imageUploadJson = import_express17.default.json({ limit: "8mb" });
-  const uploadJson = import_express17.default.json({ limit: "15mb" });
+  const smallJson = import_express18.default.json({ limit: "100kb" });
+  const imageUploadJson = import_express18.default.json({ limit: "8mb" });
+  const uploadJson = import_express18.default.json({ limit: "15mb" });
   const UPLOAD_PATH = new RegExp(
     "^/api/(platform/documents/upload|medical-records/upload|hospitals/[^/]+/branches/[^/]+/(pharmacy/prescriptions/upload|navigation/(floors|nodes)))/?$"
   );
@@ -159287,6 +159705,7 @@ function createApp(authDeps) {
   app2.use(createDiagnosticsRouter(auth));
   app2.use(createInvitesRouter(auth));
   app2.use(createFeaturesRouter(auth));
+  app2.use(createTourRouter(auth));
   app2.use(createMedicalRecordsRouter(auth));
   app2.use(createAiRouter(auth));
   app2.use("/api", (_req, res) => {
@@ -159308,7 +159727,7 @@ function attachProductionStatic(app2) {
     res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     next();
   });
-  app2.use(import_express17.default.static(distPath, { index: false, maxAge: "1h" }));
+  app2.use(import_express18.default.static(distPath, { index: false, maxAge: "1h" }));
   app2.get(["/control-center", "/control-center/*"], createControlCenterGate(), (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.sendFile(path3.join(distPath, "control-center.html"));

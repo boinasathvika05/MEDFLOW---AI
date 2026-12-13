@@ -51,6 +51,7 @@ export type AdminTab =
   | 'overview'
   | 'staff-invites'
   | 'hospital-media'
+  | 'virtual-tour'
   | 'diagnostics'
   | 'doctor-hours'
   | 'billing'
@@ -96,6 +97,7 @@ export type DoctorTab =
 
 export type PatientTab =
   | 'home'
+  | 'virtual-tour'
   | 'my-care'
   | 'hospital'
   | 'doctors'

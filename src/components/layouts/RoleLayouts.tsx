@@ -21,6 +21,7 @@ import {
   FileText,
   FlaskConical,
   ImagePlus,
+  Orbit,
   GitBranch,
   History,
   Home,
@@ -106,6 +107,7 @@ import {
 import { PatientPortal } from '../patient/PatientPortal';
 import { WorkspaceContextSwitcher } from '../common/WorkspaceContextSwitcher';
 import { t } from '../../i18n';
+import { VirtualTourBuilder } from '../tour/VirtualTourBuilder';
 
 interface NavGroup<T extends string> {
   label: string;
@@ -153,6 +155,7 @@ const ADMIN_NAV_GROUPS: NavGroup<AdminTab>[] = [
       { id: 'patient-requests', label: t("Patient Requests"), icon: UserCheck },
       { id: 'staff-invites', label: t("Staff Invites & Join"), icon: UserCheck },
       { id: 'hospital-media', label: t("Images & Add-ons"), icon: ImagePlus },
+      { id: 'virtual-tour', label: t("360° Virtual Tour"), icon: Orbit },
       { id: 'diagnostics', label: t("Diagnostic Reports"), icon: FlaskConical },
       { id: 'doctor-hours', label: t("Doctor Working Hours"), icon: Clock },
       { id: 'billing', label: t("Billing & Invoices"), icon: Receipt },
@@ -311,6 +314,7 @@ const PATIENT_NAV_GROUPS: NavGroup<PatientTab>[] = [
     label: t("Live Visit & Wayfinding"),
     items: [
       { id: 'queue', label: t("My Live Queue"), icon: Clock },
+      { id: 'virtual-tour', label: t("360° Virtual Tour"), icon: Orbit },
       { id: 'navigation', label: t("Hospital Navigation"), icon: Compass },
       { id: 'packages', label: t("Packages & Services"), icon: Package },
     ],
@@ -809,6 +813,8 @@ export const AdminLayout: React.FC = () => {
         return <StaffInvitesModule />;
       case 'hospital-media':
         return <HospitalMediaModule />;
+      case 'virtual-tour':
+        return <VirtualTourBuilder />;
       case 'diagnostics':
         return <DiagnosticsModule />;
       case 'doctor-hours':

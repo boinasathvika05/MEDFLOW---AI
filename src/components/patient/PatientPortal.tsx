@@ -33,6 +33,7 @@ import { MediFlowAssistant } from '../assistant/MediFlowAssistant';
 import { PatientLiveQueueTracker } from './PatientLiveQueueTracker';
 import { PatientPromotionsSection } from './PatientPromotionsSection';
 import { WeekStrip } from '../ui/WeekStrip';
+import { VirtualTourViewer } from '../tour/VirtualTourViewer';
 import { t } from '../../i18n';
 
 interface PatientPortalProps {
@@ -173,6 +174,10 @@ export const PatientPortal: React.FC<PatientPortalProps> = ({ activeTab, onNavig
   // --- TAB ROUTING ---
   if (activeTab === 'my-care') {
     return <PatientCareModule />;
+  }
+
+  if (activeTab === 'virtual-tour') {
+    return <VirtualTourViewer onNavigate={navigateWithDestination} />;
   }
 
   if (activeTab === 'navigation') {

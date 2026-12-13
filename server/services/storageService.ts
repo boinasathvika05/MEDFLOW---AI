@@ -8,6 +8,7 @@ export type PrivateBucketName =
   | 'private-medical-records'
   | 'private-prescriptions'
   | 'hospital-assets'
+  | 'hospital-tours'
   | 'patient-avatars';
 
 export interface BucketSpec {
@@ -41,6 +42,12 @@ export const REQUIRED_STORAGE_BUCKETS: BucketSpec[] = [
     public: false,
     fileSizeLimit: 5 * 1024 * 1024, // 5 MB
     allowedMimeTypes: ['image/jpeg', 'image/png'],
+  },
+  {
+    id: 'hospital-tours',
+    public: false,
+    fileSizeLimit: 25 * 1024 * 1024, // 25 MB (360 degree panoramas)
+    allowedMimeTypes: ['image/jpeg', 'image/webp'],
   },
   {
     id: 'patient-avatars',
@@ -417,4 +424,35 @@ export async function revokePrivateDocument(params: {
   if (!sb || !scopeCheck.ok) return false;
   const { error } = await sb.storage.from(params.bucket).remove([scopeCheck.cleanPath]);
   return !error;
+}
+
+/**
+ * Issues a one-time signed upload target so large files (360 degree panoramas) go straight from the
+ * browser to private storage and never through the 4.5 MB serverless request body limit.
+ */
+export async function createPrivateSignedUploadTarget(params: {
+  bucket: PrivateBucketName;
+  storagePath: string;
+  expectedPrefix: string;
+}): Promise<{ ok: true; path: string; token: string } | { ok: false; status: number; error: string }> {
+  const sb = getSupabaseServerClient();
+  if (!sb) return { ok: false, status: 503, error: 'Permanent Supabase Storage is not configured.' };
+  const scope = verifyStoragePathScope(params.storagePath, params.expectedPrefix);
+  if (!scope.ok) return { ok: false, status: 403, error: scope.error };
+  const { data, error } = await sb.storage.from(params.bucket).createSignedUploadUrl(scope.cleanPath);
+  if (error || !data?.token) {
+    return { ok: false, status: 502, error: `Failed to issue signed upload target: ${error?.message || 'unknown error'}` };
+  }
+  return { ok: true, path: scope.cleanPath, token: data.token };
+}
+
+/** True when an object exists at the path (used to confirm a direct upload really happened). */
+export async function privateObjectExists(bucket: PrivateBucketName, storagePath: string): Promise<boolean> {
+  const sb = getSupabaseServerClient();
+  if (!sb) return false;
+  const idx = storagePath.lastIndexOf('/');
+  const dir = storagePath.slice(0, idx);
+  const name = storagePath.slice(idx + 1);
+  const { data } = await sb.storage.from(bucket).list(dir, { search: name, limit: 5 });
+  return Boolean(data?.some((o) => o.name === name));
 }

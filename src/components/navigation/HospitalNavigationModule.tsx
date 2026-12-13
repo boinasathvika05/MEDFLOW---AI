@@ -177,7 +177,11 @@ export const HospitalNavigationModule: React.FC<HospitalNavigationModuleProps> =
         setStartNodeId(
           nodes.find((n) => n.locationType === 'ENTRANCE')?.nodeId ?? nodes[0]?.nodeId ?? ''
         );
-        setEndNodeId(nodes[nodes.length - 1]?.nodeId ?? '');
+        setEndNodeId(
+          (initialDestinationId && nodes.find((n) => n.nodeId === initialDestinationId)?.nodeId) ||
+            nodes[nodes.length - 1]?.nodeId ||
+            ''
+        );
       }
     };
     load();

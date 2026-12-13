@@ -16,6 +16,7 @@ import { buildDiagnosticReportBundle, flagForResult } from '../server/services/f
 import { ABHA_ADDRESS_RE, ABHA_NUMBER_RE } from '../server/routes/diagnosticsRoutes';
 import { appointmentInstant, parseTimeSlot, planReminders, templateNameFor } from '../server/services/whatsappService';
 import { toE164 } from '../server/routes/featuresRoutes';
+import { validatePanoramaSize } from '../server/routes/tourRoutes';
 import { formatInviteCode, hashInviteCode, normalizeCode, normalizeContact, randomCode } from '../server/routes/invitesRoutes';
 import { lockedPortalForHost, roleAllowedOnLockedPortal } from '../src/utils/hostPortal';
 import { buildInvoiceHtml, buildPrescriptionHtml, escapeHtml } from '../src/utils/printDocs';
@@ -93,6 +94,15 @@ async function main() {
     assert.equal(escapeHtml(`<>&"'`), '&lt;&gt;&amp;&quot;&#39;');
   });
 
+  await test('panorama size rules: equirectangular 2:1 only, sane limits', () => {
+    assert.equal(validatePanoramaSize(6000, 3000), null);
+    assert.equal(validatePanoramaSize(8192, 4096), null);
+    assert.match(validatePanoramaSize(4000, 3000) ?? '', /2:1/);
+    assert.match(validatePanoramaSize(1000, 500) ?? '', /too small/);
+    assert.match(validatePanoramaSize(20000, 10000) ?? '', /too large/);
+    assert.match(validatePanoramaSize(6000.5, 3000) ?? '', /invalid/);
+  });
+
   await test('subdomain portals: patient.* and doctor.* lock the app to one role', () => {
     assert.equal(lockedPortalForHost('patient.example.com', ''), 'patient');
     assert.equal(lockedPortalForHost('doctor.example.com', ''), 'doctor');
@@ -143,7 +153,7 @@ async function main() {
   // Detach foreign keys to parent tables so we can test the guards in isolation.
   const fks = await pg.query<{ t: string; c: string }>(
     `select conrelid::regclass::text t, conname c from pg_constraint where contype='f' and conrelid::regclass::text in
-     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links','staff_invitations','hospital_join_settings','checkin_verifications','hospital_gallery_images','hospital_features','whatsapp_consents','reminder_queue') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports')`
+     ('doctor_attendance_logs','e_prescriptions','patient_document_requests','invoices','hospital_billing_profiles','diagnostic_reports','patient_abha_links','staff_invitations','hospital_join_settings','checkin_verifications','hospital_gallery_images','hospital_features','whatsapp_consents','reminder_queue','indoor_tour_assets','indoor_tour_scenes','indoor_tour_hotspots','indoor_floors','indoor_navigation_nodes') and confrelid::regclass::text not in ('e_prescriptions','invoices','diagnostic_reports','indoor_tour_assets','indoor_tour_scenes')`
   );
   for (const r of fks.rows) await pg.exec(`alter table ${r.t} drop constraint ${r.c}`);
 
@@ -291,6 +301,36 @@ async function main() {
     assert.equal(templateNameFor('te'), 'appointment_reminder_te');
   });
 
+  await test('virtual tour: 2:1 assets only, scene refs checked, hotspots limited, drafts default', async () => {
+    const F = U(60), N = U(61), OTHER_B = U(62);
+    await pg.exec(`insert into indoor_floors (id, hospital_id, branch_id, floor_number, floor_name, created_by_uid) values ('${F}','${H}','${B}',0,'Ground','u')`);
+    await pg.exec(`insert into indoor_navigation_nodes (id, hospital_id, branch_id, floor_id, x, y, location_name, location_type) values ('${N}','${H}','${B}','${F}',1,1,'Pharmacy','PHARMACY')`);
+    const asset = (id: string, w: number, h: number, mime = 'image/jpeg') => pg.exec(`insert into indoor_tour_assets (id, hospital_id, storage_path, content_type, width_px, height_px, uploaded_by_uid)
+      values ('${id}','${H}','${H}/virtual-tour/${B}/${id}.jpg','${mime}',${w},${h},'u')`);
+    await rejects(asset(U(70), 4000, 3000), /ck_tour_asset_equirect|check/i);
+    await rejects(asset(U(70), 1000, 500), /check/i);
+    await rejects(asset(U(70), 6000, 3000, 'image/png'), /check/i);
+    for (let i = 0; i < 14; i++) await asset(U(71 + i), 6000, 3000);
+    const scene = (id: string, asset_id: string, extra = '', floor = F, node = 'null') => pg.exec(`insert into indoor_tour_scenes (id, hospital_id, branch_id, floor_id, node_id, asset_id, title, created_by_uid)
+      values ('${id}','${H}','${B}','${floor}',${node},'${asset_id}','Reception','u')`);
+    await rejects(scene(U(90), U(71), '', U(99)), /Floor does not belong/);
+    await rejects(scene(U(90), U(71), '', F, `'${U(98)}'`), /Destination does not belong/);
+    await scene(U(90), U(71), '', F, `'${N}'`);
+    await scene(U(91), U(72));
+    const pub = await pg.query<{ published: boolean }>(`select published from indoor_tour_scenes where id='${U(90)}'`);
+    assert.equal(pub.rows[0].published, false);
+    await rejects(pg.exec(`update indoor_tour_scenes set branch_id='${OTHER_B}' where id='${U(90)}'`), /Floor does not belong/);
+    const hs = (to: string, yaw = 10) => pg.exec(`insert into indoor_tour_hotspots (hospital_id, from_scene_id, to_scene_id, yaw) values ('${H}','${U(90)}','${to}',${yaw})`);
+    await rejects(hs(U(90)), /ck_hotspot_not_self|check/i);
+    await rejects(hs(U(91), 400), /check/i);
+    await rejects(pg.exec(`insert into indoor_tour_hotspots (hospital_id, from_scene_id, to_scene_id, yaw) values ('${U(8)}','${U(90)}','${U(91)}',1)`), /foreign key|violates/i);
+    for (let i = 0; i < 12; i++) await hs(U(91), i);
+    await rejects(hs(U(91), 50), /at most 12/i);
+    await pg.exec(`delete from indoor_tour_scenes where id='${U(91)}'`);
+    const left = await pg.query<{ n: number }>(`select count(*)::int n from indoor_tour_hotspots where from_scene_id='${U(90)}'`);
+    assert.equal(left.rows[0].n, 0, 'hotspots pointing at a deleted scene are removed with it');
+  });
+
   await test('gallery limit, features default off, whatsapp consent + reminder queue rules', async () => {
     const img = (n: number) => pg.exec(`insert into hospital_gallery_images (hospital_id, storage_path, uploaded_by_uid) values ('${H}','${H}/gallery/${n}.png','u')`);
     for (let i = 0; i < 8; i++) await img(i);
@@ -313,7 +353,7 @@ async function main() {
   });
 
   await test('anon has no access; authenticated is read-only', async () => {
-    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links', 'staff_invitations', 'hospital_join_settings', 'hospital_gallery_images', 'hospital_features', 'whatsapp_consents', 'reminder_queue']) {
+    for (const t of ['doctor_attendance_logs', 'e_prescriptions', 'e_prescription_items', 'patient_document_requests', 'invoices', 'invoice_line_items', 'hospital_billing_profiles', 'diagnostic_reports', 'patient_abha_links', 'staff_invitations', 'hospital_join_settings', 'hospital_gallery_images', 'hospital_features', 'whatsapp_consents', 'reminder_queue', 'indoor_tour_assets', 'indoor_tour_scenes', 'indoor_tour_hotspots']) {
       const r = await pg.query<{ a: boolean; ai: boolean; ad: boolean; sd: boolean }>(
         `select has_table_privilege('anon','public.${t}','select') a,
                 has_table_privilege('authenticated','public.${t}','insert') ai,
@@ -321,7 +361,7 @@ async function main() {
                 has_table_privilege('service_role','public.${t}','delete') sd from (select 1) x`
       );
       // the gallery is the one table where the server may delete (owner removes an image)
-      assert.deepEqual(r.rows[0], { a: false, ai: false, ad: false, sd: t === 'hospital_gallery_images' }, t);
+      assert.deepEqual(r.rows[0], { a: false, ai: false, ad: false, sd: t === 'hospital_gallery_images' || t.startsWith('indoor_tour_') }, t);
       const rls = await pg.query<{ r: boolean }>(`select relrowsecurity r from pg_class where oid='public.${t}'::regclass`);
       assert.equal(rls.rows[0].r, true, `${t} RLS`);
     }
@@ -357,6 +397,9 @@ async function main() {
       ['POST', `/api/hospitals/${U(1)}/gallery`], ['GET', `/api/hospitals/${U(1)}/gallery`], ['DELETE', `/api/hospitals/${U(1)}/gallery/${U(7)}`],
       ['GET', `/api/patients/hospital-gallery/${U(1)}`], ['GET', `/api/hospitals/${U(1)}/features`], ['PUT', `/api/platform/hospitals/${U(1)}/features`],
       ['GET', '/api/patients/me/whatsapp'], ['PUT', '/api/patients/me/whatsapp'], ['GET', `${b}/reminders`],
+      ['GET', `${b}/tour`], ['GET', `${b}/tour/admin`], ['POST', `${b}/tour/upload-target`], ['POST', `${b}/tour/scenes`], ['PATCH', `${b}/tour/scenes/${U(7)}`],
+      ['DELETE', `${b}/tour/scenes/${U(7)}`], ['POST', `${b}/tour/scenes/${U(7)}/replace-image`], ['POST', `${b}/tour/hotspots`], ['DELETE', `${b}/tour/hotspots/${U(7)}`],
+      ['GET', `${b}/tour/scenes/${U(7)}/image`], ['GET', `${b}/tour/admin/scenes/${U(7)}/image`],
       ['GET', '/api/internal/reminders/process'], ['POST', '/api/internal/reminders/process'], ['GET', `/api/hospitals/${U(1)}/analytics/export`], ['GET', `${b}/appointments/${U(7)}/checkin-verification`], ['POST', `${b}/appointments/${U(7)}/checkin-verification`],
     ];
     for (const [m, u] of routes) {

@@ -1,8 +1,15 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, type ApiResponse } from './apiClient';
 import type { PrintSeller } from '../utils/printDocs';
 
 const b = (h: string, br: string) => `/api/hospitals/${h}/branches/${br}`;
 const post = <T = unknown>(url: string, body: unknown = {}) => apiFetch<T>(url, { method: 'POST', body: JSON.stringify(body) });
+
+/** Unwrap an ApiResponse: return data, or throw with the server's message. */
+const un = async <T>(p: Promise<ApiResponse<T>>): Promise<T> => {
+  const r = await p;
+  if (!r.ok) throw new Error(r.error || 'Request failed. Please try again.');
+  return r.data as T;
+};
 
 export interface AttendanceSession { id: string; clock_in_at: string; clock_out_at: string | null; note: string | null }
 export interface AttendanceDoctorRow { doctorId: string; name: string; specialization: string; sessions: number; minutes: number; clockedIn: boolean }
@@ -53,6 +60,13 @@ export interface CheckinSummary {
 export interface GalleryImage { id: string; url: string; caption: string | null }
 export interface HospitalFeatureState { analyticsAddon: boolean; whatsappReminders: boolean; whatsappConfigured?: boolean }
 export interface WhatsAppPref { consent: boolean; phone: string | null; language: 'en' | 'te' | 'hi' }
+export interface TourFloor { id: string; floor_number: number; floor_name: string }
+export interface TourScene { id: string; floor_id: string; node_id: string | null; title: string; description: string | null; initial_yaw: number; sort_order?: number; published?: boolean }
+export interface TourHotspot { id: string; from_scene_id: string; to_scene_id: string; yaw: number; pitch: number; label: string | null }
+export interface TourDestination { id: string; location_name: string; location_type: string; floor_id: string }
+export interface TourViewerData { floors: TourFloor[]; scenes: TourScene[]; hotspots: TourHotspot[]; destinations: TourDestination[] }
+export interface TourAdminData { floors: TourFloor[]; nodes: TourDestination[]; scenes: TourScene[]; hotspots: TourHotspot[] }
+export interface TourAssetInput { storagePath: string; contentType: 'image/jpeg' | 'image/webp'; widthPx: number; heightPx: number; sizeBytes?: number }
 export interface ReminderRow { id: string; kind: string; status: string; send_after: string; sent_at: string | null; attempts: number; last_error: string | null }
 
 export const careApi = {
@@ -67,6 +81,21 @@ export const careApi = {
   myWhatsApp: () => apiFetch<WhatsAppPref>('/api/patients/me/whatsapp'),
   saveMyWhatsApp: (body: { consent: boolean; phone: string; language: 'en' | 'te' | 'hi' }) =>
     apiFetch<WhatsAppPref>('/api/patients/me/whatsapp', { method: 'PUT', body: JSON.stringify(body) }),
+  tour: (h: string, br: string) => un(apiFetch<TourViewerData>(`${b(h, br)}/tour`)),
+  tourSceneImage: (h: string, br: string, id: string) => un(apiFetch<{ url: string }>(`${b(h, br)}/tour/scenes/${id}/image`)),
+  tourAdmin: (h: string, br: string) => un(apiFetch<TourAdminData>(`${b(h, br)}/tour/admin`)),
+  tourAdminSceneImage: (h: string, br: string, id: string) => un(apiFetch<{ url: string }>(`${b(h, br)}/tour/admin/scenes/${id}/image`)),
+  tourUploadTarget: (h: string, br: string, contentType: 'image/jpeg' | 'image/webp') =>
+    un(post<{ bucket: string; path: string; token: string }>(`${b(h, br)}/tour/upload-target`, { contentType })),
+  tourCreateScene: (h: string, br: string, body: TourAssetInput & { floorId: string; nodeId?: string | null; title: string; description?: string; initialYaw?: number }) =>
+    un(post<{ id: string }>(`${b(h, br)}/tour/scenes`, body)),
+  tourUpdateScene: (h: string, br: string, id: string, body: Partial<{ title: string; description: string | null; floorId: string; nodeId: string | null; initialYaw: number; sortOrder: number; published: boolean }>) =>
+    un(apiFetch(`${b(h, br)}/tour/scenes/${id}`, { method: 'PATCH', body: JSON.stringify(body) })),
+  tourReplaceImage: (h: string, br: string, id: string, body: TourAssetInput) => un(post(`${b(h, br)}/tour/scenes/${id}/replace-image`, body)),
+  tourDeleteScene: (h: string, br: string, id: string) => un(apiFetch(`${b(h, br)}/tour/scenes/${id}`, { method: 'DELETE' })),
+  tourAddHotspot: (h: string, br: string, body: { fromSceneId: string; toSceneId: string; yaw: number; pitch: number; label?: string }) =>
+    un(post<{ id: string }>(`${b(h, br)}/tour/hotspots`, body)),
+  tourDeleteHotspot: (h: string, br: string, id: string) => un(apiFetch(`${b(h, br)}/tour/hotspots/${id}`, { method: 'DELETE' })),
   reminders: (h: string, br: string) => apiFetch<{ reminders: ReminderRow[] }>(`${b(h, br)}/reminders`),
   listInvites: (h: string) => apiFetch<{ invitations: InviteRow[] }>(`/api/hospitals/${h}/invitations`),
   createInvite: (h: string, body: { role: string; branchId?: string; inviteeName: string; inviteeContact?: string }) =>
