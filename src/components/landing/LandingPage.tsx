@@ -37,6 +37,7 @@ import { PRIMARY_DEMO_ACCOUNTS_BY_ROLE } from '../../data/demoAccounts';
 import { useDemoAccountLogin } from '../demo/DemoWorkflowBar';
 import { UserRole } from '../../types/mediflow';
 import { t } from '../../i18n';
+import { TrustStrip, PlatformHighlights, SecurityBand } from './LandingExtras';
 
 export type PortalTarget =
   | 'super-admin-login'
@@ -441,6 +442,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
           </div>
         </section>
 
+        <TrustStrip />
+
         {/* 3. PRODUCT EXPERIENCE */}
         <section id="product" className="py-20 sm:py-24 bg-white border-y border-slate-200/70">
           <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
@@ -639,6 +642,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
         </section>
 
         {/* 7. FINAL CTA */}
+        <PlatformHighlights />
+        <SecurityBand />
+
         <section className="pb-20 sm:pb-24 px-5 sm:px-8 bg-[#F8FAFC]">
           <div className="max-w-[1200px] mx-auto">
             <div className="relative overflow-hidden rounded-3xl mf-glass-banner px-8 py-14 sm:px-14 sm:py-20 text-center">

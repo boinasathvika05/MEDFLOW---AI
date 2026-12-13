@@ -33,6 +33,20 @@ export async function loadLocale(lang: Lang = detectLang()): Promise<void> {
   } catch {
     /* non-browser */
   }
+  if (lang !== 'en') {
+    // Inter has no Telugu/Devanagari glyphs; load a proper script font only when needed.
+    try {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href =
+        lang === 'te'
+          ? 'https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap'
+          : 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap';
+      document.head.appendChild(link);
+    } catch {
+      /* non-browser */
+    }
+  }
   if (lang === 'te') dict = (await import('./locales/te')).default;
   else if (lang === 'hi') dict = (await import('./locales/hi')).default;
   else dict = {};

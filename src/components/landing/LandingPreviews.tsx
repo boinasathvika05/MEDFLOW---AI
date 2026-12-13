@@ -118,7 +118,7 @@ export const HeroDashboardPreview: React.FC = () => {
         {/* Active Clinician Row & Key Counters */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <div className="text-xs font-medium text-[#0D9488]">
+            <div className="text-xs font-medium text-[#2584F0]">
               {current.label} · {current.room}
             </div>
             <div className="text-base font-display font-bold text-[#102A43] mt-0.5">
@@ -129,7 +129,7 @@ export const HeroDashboardPreview: React.FC = () => {
           <div className="flex items-center gap-5">
             <div>
               <div className="text-[11px] text-[#64748B]">{t("Now Serving")}</div>
-              <div className="text-lg font-mono font-bold text-[#0D9488] tabular-nums">
+              <div className="text-lg font-mono font-bold text-[#2584F0] tabular-nums">
                 {current.serving}
               </div>
             </div>
@@ -172,7 +172,7 @@ export const HeroDashboardPreview: React.FC = () => {
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`font-mono font-bold tabular-nums ${
-                          isActive ? 'text-[#0D9488]' : 'text-[#102A43]'
+                          isActive ? 'text-[#2584F0]' : 'text-[#102A43]'
                         }`}
                       >
                         {item.token}
@@ -183,7 +183,7 @@ export const HeroDashboardPreview: React.FC = () => {
                       <span
                         className={`text-[11px] font-semibold ${
                           isActive
-                            ? 'text-[#0D9488]'
+                            ? 'text-[#2584F0]'
                             : isNext
                               ? 'text-[#102A43]'
                               : 'text-[#64748B]'
@@ -208,14 +208,14 @@ export const HeroDashboardPreview: React.FC = () => {
                 <span className="text-[11px] font-semibold text-[#102A43]">
                   {t("Hourly Appointments")}
                 </span>
-                <Calendar className="w-3.5 h-3.5 text-[#0D9488]" />
+                <Calendar className="w-3.5 h-3.5 text-[#2584F0]" />
               </div>
               <div className="flex items-end justify-between gap-2 h-20 pt-2">
                 {current.hourlyFlow.map((val, idx) => (
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                     <div
                       className={`w-full rounded-t-md transition-all duration-300 ${
-                        idx === 2 ? 'bg-[#0D9488]' : 'bg-[#102A43]/15'
+                        idx === 2 ? 'bg-[#2584F0]' : 'bg-[#102A43]/15'
                       }`}
                       style={{ height: `${val}%` }}
                     />
@@ -289,7 +289,7 @@ export const AdminPreviewCard: React.FC = () => (
           </div>
           <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#0D9488]"
+              className="h-full rounded-full bg-[#2584F0]"
               style={{ width: `${row.pct}%` }}
             />
           </div>
@@ -303,7 +303,7 @@ export const DoctorPreviewCard: React.FC = () => (
   <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 p-4 space-y-3.5">
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
-        <span className="w-7 h-7 rounded-lg bg-[#CCFBF1] text-[#0D9488] flex items-center justify-center">
+        <span className="w-7 h-7 rounded-lg bg-[#CCFBF1] text-[#2584F0] flex items-center justify-center">
           <Stethoscope className="w-3.5 h-3.5" />
         </span>
         <div>
@@ -311,7 +311,7 @@ export const DoctorPreviewCard: React.FC = () => (
           <div className="text-[10px] text-[#64748B]">{t("Room OPD-204")}</div>
         </div>
       </div>
-      <span className="font-mono text-sm font-bold text-[#0D9488] tabular-nums">#024</span>
+      <span className="font-mono text-sm font-bold text-[#2584F0] tabular-nums">#024</span>
     </div>
 
     <div className="rounded-lg bg-white border border-slate-200/70 p-3 flex items-center justify-between gap-2">
@@ -319,7 +319,7 @@ export const DoctorPreviewCard: React.FC = () => (
         <div className="text-xs font-semibold text-[#102A43]">{t("Next Eligible Patient")}</div>
         <div className="text-[11px] text-[#64748B] mt-0.5">{t("Token #025 · Checked In")}</div>
       </div>
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0D9488] text-white text-[11px] font-semibold">
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#2584F0] text-white text-[11px] font-semibold">
         <CheckCircle2 className="w-3 h-3" />
         {t("Complete")}
       </span>
@@ -328,13 +328,13 @@ export const DoctorPreviewCard: React.FC = () => (
     <div className="grid grid-cols-2 gap-2 text-[11px]">
       <div className="rounded-lg bg-white border border-slate-200/70 px-3 py-2 flex items-center justify-between">
         <span className="text-[#64748B] flex items-center gap-1">
-          <Users className="w-3 h-3 text-[#0D9488]" /> {t("Waiting")}
+          <Users className="w-3 h-3 text-[#2584F0]" /> {t("Waiting")}
         </span>
         <span className="font-mono font-bold text-[#102A43] tabular-nums">5</span>
       </div>
       <div className="rounded-lg bg-white border border-slate-200/70 px-3 py-2 flex items-center justify-between">
         <span className="text-[#64748B] flex items-center gap-1">
-          <Clock className="w-3 h-3 text-[#0D9488]" /> {t("Avg Slot")}
+          <Clock className="w-3 h-3 text-[#2584F0]" /> {t("Avg Slot")}
         </span>
         <span className="font-mono font-bold text-[#102A43] tabular-nums">15m</span>
       </div>
@@ -343,17 +343,17 @@ export const DoctorPreviewCard: React.FC = () => (
 );
 
 export const PatientPreviewCard: React.FC = () => (
-  <div className="rounded-xl bg-gradient-to-b from-[#CCFBF1]/45 to-white border border-teal-200/70 p-4 space-y-3.5">
+  <div className="rounded-xl bg-gradient-to-b from-[#CCFBF1]/45 to-white border border-sky-200/70 p-4 space-y-3.5">
     <div className="flex items-center justify-between">
       <div>
-        <div className="text-[10px] font-semibold text-[#0D9488]">{t("Your Live Token")}</div>
+        <div className="text-[10px] font-semibold text-[#2584F0]">{t("Your Live Token")}</div>
         <div className="text-2xl font-mono font-bold text-[#102A43] tabular-nums leading-tight">
           #026
         </div>
       </div>
       <div className="text-right">
         <div className="text-[10px] text-[#64748B]">{t("Est. Wait")}</div>
-        <div className="text-sm font-mono font-bold text-[#0D9488] tabular-nums">{t("~15 min")}</div>
+        <div className="text-sm font-mono font-bold text-[#2584F0] tabular-nums">{t("~15 min")}</div>
       </div>
     </div>
 
@@ -363,17 +363,17 @@ export const PatientPreviewCard: React.FC = () => (
         <span className="font-medium text-[#102A43]">{t("Approaching")}</span>
       </div>
       <div className="h-2 rounded-full bg-slate-200/80 overflow-hidden">
-        <div className="h-full w-3/4 rounded-full bg-[#0D9488]" />
+        <div className="h-full w-3/4 rounded-full bg-[#2584F0]" />
       </div>
     </div>
 
     <div className="flex items-center justify-between pt-1 text-[11px] text-[#102A43]">
       <span className="inline-flex items-center gap-1 font-medium">
-        <Bell className="w-3.5 h-3.5 text-[#0D9488]" />
+        <Bell className="w-3.5 h-3.5 text-[#2584F0]" />
         {t("Turn Alert Active")}
       </span>
       <span className="inline-flex items-center gap-1 text-[#64748B]">
-        <MapPin className="w-3.5 h-3.5 text-[#0D9488]" />
+        <MapPin className="w-3.5 h-3.5 text-[#2584F0]" />
         {t("Floor 2 · OPD 204")}
       </span>
     </div>

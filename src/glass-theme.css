@@ -343,3 +343,54 @@ table tbody tr:hover {
     transition: none !important;
   }
 }
+
+/* ---------- One brand colour: legacy green utilities follow the blue glass theme ----------
+   Older screens used a green brand (#0F7655 / #0B5D43) and green-tinted greys, which showed up as
+   mixed green and blue fields and buttons. These rules map them onto the blue palette.
+   Semantic status colours (emerald/green "approved", red "error", amber "warning") are untouched. */
+.bg-\[\#0F7655\],
+.bg-\[\#0B5D43\],
+.hover\:bg-\[\#0B5D43\]:hover,
+.hover\:bg-\[\#0F7655\]:hover {
+  background-image: linear-gradient(135deg, #3b9eff 0%, #2584f0 52%, #1d6fe0 100%) !important;
+  background-color: #2584f0 !important;
+  color: #fff;
+}
+.text-\[\#0F7655\],
+.text-\[\#0B5D43\],
+.hover\:text-\[\#0F7655\]:hover,
+.hover\:text-\[\#0B5D43\]:hover {
+  color: var(--glass-blue-600) !important;
+}
+.border-\[\#0F7655\],
+.focus\:border-\[\#0F7655\]:focus,
+.hover\:border-\[\#0F7655\]:hover {
+  border-color: var(--glass-blue-600) !important;
+}
+.border-\[\#DCE5E0\],
+.border-\[\#E2EBE6\] {
+  border-color: var(--glass-edge) !important;
+}
+.bg-\[\#F6F9F7\],
+.bg-\[\#FAFDFB\],
+.bg-\[\#F1F6F3\],
+.bg-\[\#F0F7F4\],
+.bg-\[\#E7F4EE\],
+.bg-\[\#E8F5EF\] {
+  background-color: var(--glass-sky-50) !important;
+}
+.accent-\[\#0F7655\] { accent-color: var(--glass-blue-600); }
+.border-\[\#D4DFD9\],
+.border-\[\#E5ECE8\],
+.border-\[\#E2EAE6\],
+.border-\[\#E8EFEA\] {
+  border-color: var(--glass-edge) !important;
+}
+.bg-\[\#ECF6F2\],
+.bg-\[\#DDF0E8\] {
+  background-color: var(--glass-sky-100) !important;
+}
+.text-\[\#10211B\] { color: var(--glass-ink) !important; }
+.text-\[\#546860\],
+.text-\[\#647870\],
+.text-\[\#3C5048\] { color: var(--glass-ink-soft) !important; }
