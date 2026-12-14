@@ -134,14 +134,23 @@ const MediFlowRouter: React.FC = () => {
   return <PatientLayout />;
 };
 
+/** Language picker for the landing/login screens only; signed-in portals have it in the sidebar. */
+function SignedOutLanguagePicker() {
+  const { session } = useMediFlow();
+  if (session) return null;
+  return (
+    <div style={{ position: 'fixed', top: 8, right: 8, zIndex: 70, opacity: 0.92 }}>
+      <LanguageSwitcher className="mf-input text-xs" />
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <MediFlowProvider>
       <MediFlowRouter />
       <DemoWorkflowBar />
-      <div style={{ position: 'fixed', top: 8, right: 8, zIndex: 70, opacity: 0.92 }}>
-        <LanguageSwitcher className="mf-input text-xs" />
-      </div>
+      <SignedOutLanguagePicker />
       <ToastStack />
     </MediFlowProvider>
   );

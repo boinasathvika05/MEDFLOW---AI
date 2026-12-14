@@ -183,7 +183,7 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{inviteNotice}</span>
       </div>
-    ) : authNotice ? (
+    ) : authNotice && (!initialPortal || initialPortal === view) ? (
       <div className="p-3 text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-xl flex items-start gap-2">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{authNotice}</span>

@@ -1012,7 +1012,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const notifyToast = (title: string, tone: ToastMessage['tone'] = 'success') => {
     const id = makeId('toast');
-    setToasts((prev) => [...prev.slice(-3), { id, title, tone }]);
+    setToasts((prev) => [...prev.filter((x) => x.title !== title).slice(-2), { id, title, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);

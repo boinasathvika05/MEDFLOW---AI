@@ -107,6 +107,7 @@ import {
 import { PatientPortal } from '../patient/PatientPortal';
 import { WorkspaceContextSwitcher } from '../common/WorkspaceContextSwitcher';
 import { t } from '../../i18n';
+import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { VirtualTourBuilder } from '../tour/VirtualTourBuilder';
 
 interface NavGroup<T extends string> {
@@ -602,6 +603,7 @@ function PortalShell<T extends string>({
             </div>
           </div>
         )}
+        {!collapsed && <LanguageSwitcher className="mf-input text-xs w-full mb-2" />}
         <button
           type="button"
           onClick={onLogout}
@@ -641,7 +643,7 @@ function PortalShell<T extends string>({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="w-72 max-w-[85vw] h-full shadow-2xl"
+              className="wt-drawer w-72 max-w-[85vw] h-full shadow-2xl"
             >
               {renderSidebar(false, true)}
             </motion.div>

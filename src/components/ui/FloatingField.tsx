@@ -74,7 +74,7 @@ export const FloatingField: React.FC<Props> = ({
                 ? 'text-[#2563EB]'
                 : dark
                   ? 'text-slate-400'
-                  : 'text-slate-500'
+                  : 'wt-ff-label text-slate-500'
           }`}
         >
           {label}
@@ -108,7 +108,7 @@ export const FloatingField: React.FC<Props> = ({
           }}
           // border/ring are drawn by the wrapper, so neutralise the global focus glow here
           style={{ boxShadow: 'none', animation: 'none', borderColor: 'transparent' }}
-          className={`w-full bg-transparent rounded-xl px-3.5 pt-5 pb-1.5 text-sm outline-none ${
+          className={`wt-ff ${lifted ? '' : 'wt-ff-hide'} w-full bg-transparent rounded-xl px-3.5 pt-5 pb-1.5 text-sm outline-none ${
             isPassword ? 'pr-11' : ''
           } ${dark ? 'text-white placeholder:text-slate-500' : 'text-[#0F172A] placeholder:text-slate-400'} ${
             lifted ? '' : 'placeholder:text-transparent'
