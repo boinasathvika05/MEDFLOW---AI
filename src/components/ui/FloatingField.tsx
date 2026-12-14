@@ -65,7 +65,7 @@ export const FloatingField: React.FC<Props> = ({
       >
         <label
           htmlFor={fieldId}
-          className={`absolute left-3.5 pointer-events-none origin-left transition-all duration-200 ease-[var(--ease-mf-out)] ${
+          className={`absolute z-[2] left-3.5 pointer-events-none origin-left transition-all duration-200 ease-[var(--ease-mf-out)] ${
             lifted ? 'top-1.5 text-[10px] font-semibold tracking-wide' : 'top-1/2 -translate-y-1/2 text-sm'
           } ${
             invalid

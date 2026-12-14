@@ -400,3 +400,4 @@ input.wt-ff-hide::placeholder { color: transparent !important; }
 /* Mobile drawer must be fully opaque so page content never shows through. */
 .wt-drawer, .wt-drawer > div { background: #ffffff !important; background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 label.wt-ff-label { color: #475569 !important; }
+body:has([data-wt-landing]) .wt-legal-strip { display: none; }

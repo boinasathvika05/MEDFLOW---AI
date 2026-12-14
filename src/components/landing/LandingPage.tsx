@@ -160,7 +160,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onSelectPortal }) => {
   };
 
   return (
-    <div className="min-h-screen mf-canvas text-[#0F172A] flex flex-col">
+    <div data-wt-landing className="min-h-screen mf-canvas text-[#0F172A] flex flex-col">
       {/* 1. NAVIGATION */}
       <header className="sticky top-0 z-40 mf-glass-light border-x-0 border-t-0">
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">

@@ -41,6 +41,7 @@ import { DEMO_ACCOUNTS, DEMO_DOCTOR_INVITE_TOKEN } from '../../data/demoAccounts
 import { LandingPage, PortalTarget } from '../landing/LandingPage';
 import { HospitalRegistrationPage } from '../onboarding/HospitalRegistrationPage';
 import { t } from '../../i18n';
+import { LegalStrip } from '../ui/LegalLinks';
 
 type AuthView = 'landing' | PortalTarget;
 
@@ -51,7 +52,7 @@ export interface AuthFlowProps {
 
 const PHONE_RECAPTCHA_ID = 'mediflow-firebase-phone-recaptcha';
 
-export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice }) => {
+const AuthFlowInner: React.FC<AuthFlowProps> = ({ initialPortal, authNotice }) => {
   const {
     state,
     isDemoMode,
@@ -1290,3 +1291,10 @@ export const AuthFlow: React.FC<AuthFlowProps> = ({ initialPortal, authNotice })
     </div>
   );
 };
+
+export const AuthFlow: React.FC<AuthFlowProps> = (props) => (
+  <>
+    <AuthFlowInner {...props} />
+    <LegalStrip />
+  </>
+);

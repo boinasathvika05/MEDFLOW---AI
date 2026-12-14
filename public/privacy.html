@@ -1,15 +1,86 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Privacy Policy | Waitless Turn</title><meta name="robots" content="index,follow">
-<style>body{font-family:Arial,Helvetica,sans-serif;max-width:760px;margin:0 auto;padding:32px 20px;color:#0f172a;line-height:1.6}
-h1{font-size:26px}h2{font-size:18px;margin-top:28px}.draft{background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:12px;font-size:14px}
-a{color:#2563eb}</style></head><body>
-<p><a href="/">&larr; Waitless Turn</a></p><h1>Privacy Policy</h1>
-<p class="draft"><b>Draft template.</b> This text must be reviewed and completed by a qualified lawyer before real patients use the service. Replace every item in [square brackets].</p>
-<p>Last updated: [date]. Operator: [legal entity name and address]. Contact: [email].</p>
-<h2>1. What we collect</h2><p>Account details (name, email, phone), the hospital you register with, appointment and queue activity, and medical documents, prescriptions and bills that you or your hospital add to your record.</p>
-<h2>2. Why we use it</h2><p>To run hospital queues and appointments, let your doctors and the hospital front desk care for you, issue prescriptions and invoices, and keep the service secure.</p>
-<h2>3. Who can see it</h2><p>Only you and staff of the hospital that you are registered with, limited to their role and branch. Medical documents need your approval before a doctor can open them. Platform staff do not browse patient records. Access is logged.</p>
-<h2>4. Storage and security</h2><p>Data is stored with our cloud providers [list: database, hosting, authentication, email]. Files are kept in private storage and shared through short-lived links. Access is controlled by sign-in, role and branch checks, and sensitive actions are recorded in an audit log.</p>
-<h2>5. Your choices</h2><p>You can ask to see, correct or delete your data, and withdraw consent, by writing to [email]. Some medical records must be kept for a period required by law: [retention period].</p>
-<h2>6. Children and emergencies</h2><p>[Describe how guardians register minors.] This service is not for emergencies; call your local emergency number.</p>
-<h2>7. Changes and grievances</h2><p>We will post changes here. Grievance officer: [name, email].</p></body></html>
+<style>
+:root{color-scheme:light}
+body{font-family:"DM Sans",Arial,Helvetica,sans-serif;max-width:780px;margin:0 auto;padding:28px 20px 64px;color:#0f172a;line-height:1.65;background:#f8fafc}
+h1{font-size:28px;margin:8px 0 4px}h2{font-size:18px;margin:30px 0 8px;color:#1d4ed8}h3{font-size:15px;margin:16px 0 4px}
+p,li{font-size:15px}ul{padding-left:20px}a{color:#2563eb}
+.meta{color:#475569;font-size:14px}
+.todo{background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:12px 14px;font-size:14px;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;vertical-align:top}th{background:#e2e8f0}
+.nav{font-size:14px}
+</style></head><body>
+<p class="nav"><a href="/">&larr; Waitless Turn</a> &nbsp;·&nbsp; <a href="/terms.html">Terms of Service</a></p>
+<h1>Privacy Policy</h1>
+<p class="meta">Waitless Turn — hospital queue, appointment and outpatient operations platform. Last updated: 14 December 2026.</p>
+
+<p class="todo"><b>Before launch:</b> replace each [item in square brackets] below (operator name and address, contact email, grievance officer, retention period) and have a qualified lawyer review this policy for your hospitals and your Play Store listing. Then delete this box.</p>
+
+<p>This policy explains what personal data Waitless Turn handles, why, who can see it, and the choices you have. It applies to the patient, doctor, receptionist, pharmacist and laboratory, hospital administrator and platform administrator portals, and to the Android app that opens them. The hospital you register with decides why your health data is collected for your care; Waitless Turn provides the software that processes it on the hospital's behalf. The operator of the platform is [legal entity name and registered address]. Contact: [privacy contact email].</p>
+
+<h2>1. Data we handle</h2>
+<table>
+<tr><th>Who</th><th>Data</th></tr>
+<tr><td>Patients</td><td>Name, phone, email, date of birth, gender, preferred language, emergency contact; the hospitals you registered with and your hospital ID (MRN); appointments, queue tokens and visit history; prescriptions, diagnostic reports, bills and medical documents added by you or your hospital; notification and consent choices; optional ABHA link if you add one.</td></tr>
+<tr><td>Hospital staff</td><td>Name, work email, role, branch, licence or staff details entered by the hospital; sign-in and attendance records; actions you take in the app (audit log).</td></tr>
+<tr><td>Everyone</td><td>Sign-in method and security details (for example multi-factor sign-in), device and browser information, IP address, and login history, used to keep accounts safe.</td></tr>
+</table>
+<p>Some sensitive fields, such as phone numbers and national IDs, are stored encrypted. We do not sell personal data and we do not show advertising.</p>
+
+<h2>2. Why we use it</h2>
+<ul>
+<li>To run hospital queues and appointments, send turn alerts, and guide you inside the hospital.</li>
+<li>To let your doctors, the front desk, the pharmacy and the laboratory care for you, issue prescriptions, reports and invoices.</li>
+<li>To secure the service: verify who is signing in, prevent misuse, and keep an audit trail of sensitive actions.</li>
+<li>To send service messages you have agreed to, such as appointment reminders.</li>
+<li>To answer your questions with the optional AI assistant.</li>
+</ul>
+
+<h2>3. Who can see your data</h2>
+<ul>
+<li><b>You</b> see your own record.</li>
+<li><b>Hospital staff</b> see only what their role and branch need. Receptionists and doctors can see patients registered at their hospital. A doctor can open your medical documents only after you approve the request.</li>
+<li><b>Other patients</b> never see your name or details. The live queue shows other people only as anonymous token numbers.</li>
+<li><b>Platform administrators</b> manage hospitals and accounts and do not browse patient records.</li>
+<li>Every access to sensitive data is recorded in an audit log.</li>
+</ul>
+
+<h2>4. Service providers we use</h2>
+<p>We share data only with providers that run the service for us, and only what they need:</p>
+<table>
+<tr><th>Provider</th><th>Purpose</th></tr>
+<tr><td>Google Firebase</td><td>Sign-in (including Google sign-in and multi-factor), app integrity checks, reCAPTCHA</td></tr>
+<tr><td>Supabase (PostgreSQL and file storage)</td><td>Database and private file storage; files are shared only through short-lived links</td></tr>
+<tr><td>Vercel</td><td>Hosting of the website and API</td></tr>
+<tr><td>Resend</td><td>Account and security emails, such as staff invitations</td></tr>
+<tr><td>Google Gemini</td><td>The optional AI assistant: the messages you type to the assistant are sent to Google's Gemini service to produce an answer. Do not type information you do not want processed this way.</td></tr>
+<tr><td>Meta WhatsApp Business (optional)</td><td>Appointment reminders, only if your hospital has switched this on and you have agreed to receive them</td></tr>
+</table>
+<p>These providers may process data on servers outside India. We may also disclose data when the law requires it, or to protect someone's safety.</p>
+
+<h2>5. Security</h2>
+<p>Access is controlled by sign-in, roles and branch checks enforced on the server and in the database. Data is encrypted in transit; sensitive fields are encrypted in storage; sessions time out after a period of inactivity; and sensitive actions are logged. No system is perfectly secure. If a breach affects your data we will tell the affected hospital and you as the law requires.</p>
+
+<h2>6. How long we keep data</h2>
+<p>We keep your data while your account is active and for as long as the hospital needs it for your care and legal duties. Medical records may need to be kept for a period set by law: [retention period]. When data is deleted it is first marked for deletion and removed after a retention window.</p>
+
+<h2>7. Your choices and rights</h2>
+<p>Subject to applicable law, including India's Digital Personal Data Protection Act, 2023, you may:</p>
+<ul>
+<li>ask to access or get a summary of your personal data;</li>
+<li>ask to correct inaccurate data or complete it;</li>
+<li>ask to delete your account and data, or withdraw a consent you gave (for example reminders or data sharing). Medical records that the law requires the hospital to keep cannot be erased until that period ends;</li>
+<li>switch off notifications in your profile;</li>
+<li>nominate another person to exercise these rights if you cannot.</li>
+</ul>
+<p>To use these rights write to [privacy contact email] from the email address on your account, or ask your hospital's front desk. We will answer within a reasonable time and tell you if we cannot fully act on a request and why.</p>
+
+<h2>8. Children and emergencies</h2>
+<p>Patients under 18 should use the service through a parent or legal guardian, who gives consent on their behalf. This service is not for emergencies: call your local emergency number or go to the nearest hospital.</p>
+
+<h2>9. Cookies and device storage</h2>
+<p>We use only what the service needs to work: sign-in session data, your language choice, and security checks. We do not use advertising or tracking cookies.</p>
+
+<h2>10. Changes and complaints</h2>
+<p>We will post any change to this policy on this page and update the date above; for significant changes we will also notify you in the app. If you have a concern, contact our grievance officer: [name, designation, email]. If you are not satisfied you may also complain to the Data Protection Board of India once it is operational.</p>
+</body></html>

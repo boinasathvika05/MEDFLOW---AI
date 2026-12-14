@@ -108,6 +108,7 @@ import { PatientPortal } from '../patient/PatientPortal';
 import { WorkspaceContextSwitcher } from '../common/WorkspaceContextSwitcher';
 import { t } from '../../i18n';
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
+import { LegalLinks } from '../ui/LegalLinks';
 import { VirtualTourBuilder } from '../tour/VirtualTourBuilder';
 
 interface NavGroup<T extends string> {
@@ -613,6 +614,7 @@ function PortalShell<T extends string>({
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           {!collapsed && <span>{t("Sign Out")}</span>}
         </button>
+        {!collapsed && <LegalLinks className="mt-2" />}
       </div>
     </div>
   );
