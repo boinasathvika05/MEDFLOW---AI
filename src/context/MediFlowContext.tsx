@@ -251,6 +251,8 @@ interface MediFlowContextValue {
   closeDemoDashboard: () => void;
   enterDemoPortal: (accountKey: DemoAccountKey) => Promise<ActionResult<AuthSession>>;
   refreshDemoServerState: () => Promise<void>;
+  /** Re-read queue data from the database (no-op in demo sessions). */
+  syncLiveQueue: () => void;
   resetServerDemoEnvironment: () => Promise<ActionResult>;
   exitDemoMode: () => void;
   authenticateWithFirebase: (input: {
@@ -5063,6 +5065,7 @@ export const MediFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         closeDemoDashboard,
         enterDemoPortal,
         refreshDemoServerState,
+        syncLiveQueue: () => scheduleReconcileTables(['queue_entries', 'queue_sessions', 'appointments', 'notifications']),
         resetServerDemoEnvironment,
         exitDemoMode,
         toasts,

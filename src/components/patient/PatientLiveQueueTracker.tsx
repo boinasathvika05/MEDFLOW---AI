@@ -90,7 +90,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
   onNavigateTab,
   onNavigateToLocation,
 }) => {
-  const { state, session, markNotificationRead } = useMediFlow();
+  const { state, session, markNotificationRead, syncLiveQueue } = useMediFlow();
   const prefersReducedMotion = useReducedMotion();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -98,8 +98,9 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
 
   // Keep relative timestamps and dynamic elapsed consultation estimates fresh
   useEffect(() => {
-    const id = window.setInterval(() => setTickNow(Date.now()), 30_000);
+    const id = window.setInterval(() => { setTickNow(Date.now()); syncLiveQueue(); }, 30_000);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const authResult = useMemo(
@@ -143,6 +144,7 @@ export const PatientLiveQueueTracker: React.FC<PatientLiveQueueTrackerProps> = (
   }, [state.campusLocations, view]);
 
   const handleManualSync = () => {
+    syncLiveQueue();
     setIsRefreshing(true);
     setTickNow(Date.now());
     window.setTimeout(() => setIsRefreshing(false), 320);

@@ -381,7 +381,38 @@ async function fetchScopedWorkspaceTables(
           .in('hospital_id', approvedPatientHospitalIds)
           .order('checked_in_at', { ascending: false })
           .limit(50);
-        result.queue_entries = data ?? [];
+        const own = data ?? [];
+        // Position / people-ahead / wait estimates need the other tokens in the same live queue.
+        // Share them anonymised: token + status + timing only, never identity, reason or visit links.
+        const sessionIds = [
+          ...new Set(
+            own
+              .filter((r: Record<string, unknown>) => ['waiting', 'called', 'in-consultation'].includes(String(r.status)))
+              .map((r: Record<string, unknown>) => String(r.session_id))
+          ),
+        ];
+        let others: Record<string, unknown>[] = [];
+        if (sessionIds.length > 0) {
+          const { data: peers } = await sb
+            .from('queue_entries')
+            .select(
+              'id, session_id, hospital_id, branch_id, department_id, doctor_id, token_number, token_sequence, entry_type, priority, status, extended_status, checked_in_at, called_at, started_at, completed_at, created_at, updated_at'
+            )
+            .in('session_id', sessionIds)
+            .in('hospital_id', approvedPatientHospitalIds)
+            .neq('patient_id', user.patientId)
+            .in('status', ['waiting', 'called', 'in-consultation'])
+            .order('token_sequence', { ascending: true })
+            .limit(200);
+          others = (peers ?? []).map((r: Record<string, unknown>) => ({
+            ...r,
+            patient_id: 'anonymous',
+            reason: null,
+            appointment_id: null,
+            visit_id: null,
+          }));
+        }
+        result.queue_entries = [...own, ...others];
       }
     } else if (isDoctor && user.doctorId && hasStaffTenantScope) {
       const q = applyTenantBranchFilter(

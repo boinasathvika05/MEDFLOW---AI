@@ -158354,7 +158354,26 @@ async function fetchScopedWorkspaceTables(user, requestedTables) {
         result.queue_entries = [];
       } else {
         const { data } = await sb.from("queue_entries").select("*").eq("patient_id", user.patientId).in("hospital_id", approvedPatientHospitalIds).order("checked_in_at", { ascending: false }).limit(50);
-        result.queue_entries = data ?? [];
+        const own2 = data ?? [];
+        const sessionIds = [
+          ...new Set(
+            own2.filter((r2) => ["waiting", "called", "in-consultation"].includes(String(r2.status))).map((r2) => String(r2.session_id))
+          )
+        ];
+        let others = [];
+        if (sessionIds.length > 0) {
+          const { data: peers } = await sb.from("queue_entries").select(
+            "id, session_id, hospital_id, branch_id, department_id, doctor_id, token_number, token_sequence, entry_type, priority, status, extended_status, checked_in_at, called_at, started_at, completed_at, created_at, updated_at"
+          ).in("session_id", sessionIds).in("hospital_id", approvedPatientHospitalIds).neq("patient_id", user.patientId).in("status", ["waiting", "called", "in-consultation"]).order("token_sequence", { ascending: true }).limit(200);
+          others = (peers ?? []).map((r2) => ({
+            ...r2,
+            patient_id: "anonymous",
+            reason: null,
+            appointment_id: null,
+            visit_id: null
+          }));
+        }
+        result.queue_entries = [...own2, ...others];
       }
     } else if (isDoctor && user.doctorId && hasStaffTenantScope) {
       const q = applyTenantBranchFilter(
